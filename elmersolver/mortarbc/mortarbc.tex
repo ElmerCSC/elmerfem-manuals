@@ -1,0 +1,484 @@
+\Chapter{Enforcing shared conditions between boundaries}
+\noindent
+
+%\begin{versiona}
+
+Special classes of boundary conditions arise from treating constraints that involve
+two boundaries simultaneously.
+For example enforcing the periodicity of the solution is considered here. We also consider 
+conditions relating to the application of the mortar finite element method, which offers a
+general strategy to approximate the solution continuity across a shared boundary when the
+meshes of two independently discretized bodies are not conforming on the shared boundary
+(that is, the locations of the mesh nodes do not coincide on the shared boundary).
+
+Historically the implementation of periodic boundary conditions in Elmer has been based on
+projectors which are derived directly using the interpolation scheme.
+However, over the time the development has 
+evolved towards mortar finite element strategies which lead to projectors based on weak formulations.
+Currently both approaches are still used but the mortar finite element approach should be employed when 
+striving for the best possible accuracy over nonconforming meshes. 
+
+On the other hand, for conforming boundaries one can do one-to-one mapping between
+degrees of freedom on the two boundaries. These enable the use of elimination prior to
+solving the equations. This has the advantage of decreasing the size of the problem instead of
+increasing it by the use of constraints. So if possible, the conforming boundary approach
+should be numerically the most favorable one.
+
+\section{\Idx{Periodic conditions}}
+
+Periodic BCs may be considered to be a special case of Dirichlet conditions where the fixed
+value is given as a linear combination of other unknown values.
+The periodic boundary conditions in Elmer are very flexible. In fact they may even be antiperiodic. 
+
+\sifbegin
+  \sifitemnt{Boundary Condition}{bc id}
+   \sifbegin
+     \sifitem{Periodic BC}{Integer}  
+     Periodic boundaries generally come in pairs. This command defines a pointer to another boundary condition 
+     definition which is considered to be the counterpart. 
+%
+     \sifitem{Periodic BC Explicit}{Logical}
+     Sometimes the implicit periodic BCs (the default) leads to convergence problems. It also 
+     complicates the matrix structure by adding additional connections. Then the explicit 
+     type of periodic conditions may be a good alternative. Note that it requires iteration even
+     for a linear operator. 
+%
+     \sifitem{Periodic BC Translate(3)}{Real}
+     The correspondence of the periodic boundaries should be obtained by performing three different operations: 
+     translation, rotation and scaling. This generality is not usually needed and therefore 
+     default values are usually appropriate. For translation the default translation vector is obtained via
+     moving in the normal direction of the primary boundary until the target boundary is hit. 
+     If this is not desired, the user may give another translation vector using this keyword.
+%
+     \sifitem{Periodic BC Rotate(3)}{Real}
+     By default no rotation is performed prior to the construction of the constraints. This keyword may be used to give 
+     the angles of rotation. There is no automatic rotation, but there is some detection of the correctness of the rotation. 
+%
+      \sifitem{Periodic BC Scale(3)}{Real}
+      This keyword may be used to give 
+      a scaling vector if this is desired. If this is not given, an isotropic scaling will be used to map the 
+      bounding boxes of the two boundaries to the same size. 
+%
+      \sifitem{Periodic BC VarName}{Logical}
+      The user should define the variables that are to be periodic in nature. 
+      This is done by attaching their names into logical expressions following 
+      the string \texttt{Periodic BC}.
+%
+     \sifitem{Anti Periodic BC VarName}{Logical}  
+     The variable may be also antiperiodic, i.e.\ the absolute value is the same but the sign is different.
+     Then this should be used instead.
+  
+     \sifitem{Periodic BC Use Lagrange Coefficients}{Logical}
+     By default the periodic BCs are handled by elimination. The other alternative 
+     is to use a Lagrange multiplier. This strategy is enforced by setting this keyword to be \texttt{True}.
+
+    \sifend 
+\sifend
+
+
+\section{Mortar conditions}\label{Mortar_Conditions_Section}
+
+The motivation for implementing mortar finite element framework into Elmer came from the 
+simulation of rotating electrical machines. There the continuity of solution between a rotor and
+a stator must be approximated. Both parts usually have their own fixed meshes that move with
+respect to each other.  The principal complication associated with the moving mesh 
+approach is that the finite element meshes are then generally non-matching across the model 
+boundary which represents the 
+interaction surface $\Gamma$ shared by the rotating and surrounding bodies.
+The usual continuity requirements to obtain a conforming finite element approximation over
+the entire domain cannot thus be satisfied. 
+To this aim a monolithic discretization strategy based on the mortar finite element
+method %(see, for example, \cite{Be98}) 
+has been implemented. 
+
+The implementation of the mortar conditions in Elmer is related to the periodic boundary conditions in 
+that some common routines and techniques are shared. The mortar conditions may be 
+dynamic, whereas the periodic conditions are assumed to be fixed. 
+
+The mortar finite element formulations approximate the solution continuity via a weak formulation
+and, in the case of a scalar unknown, lead to evaluating integrals of the type
+\begin{equation}
+   \int ( u_1 - u_2 ) \phi_S \, d\Gamma_S = 0
+\end{equation}
+where the integration is over the element(s) on the slave (non-mortar) side, $u_1$ is the value of the matched
+variable on the slave side and $u_2$ is the variable on the master (mortar) side. 
+In addition, $\phi_S$ is a test function. The integration 
+is accomplished in practice by searching the locations of the integration points within 
+the mortar elements. If the set of the test functions coincides with the trace space of admissible solutions
+on the non-mortar side, the degrees of freedom at each side are related via the linear equations
+\begin{equation}
+    Mu_1 = Nu_2,
+\end{equation}
+with
+\begin{equation}
+\begin{array}{lcl}
+M_{ij} & = & \int \phi^j_S \phi^i_S \, d\Gamma_S,  \\
+N_{ij} & = & \int \phi^j_M \phi^i_S \, d\Gamma_S.
+\end{array}
+\end{equation}
+
+
+All the integration points of the non-mortar side must be locatable in the
+set of mortar elements. Therefore the mortar boundary may be larger than the non-mortar boundary 
+but never vice versa. To enforce the constraint in a monolithic manner a
+constraint matrix block
+\begin{equation}
+C = \left[ M\ -N \right]
+\end{equation}
+is constructed. This constraint block is then added to the original system by using the Lagrange multipliers as
+\begin{equation}\label{mortar_with_Lagrange_multiplier} 
+\left[ \begin{array}{ll}
+A & C^T \\
+C & 0   
+\end{array}\right]
+\left[ \begin{array}{l}
+u \\
+\lambda 
+\end{array}\right]
+=
+\left[ \begin{array}{l}
+f \\
+0
+\end{array}\right].
+\end{equation}
+
+
+%\subsection*{Dimensional reduction for projectors}
+\subsection*{Re-parametrization of the shared boundary}
+
+When we are studying problems where the potential
+contact surface (or line) is known, 
+% a priori dimensional reduction of the master and slave elements 
+a re-parametrization of the surface meshes may be useful. For example,
+in the case of a cylindrical surface the element faces may be mapped from $(x,y,z)$ coordinates
+to $(\theta,z)$ coordinates since the $r$-coordinate should be the same 
+by construction. Finding the counterparts of non-mortar points from the mortar side becomes
+then somewhat easier as we avoid the problem of two mismatching polygons. 
+Similarly, $(r,z)$ coordinates may be used instead of $(x,y,z)$ coordinates
+when the solutions on two boundaries which are planes in the $(r,z)$ coordinates
+are matched. 
+%Similarly if we know that a projector is performed between two symmetry planes in 
+%a cylindrical system we may be dimensional reduction map the coordinates from
+%$(x,y,z)$ to $(r,z)$.
+The similar strategy works also for constraints that need to be expressed at 
+certain coordinate level.
+%Also dimensional reduction may be performed for problems that are known
+%to take place on an level. 
+For example, we may use the $(x,y)$-plane to express the constraints
+instead of the full 3D coordinates. 
+
+When using the reduction to $(\theta,z)$ plane, we may also consider periodicity 
+of the projector. Assuming that the mortar nodes are in interval $[\theta_{min},\theta_{max}]$
+such that $2\pi / ( \theta_{max}-\theta_{min} )$ is an integer we may always map the 
+angle $\phi$ to the existing interval from anywhere in $[0,2\pi]$.
+Similar repeated projector could basically also be taking place 
+in translation between two planes if their structure would be periodic. 
+
+
+\subsection*{Integration of mortar projector}
+When performing the integration, there are several ways how the integration and search is carried out.
+Which one is optimal depends greatly on how the mesh is configured. 
+
+If the mesh is basically conforming and the need for the projector is caused by the internally created discontinuity (using keyword
+\texttt{Discontinuous Boundary}),
+we have the luxury that there is an exact correspondence between a master and a slave element. Then an exact 
+projector may be computed with a minimal effort. By default the projector is of mass matrix type but also a diagonal 
+projector may be created by mass lumping. This branch of projectors is invoked if the corresponding \texttt{Mortar BC} 
+is given the value zero. This approach works also in parallel, at least if the boundary halo is saved during the partitioning process.  
+
+In some cases of rotating machines created by extrusion we have the luxury that the nodes are only at specific coordinate levels. 
+This makes it easier to have an accurate integration over the intersection of the elements. In the current implementation of \texttt{Level Projector}
+it is assumed that the surface elements are quadrilaterals and 
+%only one side is skewed. 
+two of the element sides remain parallel.
+The integration is performed by checking
+whether any of master and slave elements cross each other and creating a temporal triangulation for their intersection.
+This is a loop of complexity $O(N^2)$ but for typical cases it is still not a bottle-neck.  
+This approach may work in parallel when using a tailored partitioning algorithm that distributes the elements such that 
+they by construction will be in the same partitioning as their counterparts. 
+
+A generic approach is used if we have no simplifications that could be utilized when integrating over the non-mortar elements.
+The integration utilizes oct-tree based search algorithm. Unfortunately the integration is not accurate (a temporal triangulation
+for improved integration accuracy is not generated in this case) which may result to accuracy and
+convergence problems when treating the resulting constrained linear system. Currently there is no way to perform parallel communication 
+when performing the integration. 
+
+\subsection*{Biorthogonal basis for mortar projectors}
+
+There is a possibility to use biorthogonal basis functions when creating the mortar projector 
+with some integrators. The biorthogonal basis is advantageous since either the 
+non-mortar or mortar degrees of freedom may then be eliminated from the linear system, thereby 
+significantly simplifying the solution. 
+
+
+\subsection*{Contact mechanics}
+
+ElmerSolver library includes some generic features for contact mechanics. The functionality relies heavily on contact mortar 
+projectors which are used to ensure the match on the contact surface. The contact pressure, on the other hand, is used
+to determine the active contact set quite similarly as for the case of soft limiters. 
+The contact features are applicable to all elasticity equations having the displacement degrees of freedom at each node. 
+The contact mechanics is still under development and the documentation is therefore not complete. 
+There are severe limitations when it comes to parallel operation and conflicting contact conditions on different boundaries.
+
+
+
+\subsection*{Keywords for mortar projector}
+
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+   \sifbegin
+      \sifitem{Apply Mortar BCs}{Logical}
+      Enforces the application of mortar BCs. This is not by default set to be \texttt{True} partly
+      because at the time of writing this machinery is still under development.
+      If this flag is set to be true, then the mortar BCs are applied to the variable of this
+      solver. Otherwise the mortar projectors are not applied to the solver variable. 
+
+      \sifitem{Mortar BCs Additive}{Logical}
+      When different mortar conditions share degrees of freedom, it makes sense to sum up the rows
+      in the different constraints together in order to not have conflicting constraints.
+      Each degree of freedom can only fill one constraint at the time.
+      The effect of conflicting constraints may be seen in inferior operation of the linear solvers.
+      
+      \sifitem{Edge Basis}{Logical} 
+      Activates the use of edge element basis functions for the
+      mortar conditions. 
+      % This also activates the use of the special preconditioning matrix described above.
+   \sifend
+
+  \sifitemnt{Boundary Condition}{bc id}
+   \sifbegin
+     \sifitem{Mortar BC}{Integer}  
+     This is set for the non-mortar (slave) boundary to refer to the boundary condition index of the 
+     corresponding mortar boundary. The mortar boundaries always come in pairs, but 
+     the settings are only given in the context of the non-mortar boundary.
+%
+     \sifitem{Rotational Projector}{Logical}  
+     The interface lying in 3D space may be flattened to 2D plane by several ways. Using
+     the flattened geometry results to better interpolation accuracy since faceting is not needed. 
+     This keyword activates the use of the $(\theta,z)$ coordinate system when computing the projector. 
+     The angle may have a discontinuity around 180 degrees. The \texttt{Level Projector} option offers a special way 
+     to deal with cases that make a full circle. 
+
+    \sifitem{Cylindrical Projector}{Logical}
+     Similar to \texttt{Rotational Projector} except there is automatic fitting to get a cylinder surface such
+     that the cylinder axis is determined via computation. Also, if the angle is not full $2\pi$, it will not be enforced.
+
+     \sifitem{Anti Rotational Projector}{Logical}  
+     As the previous one but if the module or the periodic cycle is odd use 
+     a negative coefficient in enforcing the periodicity. This way the mortar projector
+     becomes antiperiodic.      
+
+      \sifitem{Sliding Projector}{Logical}  
+     Perform dimensional reduction so that only two of the coordinates are accounted for.  
+     By default this means mapping to $(x,y)$ plane.
+
+      \sifitem{Anti Sliding Projector}{Logical}  
+     As the sliding projector except if the mapping of the sliding projector cycle is odd use 
+     a negative coefficient in the mortar projector.
+
+     \sifitem{Radial Projector}{Logical}
+     Use the $(r,z)$ coordinate system when computing the projector.
+     
+    \sifitem{Mortar BC Scaling}{Real}
+     The coefficient with which the values are scaled when enforcing continuity over 
+     the mortar interface. The default is one. 
+
+     \sifitem{Level Projector}{Logical}
+ 	Level projector assumes that the re-parametrized surfaces consist of quadrilaterals with two parallel edges at constant $z$-levels.
+	This projector may use either strong (interpolation based) or weak strategies to find the constraints for edge and nodal degrees of freedom. 
+	There are many additional keywords that apply to the level projector.
+
+    \sifitem{Plane Projector}{Logical}
+    This is similar to \texttt{Level Projector} except the plane over which the projection will be made is fitted 
+    automatically such that the best fit of a plane associated with either slave or master boundary will be used. 
+
+    \sifitem{Level Projector Nodes Strong}{Logical}
+    This uses strong (interpolation based) projector for the nodal degrees of freedom. 
+    The default is \texttt{False}, i.e.\ a weak projector is used.   
+
+    \sifitem{Level Projector Plane Edges Strong}{Logical} 
+    For extruded geometry some edges will always be aligned with the plane. 
+    For these edges it seems natural to use only the other edges on the same constant z-plane to create the projector. 
+    Then this keyword should be set \texttt{True}. The default is \texttt{False}. 
+
+	\sifitem{Level Projector Extruded Edges Strong}{Logical}
+	The extruded edges are the ones that are created when the 2D mesh is extruded into the third direction. 
+	So they are aligned with the z-axis.
+        This keyword controls how the edge element degrees of freedom are treated in the z-direction.
+        Using the default value \texttt{False} is recommended. 
+        %If the mesh is skewed, then the extruded edges will not be easily mapped anymore. 
+	%It seems also that even though the radial skewed boundaries retain the flatness when creating the projector, 
+	%a strong projector should not be used for them. 
+
+	\sifitem{Projector Skip Nodes}{Logical}
+	The level projector may skip to create the projector for the nodal degrees of freedom. 
+	This would also be the choice when there are no nodal degrees of freedom for the solver. 
+	Also there could be a physical reason that would make them obsolete. 
+
+	\sifitem{Projector Skip Edges}{Logical}
+	Also the edge element degrees of freedom may be skipped. 
+	They will be treated by default if there are degrees of freedom associated with the edges. 
+
+	\sifitem{Save Projector}{Logical}
+	Save the projector values to an external file for mainly debugging purposes. 
+	Default is \texttt{False}.
+    \sifend
+
+The following keywords are related to the use of biorthogonal basis.  
+
+    \sifbegin
+        \sifitem{Biorthogonal Basis}{Logical [False]}
+        This will enable the elimination of slave degrees of freedom by making the constraint matrix block 
+        corresponding to the slave entries diagonal. 
+
+        \sifitem{Biorthogonal Dual Master}{Logical [True]}
+        This option also makes the constraint matrix block 
+        corresponding to the slave entries diagonal.
+%        This is a kind of stabilization and 
+        The value of this keyword defines whether the nodal basis or 
+        the biorthogonal basis should be used on the master side. The default is the latter. 
+        
+        \sifitem{Biorthogonal Dual LCoeff}{Logical [False]}
+%        This is an alternative form of stabilization. 
+        Here nodal basis functions are used for expressing the traces of the fields to be matched,
+        while the Lagrange multiplier is treated with the biorthogonal basis functions.
+%        Toisenlainen stabilointi. Jos true, käytetään rajoiteyhtälöiden testifunktiona
+%        solmukantaa, mutta Lagrange-kertoimille biortogonaalikantaa.
+
+    \sifend 
+\sifend
+
+\noindent
+The following keywords are related to the use of contact mechanics. 
+%The features and the documentation is still not quite ready. 
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Apply Contact BCs}{Logical}
+Enforces the solver to apply contact mechanics conditions for the boundaries where the flag is given.
+When doing contact mechanics, it may be useful to set 
+\texttt{Linear System Residual Mode = Logical True} so that only the difference is solved making the solution 
+process more robust. 
+%\sifitemnt{Apply Contact Velocity}{Logical}
+%\sifitemnt{Apply Limiter Conservative Add After Iterations}{Integer}
+%\sifitemnt{Apply Limiter Conservative Remove After Iterations}{Integer}
+\sifend
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Contact Depth Offset Initial}{Real}
+Sometimes the contact set is initially empty which may result to rigid body motion making the system indefinite. 
+Therefore it may advantageous to introduce some initial offset to the contact set detection such that 
+the initial contact set is increased for the first iteration. 
+\sifitem{Contact Depth Offset}{Real}
+This has the same effect as the previous one but is used for each iteration. 
+This could be used to model a tight fit of cylinders, for example. 
+\sifitem{Contact Active Condition}{Real}
+This keyword may be used to enforce active contact somewhere. For positive values the contact is active, otherwise the flag has no effect. 
+\sifitem{Contact Passive Condition}{Real}
+This keyword may be used to enforce no-contact somewhere. For positive values the contact is passive, otherwise the flag has no effect. 
+\sifitem{Stick Active Condition}{Real}
+This keyword may be used to enforce active stick condition somewhere. For positive values the contact is active, otherwise the flag has no effect. 
+\sifitem{Stick Passive Condition}{Real}
+This keyword may be used to enforce slip contact somewhere. For positive values the slip contact, otherwise the flag has no effect. 
+\sifitem{Static Friction Coefficient}{Real}
+This keyword is used to give the static friction coefficient on a surface. The magnitude of the 
+tangential force will then be the friction coefficient 
+times the normal contact force. 
+\sifitem{Dynamic Friction Coefficient}{Real}
+This keyword is used to give the dynamic friction coefficient on a surface.
+\sifitem{Stick Contact Coefficient}{Real}
+This keyword is used to give the stick coefficient that allows a small tangential movement even if stick 
+model is used by adding an entry to the diagonal of the linear constraint. 
+\sifitem{Contact Velocity(dim)}{Real}
+For steady state contact the velocity cannot be retrieved from history. Then the user may give the relative velocity between 
+the slave and master surfaces. 
+The velocity magnitude is not important for 
+linear friction models but the direction of the velocity is used to set the direction of the friction forces. 
+\sifitem{Normal-Tangential VarName}{Logical}
+If the normal of the surface is not suitably aligned with some coordinate direction, it is recommended to use a normal-tangential coordinate
+system except for the tie contact. Here the \texttt{Varname} would typically be \texttt{Displacement}. 
+\sifitem{Contact Active Set Minimum}{Integer}
+If the contact set is empty, there may be numerical problems. Therefore a minimum size for the contact set may be defined. 
+Then the requested number of nodes with the shortest distance are added to the contact set. 
+\sifitem{Tie Contact}{Logical}
+Contact type where the contact set is active on the whole surface. Hence there is no testing performed on the direction of the 
+contact pressure.
+\sifitem{Stick Contact}{Logical}
+Contact type where the tangential contact set is the same as the normal contact set. 
+\sifitem{Slide Contact}{Logical}
+Contact type where the tangential contact set is empty. 
+\sifitem{Friction Contact}{Logical}
+Contact type where the tangential contact set is tuned after some conditions. This flag is not fully operational yet. 
+\sifitem{Contact Type}{String [stick, tie, friction, slide]}
+Instead of using the above flags to set the contact type, the user may also give a string that chooses between the different options. 
+%\sifitemnt{Initial Contact Friction}{Logical}
+%\sifitemnt{Nonlinear System Initial Stick}{Logical}
+%\sifitemnt{Normal Sign Negative}{Logical}
+%\sifitemnt{Normal Sign Positive}{Logical}
+%\sifitemnt{Stick Contact Global}{Logical}
+\sifend
+\sifend
+
+
+\section{\Idx{Conforming conditions}}
+
+Conforming boundary conditions may be used if we know by construction that there is
+a direct node-to-node mapping, or edge-to-edge mapping on the two boundaries.
+In practice we use a simple search and identify node pairs by their coordinates.
+For edges we use the center of the edge to identify edge pairs. The conforming
+mapping can be successful if all degrees of freedom can be mapped uniquely.
+
+Internally conforming boundary conditions use an additional permutation table that maps
+the original nodes (or edges) to the list of reduced nodes (or edges). This permutation is
+applied always when node indexes or edge indexes are referred to. For example, the
+gluing routines that add local elemental matrices to global matrices check the conforming
+permutations.
+
+In practice we make a mapping 
+\ttbegin
+i := Mesh \% PeriodicPerm(i)
+\ttend
+and use this new index for global matrices. 
+
+The limitation of the conforming permutation is that it must apply to all components of a vector
+field, or none of them. For example, we cannot have Navier-Stokes equations with periodic velocity
+and non-periodic pressure. However, we may have antiperiodicity or different orientation for the edge
+elements. 
+
+\subsection*{Keywords for conforming BCs}
+
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+   \sifbegin
+      \sifitem{Apply Conforming BCs}{Logical}
+      Enforces the application of conforming BCs for this solver.
+      If this flag is set to be true, then the conforming BCs are applied to the variable of this
+      solver. Otherwise the mortar projectors are not applied to the solver variable. 
+
+   \sifend
+
+  \sifitemnt{Boundary Condition}{bc id}
+   \sifbegin
+     \sifitem{Conforming BC}{Integer}  
+     This defines a pair of boundaries similarly as for the case of mortar finite elements.
+     The requirement is that the two boundaries really should be conforming. 
+     \sifend
+     Most of the flags related to the type of assumed continuity are exactly the same
+     as for mortar BCs. At least the following ones may be used with conforming BCs as well
+     assuming that the mesh is otherwise suitable.
+    \sifbegin
+\sifitemnt{Rotational Projector}{Logical}
+\sifitemnt{Radial Projector}{Logical}
+\sifitemnt{Axial Projector}{Logical}
+\sifitemnt{Sliding Projector}{Logical}
+\sifitemnt{Cylindrical Projector}{Logical}
+\sifitemnt{Anti Rotational Projector}{Logical}
+\sifitemnt{Anti Radial Projector}{Logical}
+\sifitemnt{Anti Axial Projector}{Logical}
+\sifitemnt{Mortar BC Enforce Overlay}{Logical}
+\sifitemnt{Projector Skip Nodes}{Logical}
+\sifitemnt{Projector Skip Edges}{Logical}
+\sifend
+\sifend

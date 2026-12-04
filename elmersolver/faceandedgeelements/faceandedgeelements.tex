@@ -1,0 +1,594 @@
+\Chapter{Face and edge elements}
+\label{ch:face_elements}
+%\index{mesh file format}
+
+In Elmer the way to define a high-degree finite element discretization is based on the idea that
+a background mesh for representing the standard lowest-degree continuous finite element expansion 
+is first provided and then additional degrees of freedom are introduced in order to enhance the approximation
+defined originally over the background mesh.
+The same idea has also been adapted to create other alternate finite element formulations.
+For example, it is possible to enhance the approximation on
+the background mesh by introducing additional degrees of freedom associated with
+either faces or edges of the elements and omitting then the original nodal degrees of 
+freedom. This leads to a suitable set of unknowns for creating discretizations based on 
+the face or edge element interpolation. If $L_2(\Omega)$ is used to denote the set of square-integrable
+scalar functions and $\Omega \subset \mathbb{R}^d$, we are thus led to bases for approximating vector fields 
+in finite dimensional versions of the spaces
+\[ \tensorspace{H}(\divs,\Omega) = \{ \tensor{v} \in L_2(\Omega)^d\ |\  \divs \tensor{v} \in L_2(\Omega) \} \] 
+or
+\[ \tensorspace{H}(\curl,\Omega) = \{ \tensor{v} \in L_2(\Omega)^d\ |\  \curl \tensor{v} \in L_2(\Omega)^d \}. \] 
+A physical motivation for using these spaces is that fields with only either normal or tangential
+continuity on boundaries can then be approximated in a natural manner. 
+They may also be used to approximate various mixed variational formulations.
+In this appendix
+we shall detail the construction of available bases for defining face and edge interpolation elements.
+Currently the selection of edge interpolation elements is more extensive.
+
+\section{The construction of face element interpolation}
+
+Here we focus on the construction of finite element spaces $\tensorspace{X}_h(\Omega) \subset \tensorspace{H}(\mathrm{div},\Omega)$.
+To this end, we use local spaces $\tensorspace{X}(K)$ which are defined over elements $K$ in 
+the finite element mesh $\mathcal M_h$ associated with the region $\Omega$. 
+Then $\tensorspace{H}(\mathrm{div},\Omega)$-conforming approximations are obtained as 
+members of the space
+\[ \tensorspace{X}_h = \{\  \tensor{v}_h\in \tensorspace{H}(\mathrm{div},\Omega)\ |\ \tensor{v}_{h | K} \in 
+   \tensorspace{X}(K)\ \forall K \in \mathcal M_h\ \}. \]
+We note that the functions belonging to $\tensorspace{X}_h$ must have continuous normal components across
+the interior element faces of the mesh $\mathcal M_h$.
+
+Any real element $K \subset \Omega$ is obtained as an image of a reference element $\hat K$ under 
+the element mapping $\pointf{f}_K$ so that $K=\pointf{f}_K(\hat K)$. The element space $\tensorspace{X}(K)$ 
+is defined via introducing a local space $\tensorspace{X}(\hat K)$ on the reference element and showing how 
+%the members of the reference element space $\tensorspace{X}(\hat K)$ 
+its members are transformed in connection with the element mapping to get the basis for spanning $\tensorspace{X}(K)$. 
+To this end, we use the Piola transformation so that the connection between the two element spaces is given by
+\[ \tensorspace{X}(K) = \{\ \tensor{v}_h\ |\ \tensor{v}_h(\point{x})=
+\frac{1}{\det\tensor{F}(\pointf{f}_K^{-1}(\point{x}))}\tensor{F}(\pointf{f}_K^{-1}(\point{x})) (\hat{\tensor{v}}_h \circ 
+\pointf{f}_K^{-1})(\point{x}),\ \mathrm{with}\ \hat{\tensor{v}}_h \in \tensorspace{X}(\hat K)\ \} \]
+where $\tensor{F}=\Grad\pointf{f}_K$ is the gradient of $\pointf{f}_K$ with respect to $\hat{\point{x}} \in \hat K$. 
+It then follows that the basis functions for $\tensorspace{X}(K)$ 
+are obtained by applying the Piola transformation to the basis of $\tensorspace{X}(\hat K)$.
+
+Currently the Elmer solver contains the implementation of face element bases for triangular, quadrilateral
+and tetrahedral elements. In the case of triangular and quadrilateral elements the reference element is chosen to
+be either an equilateral triangle or a square, while tetrahedral elements use a regular tetrahedron as the reference
+element. These choices are convenient as using reference elements which have the faces of an equal size simplifies implementation.
+These reference elements have also been employed in connection with the high-order elements. The element mapping
+$\pointf{f}_K:\hat K \rightarrow \mathbb R^3$ is always defined in terms of the lowest-order Lagrange interpolation 
+basis functions $\hat L_j$ associated with the reference element as
+\[ \point{x} = \pointf{f}_K(\hat{\point{x}}) = \sum\limits_j \hat L_j(\hat{\point{x}}) \point{x}_j, \] 
+where $\hat{\point{x}}$ is a point on the reference element and the points $\point{x}_j$
+give the vertices of the real element $K$. 
+
+\subsection{The Raviart--Thomas space and its extension to three dimensions}
+
+In two dimensions ($d=2$) the simplest face element is the triangular Raviart--Thomas element of order $k=0$.
+The reference element space is then chosen to be
+\begin{equation}\label{RT_Space}
+\tensorspace{X}(\hat K) = \tensorspace{RT}_0(\hat K) = [P_0(\hat K)]^d \oplus 
+P_0(\hat K)\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \end{array}\right]
+\end{equation}
+where $P_k(\hat K)$ is the space of polynomials of at most degree $k$ on $\hat K$.
+The dimension of $\tensorspace{X}(\hat K)$ is thus 3. 
+
+To define a basis for $\tensorspace{RT}_0(\hat K)$
+each element face $\hat{\mathcal F}_{ij}$ connecting the reference element vertices $\hat{\point{x}}_i$ and $\hat{\point{x}}_j$ 
+is associated with one element basis function $\hat{\tensor{\psi}}_{ij}$. We choose
+\begin{equation} 
+\begin{split} 
+\hat{\tensor{\psi}}_{12}&=-\frac{1}{2}\left[\begin{array}{c} 0 \\ 1\end{array}\right] + \frac{1}{2\sqrt{3}}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \end{array}\right],\\
+\hat{\tensor{\psi}}_{23}&=\frac{1}{2\sqrt{3}}\left[\begin{array}{c} 1 \\ 0\end{array}\right] + \frac{1}{2\sqrt{3}}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \end{array}\right],\\
+\hat{\tensor{\psi}}_{31}&=-\frac{1}{2\sqrt{3}}\left[\begin{array}{c} 1 \\ 0\end{array}\right] + \frac{1}{2\sqrt{3}}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \end{array}\right].
+\end{split} 
+\end{equation}
+A finite element expansion
+\[ \hat{\tensor{v}}_h(\hat{\point{x}}) 
+= \hat d_{12}\hat{\tensor{\psi}}_{12}(\hat{\point{x}}) + \hat d_{23}\hat{\tensor{\psi}}_{23}(\hat{\point{x}}) + \hat d_{31}\hat{\tensor{\psi}}_{31}(\hat{\point{x}}) \]
+is referred to as the Raviart-Thomas interpolation function. Here
+the degrees of freedom $\hat d_{ij}$ describe the flux across the element faces as
+\[ \hat d_{ij} = \int\limits_{\hat{\mathcal F}_{ij}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot \hat{\tensor{n}}(\hat{\point{x}})\, d\hat s, \]
+where $\hat{\tensor{n}}$ denotes the outward unit normal associated with the element face.
+
+The tetrahedral element of the N\'ed\'elec face element family of the first kind generalizes the use of the space (\ref{RT_Space}) to 
+three dimensions ($d=3$). If we introduce the Whitney form $\hat{\tensor{\phi}}_{ijk}$ by
+\[\hat{\tensor{\phi}}_{ijk}  = \hat\lambda_i\Grad\hat\lambda_j\times \Grad\hat\lambda_k -
+                   \hat\lambda_j\Grad\hat\lambda_i\times \Grad\hat\lambda_k +
+                   \hat\lambda_k\Grad\hat\lambda_i\times \Grad\hat\lambda_j,   \]
+the reference element basis functions $\hat{\tensor{\psi}}_{ijk}$ associated with the element faces $\hat{\mathcal F}_{ijk}$
+may be defined as
+\[  \hat{\tensor{\psi}}_{213} = -2\hat{\tensor{\phi}}_{123},\quad  \hat{\tensor{\psi}}_{124} = 2\hat{\tensor{\phi}}_{124},\quad
+    \hat{\tensor{\psi}}_{234} = 2\hat{\tensor{\phi}}_{234},\quad  \hat{\tensor{\psi}}_{314} = -2\hat{\tensor{\phi}}_{134}, \]
+so that
+\begin{equation} 
+\begin{split} 
+\hat{\tensor{\psi}}_{213}&=\left[\begin{array}{c} 0 \\ -\sqrt{6}/12 \\ -1/\sqrt{3}\end{array}\right] + \frac{\sqrt{2}}{4}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \\ \hat x_3\end{array}\right], \quad
+\hat{\tensor{\psi}}_{124}=\left[\begin{array}{c} 0 \\ -\sqrt{6}/4 \\ 0\end{array}\right] + \frac{\sqrt{2}}{4}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \\ \hat x_3\end{array}\right], \\
+\hat{\tensor{\psi}}_{234}&= \left[\begin{array}{c} \sqrt{2}/4 \\ 0 \\ 0\end{array}\right] + \frac{\sqrt{2}}{4}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \\ \hat x_3\end{array}\right], \quad
+\hat{\tensor{\psi}}_{314}= \left[\begin{array}{c}-\sqrt{2}/4  \\ 0 \\ 0\end{array}\right] + \frac{\sqrt{2}}{4}\left[\begin{array}{c} \hat x_1 \\ \hat x_2 \\ \hat x_3\end{array}\right].
+\end{split} 
+\end{equation}
+The degrees of freedom for the corresponding finite element expansion $\hat{\tensor{v}}_h(\hat{\point{x}})$ expressed in terms of these basis functions are then characterized by
+\[ \hat d_{ijk} = \int\limits_{\hat{\mathcal F}_{ijk}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot \hat{\tensor{n}}(\hat{\point{x}})\, d \hat S. \]
+
+It can be verified that under the Piola transformation
+the basis functions of the reference element space $\tensorspace{X}(\hat K) = \tensorspace{RT}_0(\hat K)$
+transform to a basis for $\tensorspace{X}(K) = \tensorspace{RT}_0(K)$. In addition, the degrees of freedom associated with the resulting basis functions 
+$\tensor{\psi}_{ij}$ or $\tensor{\psi}_{ijk}$ are then characterized by
+\[ d_{ij} = \int\limits_{\mathcal F_{ij}} \tensor{v}_h(\point{x}) \cdot \tensor{n}(\point{x})\, ds\ \quad\mathrm{or}\quad 
+  d_{ijk} = \int\limits_{\mathcal F_{ijk}} \tensor{v}_h(\point{x}) \cdot \tensor{n}(\point{x})\, dS. \]
+In order to define a unique set of degrees of freedom for assembling global finite element equations, 
+each element face in the mesh $\mathcal M_h$ is associated with a uniquely defined unit normal $\tensor{m}$,
+so that either $\tensor{n}(\point{x}) \cdot \tensor{m}(\point{x}) = 1$ or $\tensor{n}(\point{x}) \cdot \tensor{m}(\point{x}) = -1$ for all $\point{x}$ on the same element face.
+The degrees of freedom for assembling the global equations from elementwise contributions are then selected to be
+\[ D_{ij} = \int\limits_{\mathcal F_{ij}} \tensor{v}_h(\point{x}) \cdot \tensor{m}(\point{x})\, ds\ \quad\mathrm{or}\quad 
+  D_{ijk} = \int\limits_{\mathcal F_{ijk}} \tensor{v}_h(\point{x}) \cdot \tensor{m}(\point{x})\, dS. \]
+The restriction of the global finite element expansion $\tensor{v}_h$ on the element can then be written in terms of
+the local basis functions and the global degrees of freedom as
+\[  \tensor{v}_{h | K} = \sum d_{ij}\tensor{\psi}_{ij} = \sum D_{ij} (\tensor{n} \cdot \tensor{m})_{\point{x}\in\mathcal F_{ij}} \tensor{\psi}_{ij}  \]
+or 
+\[  \tensor{v}_{h | K} = \sum d_{ijk}\tensor{\psi}_{ijk} = \sum D_{ijk} (\tensor{n} \cdot \tensor{m})_{\point{x}\in\mathcal F_{ijk}} \tensor{\psi}_{ijk}.  \]
+%\[ d_{ij} = (n \cdot m)_{x\in\mathcal F_{ij}} \int\limits_{\mathcal F_{ij}} v_h(x) \cdot n(x)\, ds\ \quad\mathrm{or}\quad 
+%  d_{ijk} = (n \cdot m)_{x\in\mathcal F_{ijk}} \int\limits_{\mathcal F_{ijk}} v_h(x) \cdot n(x)\, dS. \]
+In practice this is implemented by applying sign reversions to the local basis functions when $\tensor{n} \cdot \tensor{m}=-1$. 
+It should be noted that the normal continuity of the resulting face element expansion is then in-built.
+
+
+
+\subsection{The Brezzi-Douglas-Marini space and its extension to three dimensions}\label{BDM_Section}
+
+In the following we consider choosing the reference element space as $\tensorspace{X}(\hat K) = [P_1(\hat K)]^d$.
+In two dimensions this choice leads to the construction of the Brezzi-Douglas-Marini space of order 1 ($\tensor{BDM}_1$), 
+while in three dimensions it brings us to the definition of the N\'ed\'elec face elements of the second kind.
+
+It seems that ways to obtain computational bases for face element discretizations are far less standardized
+in comparison with implementing the basic element types. 
+In Elmer we have followed the idea employed in \cite{Erv12} to obtain a basis for the reference element space.
+Each basis function may then be associated with a certain numerical integration point located on one of the element faces.
+The normal component of the basis function is normalized to yield the unity at the integration point to which the basis function 
+is associated, while the normal component of this basis function is required to vanish at other integration points located on
+the element faces. It follows from this strategy that convenient integral descriptions of the degrees of freedom
+are also obtained.
+
+For triangular elements the dimension of $\tensorspace{X}(\hat K)$ is 6 and hence
+two basis functions $\hat{\tensor{\psi}}_{ij}^{k}$, $k=1,2$, are associated with each face $\hat{\mathcal F}_{ij}$.
+A possible choice would be to use $\hat\lambda_i\rot\hat\lambda_j$ and $\hat\lambda_j\rot\hat\lambda_i$
+as these basis functions, but the basis functions implemented into Elmer are chosen to be their linear combinations  
+such that the normal components of the resulting alternate basis functions satisfy the version of the Kronecker delta 
+property explained above. We note that if the element face is parametrized as 
+$\hat{\mathcal F}_{ij}=\{\,\hat{\point{x}} = \hat{\point{s}}(\xi)\ | -1 \le \xi \le 1\, \}$, the two basis functions are associated with
+the Gaussian points $\xi = -1/\sqrt{3}$ and $\xi = 1/\sqrt{3}$. The degrees of freedom associated 
+with the face element interpolation function $\hat{\tensor{v}}_h(\hat{\point{x}})$ can then be characterized by
+\[ \hat d_{ij}^{k} =  \int\limits_{\hat{\mathcal F}_{ij}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot \hat{\tensor{n}}(\hat{\point{x}})\hat{\tensor{\phi}}_k(\hat{\point{x}})\, d\hat s, \]
+where $\hat{\tensor{\phi}}_k(\hat{\point{x}})$ are the linear Lagrange interpolation functions which have the Gaussian points of the element face as 
+the interpolation points.
+
+The construction of the basis for the reference element space in three dimensions is analogous to the two-dimensional case.
+The dimension of $\tensorspace{X}(\hat K)$ is then 12 and each face $\hat{\mathcal F}_{ijk}$ of the reference tetrahedron is associated with 
+three basis functions. The basis functions $\hat{\tensor{\psi}}_{ijk}^{l}$, $l=1,2,3$, associated with each face $\hat{\mathcal F}_{ijk}$
+are determined as linear combinations of the alternate basis functions (see, for example, \cite{AFW09})
+$\hat\lambda_k\Grad\hat\lambda_i\times\Grad\hat\lambda_j$, $\hat\lambda_j\Grad\hat\lambda_i\times\Grad\hat\lambda_k$ 
+and $\hat\lambda_i\Grad\hat\lambda_j\times\Grad\hat\lambda_k$. Parameterizing the element face in the coordinates $\xi$ 
+and $\eta$ as shown in Figure~\ref{PTriangleParams},
+the three basis functions for the element face are associated with the numerical integration points $(-1/2,\sqrt{3}/6)$, 
+$(1/2,\sqrt{3}/6)$, and $(0,2/\sqrt{3})$.
+The degrees of freedom for the face element interpolation function $\hat{\tensor{v}}_h(\hat{\point{x}})$ in terms of this basis may again be characterized as
+\[ \hat{d}_{ijk}^{l} =  \int\limits_{\hat{\mathcal F}_{ijk}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot 
+\hat{\tensor{n}}(\hat{\point{x}})\hat{\tensor{\phi}}_l(\hat{\point{x}})\, d\hat S, \]
+where $\hat{\tensor{\phi}}_l(\hat{\point{x}})$ are obtained by scaling the linear Lagrange interpolation functions that
+have the numerical integration points of the element face as the interpolation points.
+
+The Piola transformation is again used to transform the basis functions of the reference element space $\tensorspace{X}(\hat K)=[P_1(\hat K)]^d$
+to a basis for $\tensorspace{X}(K) = [P_1(K)]^d$. Each element face in the mesh $\mathcal M_h$ is also associated with a uniquely defined unit 
+normal $\tensor{m}$, so that global finite element equations can be assembled using the unique set of degrees of freedom as explained 
+in connection with the Raviart-Thomas element. Additionally
+an in-built mechanism is also applied to permute the order of basis functions so that the continuity of the normal
+components is maintained when elementwise contributions are assembled to the global linear system using
+the standard assembly subroutines of the Elmer solver.
+
+
+\subsection{The quadrilateral Arnold-Boffi-Falk element} 
+
+The quadrilateral Arnold-Boffi-Falk edge element \cite{ABF05} is designed to provide the optimal accuracy even when the physical elements are not
+obtained as affine images of the reference element. In this case the reference element space is taken to be
+\begin{equation}
+\tensorspace{X}(\hat K) = \tensorspace{ABF}_0(\hat K) = Q_{2,0}(\hat K) \times Q_{0,2}(\hat K)
+\end{equation}
+where $Q_{m,n}(\hat K)$ denotes the space of polynomial functions on $\hat K$ of degree at most $m$ in $\hat x_1$ and at most 
+$n$ in $\hat x_2$. The dimension of this space is 6. Four degrees of freedom are associated with the faces of the element
+and the remaining two are local.
+
+\subsection{The hexahedral element}
+
+For the hexahedral element the reference element space is taken to be
+\begin{equation}
+\tensorspace{X}(\hat K) = Q_{3,1,1}(\hat K) \times Q_{1,3,1}(\hat K) \times Q_{1,1,3}(\hat K),
+\end{equation}
+the dimension of which is 48 \cite{BD2013}. It has four degrees of freedom per face, while the rest are local.
+It is designed to provide the optimal accuracy even when the physical elements are not
+obtained as affine images of the reference element.
+
+\subsection{Using integration over the reference element}
+
+As with standard finite elements, it is convenient to convert integrals over elements $K$ to integrals
+over the reference element $K$ in order to perform the numerical integration. 
+Here the effect of using the Piola transformation needs to be taken into account
+and hence the implementation of elementwise integration is somewhat different as compared with using the 
+standard transformation laws for the basic finite elements. 
+
+In the following $\tensor{u}:K \rightarrow \mathbb R^d$ and $\tensor{v}:K \rightarrow \mathbb R^d$ are the Piola transformations of
+$\hat{\tensor{u}}:\hat K \rightarrow \mathbb R^d$ and $\hat{\tensor{v}}:\hat K \rightarrow \mathbb R^d$. A scalar field 
+$\phi:K \rightarrow \mathbb R$ is obtained from a field $\hat\phi:\hat K \rightarrow \mathbb R$ via
+$\phi(\point{x}) = (\hat{\phi} \circ \pointf{f}_K^{-1})(\point{x})$. In addition, $\grad$ and div are the gradient and divergence operators
+with respect to $\point{x}$, while $\Grad$ and Div are used to denote the gradient and divergence operators with respect to $\hat{\point{x}}$.
+The following transformation laws can then be used to convert integrals over elements $K$ to integrals
+over the reference element $K$:
+\begin{equation}
+\begin{split}
+\int\limits_{\partial K} \tensor{u}(\point{x}) \cdot \tensor{n}(\point{x})\phi(\point{x})\, dS &
+= \int\limits_{\partial\hat K} \hat{\tensor{u}}(\hat{\point{x}}) \cdot \hat{\tensor{n}}(\hat{\point{x}})\hat\phi(\hat{\point{x}})\, d \hat S, \\
+\int\limits_{K} \tensor{u}(\point{x}) \cdot \tensor{v}(\point{x})\, d\Omega &= \int\limits_{\hat K} \tensor{F} \hat{\tensor{u}}(\hat{\point{x}}) \cdot \tensor{F}\hat{\tensor{v}}(\hat{\point{x}}) \frac{1}{\det \tensor{F}}\, d\hat\Omega, \\
+\int\limits_{K} \mathrm{div}\tensor{u}(\point{x})\phi(\point{x})\, d\Omega &= \int\limits_{\hat K} \mathrm{Div}\, \hat{\tensor{u}}(\hat{\point{x}}) \hat\phi(\hat{\point{x}})\, d\hat\Omega, \\
+\int\limits_{K} \tensor{u}(\point{x}) \cdot \grad\phi(\point{x})\, d\Omega &
+= \int\limits_{\hat K} \hat{\tensor{u}}(\hat{\point{x}}) \cdot \Grad\hat\phi(\hat{\point{x}})\, d\hat\Omega. \\
+\end{split}
+\end{equation}
+In addition, the referential description of the field $\mathrm{div}\tensor{u}(\point{x})$ is given by
+\begin{equation}\label{referencial_description_for_div}
+(\mathrm{div}\tensor{u})(\pointf{f}_K(\hat{\point{x}}))=\frac{1}{ \det\tensor{F}(\hat{\point{x}})}\mathrm{Div}\hat{\tensor{u}}(\hat{\point{x}}).
+\end{equation}
+%It should be noted that the definition of the degrees of freedom does not depend at all on the element mappings $f_K$ 
+%of the adjacent elements sharing the same element face. This is related to the fact that,
+%when using the Piola transformation, integrals over the element boundary $\partial K$ transform to integrals over $\partial\hat K$ as 
+%\[ \int\limits_{\partial K} v_h(x) \cdot n(x)\, dS = \int\limits_{\partial\hat K} \hat v_h(\hat x) \cdot \hat n(\hat x)\, d \hat S. \]
+
+
+
+
+\subsection{Setting Dirichlet boundary conditions}
+
+In connection with face element interpolation Dirichlet constraints can be specified to prescribe
+the normal component of the unknown field on the boundary. Here
+the values of the prescribed degrees of freedom can be generated by computing
+integrals of the type
+\[ D = \int\limits_{\mathcal F} \tensor{u}_h(\point{x}) \cdot \tensor{m}(\point{x})\phi(\point{x})\, dS \]
+over element faces $\mathcal F$. 
+
+Specific syntax must be used in the solver input file to define boundary conditions for the face element 
+approximation. The following commands can be used in the {\tt Boundary Condition} section 
+to define the boundary values of the solver variable {\tt U} which corresponds to a continuous field $\tensor{u}$ and
+is approximated with the face element basis functions:
+
+\sifbegin
+
+\sifitem{U \{f\} j}{Real}
+This keyword is used to define the vector $\tensor{g}$ so that its normal trace $\tensor{g} \cdot \tensor m$
+is approximated by $\tensor{u}_h \cdot \tensor m$, with $\tensor{u}_h$ the finite element interpolating function.
+The value of this keyword defines the components $g_j$, $j\in \{1,2,3\}$, with respect to the global Cartesian
+coordinate system.
+
+\sifend
+
+
+
+
+\subsection{Examples}
+
+The classic Poisson equation 
+\[ -\mathrm{div}\grad u = f \quad \mathrm{on}\ \Omega \]
+can be written as a mixed problem such that the problem consists of finding simultaneously $u$ in $L_2(\Omega)$ and the flux vector
+$\tensor{q} = \grad u$ in $\tensorspace{H}(\mathrm{div},\Omega)$. For examples of using this mixed formulation 
+see the files in the directories
+\begin{itemize}
+\item {\tt ../trunk/fem/tests/MixedPoisson2D}
+\item {\tt ../trunk/fem/tests/MixedPoisson3D}
+\item {\tt ../trunk/fem/tests/RaviartThomas2D}
+\item {\tt ../trunk/fem/tests/BDM2D}
+\item {\tt ../trunk/fem/tests/RaviartThomas3D}
+\item {\tt ../trunk/fem/tests/BDM3D}
+\end{itemize}
+contained in the source code repository of Elmer.
+
+
+\section{The construction of edge element interpolation}
+
+The definition of finite element spaces $\tensorspace{X}_h(\Omega) \subset \tensorspace{H}(\curl,\Omega)$
+is also given by using local spaces $\tensorspace{X}(K)$ so that
+$\tensorspace{H}(\curl,\Omega)$-conforming approximations are obtained as 
+members of the space
+\[ \tensorspace{X}_h = 
+\{\  \tensor{v}_h\in \tensorspace{H}(\curl,\Omega)\ |\ \tensor{v}_{h | K} \in \tensorspace{X}(K)\ \forall K \in \mathcal M_h\ \}. \]
+We note that the functions belonging to $\tensorspace{X}_h$ must now have continuous tangential components across
+the interior element faces of the finite element mesh $\mathcal M_h$ associated with the region $\Omega$.
+
+The element space $\tensorspace{X}(K)$ is again constructed via introducing
+a local space $\tensorspace{X}(\hat K)$ on the reference element and showing how its members 
+are transformed in connection with the element mapping to obtain the basis for spanning $\tensorspace{X}(K)$. To this end,
+we use a transformation which is similar to the Piola transformation used in the construction of the face element interpolation.
+Here the connection between the two element spaces is given by
+\[ \tensorspace{X}(K) = \{\ \tensor{v}_h\ |\ \tensor{v}_h(\point{x})=
+[\tensor{F}(\pointf{f}_K^{-1}(\point{x}))]^{-T} \hat{\tensor{v}}_h(\pointf{f}_K^{-1}(\point{x})),\ \mathrm{with}\ \hat{\tensor{v}}_h 
+\in \tensorspace{X}(\hat K)\ \}. \]
+%where $F=\nabla f_K$ is the gradient of $f_K$ with respect to $\hat x$. 
+It then follows that the basis functions for $\tensorspace{X}(K)$ 
+are obtained by applying the $\tensorspace{H}(\curl)$-version of the Piola transformation to the basis of $\tensorspace{X}(\hat K)$.
+
+
+\subsection{The lowest-order triangular and tetrahedral edge elements of N\'ed\'elec's first and second family}
+
+In the case of triangular and tetrahedral elements the N\'ed\'elec edge elements of the first kind are based on 
+choosing the reference element space as
+\begin{equation}\label{RT_Space1}
+\tensorspace{X}(\hat K) = [P_{k-1}(\hat K)]^d + \tensorspace{S}_k(\hat K)
+\end{equation}
+where 
+\begin{equation}
+\tensorspace{S}_k(\hat K) = \{\ \tensor{q}\in [\tilde P_k]^d\ |\ \tensor{q}\cdot \tensor{x} = 0\ \}
+\end{equation}
+with $\tilde P_k$ the set of homogeneous polynomials of degree $k$, i.e. the span of monomials of degree $k$.
+On the other hand, the N\'ed\'elec edge elements of the second kind are obtained by selecting
+\begin{equation}\label{RT_Space2}
+\tensorspace{X}(\hat K) = [P_{k}(\hat K)]^d.
+\end{equation}
+
+%Currently the implementation of the triangular and tetrahedral N\'ed\'elec edge elements is restricted to the case of the lowest degree $k=1$.
+In the case of N\'ed\'elec's first family of degree $k=1$ each reference element edge $\hat{\mathcal E}_{ij}$ connecting the
+reference element vertices $\hat{\point{x}}_i$ and $\hat{\point{x}}_j$ is associated with one basis function $\hat{\tensor{\psi}}_{ij}$.
+Given a finite element expansion $\hat{\tensor{v}}_h(\hat{\point{x}})$ in terms of these basis functions, 
+the associated degrees of freedom $\hat d_{ij}$ satisfy
+\[ \hat d_{ij} = \int\limits_{\hat{\mathcal E}_{ij}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot \hat{\tensor{t}}(\hat{\point{x}})\, d\hat s, \]
+where $\hat{\tensor{t}}$ denotes the unit tangent vector associated with the element edge.
+
+The $\tensorspace{H}(\curl,\Omega)$-version of the Piola transformation is applied to transform
+the basis functions of the reference element space $\tensorspace{X}(\hat K)$
+to a basis for $\tensorspace{X}(K)$. The degrees of freedom associated with the resulting basis functions 
+$\tensor{\psi}_{ij}$ are then characterized by
+\[ d_{ij} = \int\limits_{\mathcal E_{ij}} \tensor{v}_h(\point{x}) \cdot \tensor{t}(\point{x})\, ds, \]
+with $\tensor{t}$ the unit tangent vector that is oriented similarly with $\hat{\tensor{t}}$.
+In order to define a unique set of degrees of freedom for assembling global finite element equations, 
+each element edge in the mesh $\mathcal M_h$ is associated with a uniquely defined unit tangent $\tensor{\tau}$,
+so that either $\tensor{t}(\point{x}) \cdot \tensor{\tau}(\point{x}) = 1$ or $\tensor{t}(\point{x}) \cdot \tensor{\tau}(\point{x}) = -1$ 
+for all $\point{x}$ on the same element edge.
+The degrees of freedom for assembling the global equations from elementwise contributions are then selected to be
+\[ D_{ij} = \int\limits_{\mathcal E_{ij}} \tensor{v}_h(\point{x}) \cdot \tensor{\tau}(\point{x})\, ds. \]
+The restriction of the global finite element expansion $\tensor{v}_h$ on the element can then be written in terms of
+the local basis functions and the global degrees of freedom as
+\[  \tensor{v}_{h | K} = \sum d_{ij}\tensor{\psi}_{ij} = \sum D_{ij} (\tensor{t} \cdot \tensor{\tau})_{\point{x}\in\mathcal E_{ij}} \tensor{\psi}_{ij}.  \]
+In practice this is implemented by applying sign reversions to the local basis functions when $\tensor{t} \cdot \tensor{\tau}=-1$. 
+It should be noted that the tangential continuity of the resulting edge element expansion is then in-built.
+
+The strategy to construct basis functions for the N\'ed\'elec edge elements of the second kind
+is analogous to that described in Section~\ref{BDM_Section} for the face elements. That is,
+each basis function is associated with a certain numerical integration point located on one of the element edges.
+The tangential component of the basis function is normalized to yield the unity at the integration point to which the basis function 
+is associated, while the tangential component of this basis function is required to vanish at other integration points located on
+the element edges. Considering the lowest-degree case, in both two and three dimensions each element edge is associated with
+two basis functions (as the dimension of $\tensorspace{X}(\hat K)$ is 6 for the triangular element and 12 for the tetrahedral element).
+The degrees of freedom associated with the edge element interpolation function $\hat{\tensor{v}}_h(\hat{\point{x}})$ can then be characterized by
+\[ \hat d_{ij}^{k} =  \int\limits_{\hat{\mathcal E}_{ij}} \hat{\tensor{v}}_h(\hat{\point{x}}) \cdot \hat{\tensor{t}}(\hat{\point{x}})\hat\phi_k(\hat{\point{x}})\, d\hat s, \]
+with $\hat\phi_k(\hat{\point{x}})$ the linear Lagrange interpolation functions which have the Gaussian points of the element edge as 
+the interpolation points.
+
+The basis of the element space $\tensorspace{X}(K)$ is again obtained via applying the adopted version of the Piola transformation.
+The global degrees of freedom are also defined in the same way as in the case of N\'ed\'elec's first family.
+In addition, an in-built mechanism is now applied to permute the order of basis functions so that the continuity of the tangential
+components is maintained when elementwise contributions are assembled to the global linear system using
+the standard assembly subroutines of the Elmer solver.
+
+
+\subsection{The optimal edge element family of the lowest degree}
+
+The simplest edge elements which have other shapes than a triangle or a tetrahedron may not provide
+optimal accuracy when the physical elements are not obtained as affine images of the reference element.
+In this section, we describe a family of edge elements designed to provide optimal accuracy even for 
+non-affine element shapes. The triangular and tetrahedral elements of this family correspond to
+the N\'ed\'elec edge element family of the first kind; cf.\ the previous section. The other
+edge element types including quadrilateral, pyramidic, prismatic and hexahedral elements are described 
+in the following.
+
+\subsubsection{The curl-conforming version of the quadrilateral Arnold-Boffi-Falk element}
+
+In this case the reference element space is taken to be
+\begin{equation}
+\tensorspace{X}(\hat K) = Q_{0,2}(\hat K) \times Q_{2,0}(\hat K).
+\end{equation}
+%where $Q_{m,n}(\hat K)$ denotes the space of polynomial functions on $\hat K$ of degree at most $m$ in $\hat x_1$ and at most 
+%$n$ in $\hat x_2$. 
+The dimension of this space is 6. Four degrees of freedom are associated with the edges of the element
+and the remaining two are local.
+
+\subsubsection{A 10-DOF pyramidic element}
+
+The construction of the pyramidic element is based on \cite{BD13}. Using the reference element of
+the high-order family, the reference element space is given by
+\begin{equation}
+\tensorspace{X}(\hat K) =  [P_0(\hat K)]^3 \oplus \mathrm{span}\{\,  \hat{\tensor{\varphi}}_j\, |\, j=4,\ldots,10\, \}
+\end{equation}
+where
+\begin{equation} 
+\begin{split} 
+\hat{\tensor{\varphi}}_{4}&=
+\frac{1}{(1-\hat x_3/a)^2}\left[\begin{array}{c} \hat{x}_2 (1-\hat{x}_3/a) \\ \hat{x}_1(1-\hat{x}_3/a) \\ \hat{x}_1 \hat{x}_2/a \end{array}\right], \quad
+\hat{\tensor{\varphi}}_{5}=\left[\begin{array}{c} 1-\hat{x}_3/a \\ 0 \\ \hat{x}_1/a  \end{array}\right],\quad
+\hat{\tensor{\varphi}}_{6}=\left[\begin{array}{c} 0 \\ 1-\hat{x}_3/a \\ \hat{x}_2/a  \end{array}\right], \quad \\
+\hat{\tensor{\varphi}}_{7}&= \frac{\hat{x}_2}{1-\hat{x}_3/a} \left[\begin{array}{c} 1-\hat{x}_3/a \\ 0 \\ \hat{x}_1/a  \end{array}\right], \quad
+\hat{\tensor{\varphi}}_{8}=\frac{\hat{x}_1}{1-\hat{x}_3/a} \left[\begin{array}{c} 0 \\ 1-\hat{x}_3/a \\ \hat{x}_2/a  \end{array}\right], \\
+\hat{\tensor{\varphi}}_{9}&=\frac{\hat{x}_2^2}{(1-\hat{x}_3/a)^2}\left[\begin{array}{c} 1-\hat{x}_3/a \\ 0 \\ \hat{x}_1/a  \end{array}\right], \quad
+\hat{\tensor{\varphi}}_{10}=\frac{\hat{x}_1^2}{(1-\hat{x}_3/a)^2}\left[\begin{array}{c} 0 \\ 1-\hat{x}_3/a \\ \hat{x}_2/a\end{array}\right],
+\end{split} 
+\end{equation}
+with $a=\sqrt{2}$.
+%\hat{\tensor{\varphi}}_{7}&= \left[\begin{array}{c}   \end{array}\right],
+%f4[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := 1/(1-1/a*\hat{x}_3)^2 * {\hat{x}_2*(1-1/a*\hat{x}_3),\hat{x}_1(1-1/a*\hat{x}_3),\hat{x}_1*\hat{x}_2/a}
+%f5[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := {1-1/a*\hat{x}_3,0,\hat{x}_1/a}
+%f6[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := {0,1-1/a*\hat{x}_3,\hat{x}_2/a}
+%f7[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := \hat{x}_2/(1-1/a*\hat{x}_3) * {(1-1/a*\hat{x}_3),0,\hat{x}_1/a}
+%f8[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := \hat{x}_1/(1-1/a*\hat{x}_3) * {0,(1-1/a*\hat{x}_3),\hat{x}_2/a}
+%f9[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := \hat{x}_2^2/(1-1/a*\hat{x}_3)^2 * {(1-1/a*\hat{x}_3),0,\hat{x}_1/a}
+%f10[\hat{x}_1_,\hat{x}_2_,\hat{x}_3_] := \hat{x}_1^2/(1-1/a*\hat{x}_3)^2 * {0,(1-1/a*\hat{x}_3),\hat{x}_2/a}
+
+ 
+
+\subsubsection{A 15-DOF prismatic element}
+
+The construction of the prismatic element is also given in \cite{BD13}. If the prismatic reference element is
+represented as $\hat K = \hat C \times \{\, \hat x_3\, |\,  -1 \le \hat x_3 \le 1\,  \}$, with $\hat C$ a triangle on a plane $\hat x_3=const$,
+the reference element space is defined by
+\begin{equation}
+\tensorspace{X}(\hat K) = [\tensorspace{Nd}_1(\hat C) \otimes P_2(\{\, \hat x_3 | -1 \le \hat x_3 \le 1\,  \})] \times P_2(\hat C)
+\end{equation}
+where $\tensorspace{Nd}_1(\hat C)$ denotes the N\'ed\'elec edge element space of the first kind
+and $P_2(D)$ is the space of the second-order polynomials defined over the domain $D$.
+
+
+\subsubsection{A 27-DOF hexahedral element}
+
+The optimal hexahedral edge element has been developed in \cite{FGM11}. 
+In this case the reference element space is taken to be
+\begin{equation}
+\tensorspace{X}(\hat K) = Q_{0,2,2}(\hat K) \times Q_{2,0,2}(\hat K) \times Q_{2,2,0}(\hat K).
+\end{equation}
+
+
+
+\subsection{Second-order edge elements}
+
+Second-order edge finite elements are also available. They are members of
+the conventional N\'ed\'elec's first family. The background mesh can then consist of either the lowest-order
+or second-order nodal elements. For example, a tetrahedral background mesh may consist of
+elements of type 504 or 510.
+
+In the case of triangles and tetrahedra the reference element space is given by (\ref{RT_Space1}) with $k=2$
+and thus has the dimension 8 or 20, respectively. In the case of quadrilateral elements, the reference element space is 
+\begin{equation}
+\tensorspace{X}(\hat K) = Q_{1,2}(\hat K) \times Q_{2,1}(\hat K),
+\end{equation}
+having the dimension 12. 
+
+If the prismatic reference element is
+represented as $\hat K = \hat C \times \hat I$, 
+with $\hat C$ a triangle on a plane $\hat x_3=const$ and $\hat I = \{\, \hat x_3\, |\,  -1 \le \hat x_3 \le 1\, \}$,
+the reference element space for the second-order prism is defined by
+\begin{equation}
+\tensorspace{X}(\hat K) = [\tensorspace{Nd}_2(\hat C) \otimes P_2(\hat I)] \times 
+[P_2(\hat C) \otimes P_1(\hat I)]
+\end{equation}
+where $\tensorspace{Nd}_2(\hat C)$ denotes the second-order N\'ed\'elec edge element space of the first kind
+and $P_k(\hat I)$ is the space of the $k$th order polynomials defined over the domain $\hat I$.
+This space has the dimension 36. On the other hand, the reference element space for bricks is
+\begin{equation}
+\tensorspace{X}(\hat K) = Q_{1,2,2}(\hat K) \times Q_{2,1,2}(\hat K) \times Q_{2,2,1}(\hat K),
+\end{equation}
+having the dimension 54. Finally, the construction of the pyramidic element of degree 2
+follows \cite{BD13} by omitting some of the basis functions associated with the quadrilateral face
+to obtain the conformity with the elements of the N\'ed\'elec's first family.
+The resulting element has 31 DOFs.
+
+
+
+
+
+\subsection{Using integration over the reference element}
+
+
+The effect of the applied version of the Piola transformation needs to be taken into account
+when integrals over elements $K$ are converted to integrals over the reference element $K$.
+Therefore the implementation of elementwise integration is again somewhat different as compared with using the 
+standard transformation laws for the basic finite elements. 
+
+In the following $\tensor{u}:K \rightarrow \mathbb R^d$ and $\tensor{v}:K \rightarrow \mathbb R^d$ are the transformations of
+$\hat{\tensor{u}}:\hat K \rightarrow \mathbb R^d$ and $\hat{\tensor{v}}:\hat K \rightarrow \mathbb R^d$ under the $\tensorspace{H}(\curl)$-version
+of the Piola transformation. A scalar field 
+$\phi:K \rightarrow \mathbb R$ is obtained from a field $\hat\phi:\hat K \rightarrow \mathbb R$ via
+$\phi(\point{x}) = (\hat\phi \circ \pointf{f}_K^{-1})(\point{x})$. In addition, the curl operator
+with respect to $\point{x}$ is denoted by $\curl$, while $\Curl$ is used to denote the curl operator with respect to $\hat{\point{x}}$.
+The following transformation laws can then be used to convert integrals over elements $K$ to integrals
+over the reference element $K$:
+\begin{equation}
+\begin{split}
+\int\limits_{\partial K} \tensor{u}(\point{x}) \cdot \tensor{t}(\point{x})\phi(\point{x})\, dS &= 
+\int\limits_{\partial\hat K} \hat{\tensor{u}}(\hat{\point{x}}) \cdot \hat{\tensor{t}}(\hat{\point{x}})\hat\phi(\hat{\point{x}})\, d \hat S, \\
+\int\limits_{K} \tensor{u}(\point{x}) \cdot \tensor{v}(\point{x})\, d\Omega &= 
+\int\limits_{\hat K} [\tensor{F}(\hat{\point{x}})]^{-T} \hat{\tensor{u}}(\hat{\point{x}}) \cdot 
+[\tensor{F}(\hat{\point{x}})]^{-T} \hat{\tensor{v}}(\hat{\point{x}}) \det \tensor{F}(\hat{\point{x}})\, d\hat\Omega
+\end{split}
+\end{equation}
+and
+\begin{equation}
+\begin{split}
+&\int\limits_{\partial K} [\tensor{u}(\point{x})\times \tensor{n}(\point{x})] \cdot [\tensor{v}(\point{x})\times\tensor{n}(\point{x})]\, dS \\
+=&\int\limits_{\partial\hat K} \frac{1}{\sqrt{a(\hat{\point{x}}})} \Grad\pointf{f}_{\partial K}(\hat{\point{x}}) 
+[\hat{\tensor{u}}(\hat{\point{x}}) \times \hat{\tensor{n}}(\hat{\point{x}})] \cdot
+\frac{1}{\sqrt{a(\hat{\point{x}}})} \Grad\pointf{f}_{\partial K}(\hat{\point{x}}) 
+[\hat{\tensor{v}}(\hat{\point{x}}) \times \hat{\tensor{n}}(\hat{\point{x}})] \sqrt{a(\hat{\point{x}})} \, d \hat S \\
+=&   \int\limits_{\partial\hat K}     
+[\Grad\pointf{f}_{\partial K}(\hat{\point{x}})[\tensor{A}(\hat{\point{x}})]^{-1}\hat{\tensor{u}}(\hat{\point{x}})] \cdot 
+[\Grad\pointf{f}_{\partial K}(\hat{\point{x}})[\tensor{A}(\hat{\point{x}})]^{-1}\hat{\tensor{v}}(\hat{\point{x}})]
+\sqrt{a(\hat{\point{x}})} \, d \hat S 
+\end{split}
+\end{equation}
+where $a(\hat{\point{x}})$ is the determinant of the metric tensor $\tensor{A}(\hat{\point{x}})=(\Grad\pointf{f}_{\partial K}(\hat{\point{x}}))^T\Grad\pointf{f}_{\partial K}(\hat{\point{x}})$,
+with $\Grad\pointf{f}_{\partial K}(\hat{\point{x}}) \in \mathbb{R}^{3 \times 2}$.
+In addition, the referential description of the field $\curl\tensor{u}(\point{x})$ is given by
+\begin{equation}\label{referencial_description_for_curl}
+(\curl\tensor{u})(\pointf{f}_K(\hat{\point{x}}))=\frac{1}{ \det\tensor{F}(\hat{\point{x}})}\tensor{F}(\hat{\point{x}})\Curl\hat{\tensor{u}}(\hat{\point{x}}).
+\end{equation}
+In two dimensions the only nontrivial component of the curl field transforms in particular as
+\begin{equation}
+(\curl\tensor{u} \cdot \tensor{e}_3)(\pointf{f}_K(\hat{\point{x}}))=
+\frac{1}{ \det\tensor{F}(\hat{\point{x}})}\Curl\hat{\tensor{u}}(\hat{\point{x}})\cdot \hat{\tensor{e}}_3.
+\end{equation}
+In view of (\ref{referencial_description_for_curl}), we thus have
+\begin{equation}
+\int\limits_{K} \curl\tensor{u}(\point{x}) \cdot \curl\tensor{v}(\point{x})\, d\Omega 
+= \int\limits_{\hat K} \tensor{F}(\hat{\point{x}})\Curl\hat{\tensor{u}}(\hat{\point{x}}) \cdot 
+\tensor{F}(\hat{\point{x}})\Curl\hat{\tensor{v}}(\hat{\point{x}}) \frac{1}{det \tensor{F}(\hat{\point{x}})}\, d\hat\Omega.
+\end{equation}
+
+
+\subsection{Setting Dirichlet boundary conditions}
+
+In connection with edge element interpolation Dirichlet constraints can be specified to prescribe
+the tangential components of the unknown field on the boundary. In the case of the simplest
+edge elements the values of the prescribed degrees of freedom can be generated by computing
+integrals of the type
+\[ D = \int\limits_{\mathcal E_{ij}} \tensor{u}_h(\point{x}) \cdot \tensor{\tau}(\point{x})\phi(\point{x})\, ds \]
+over element edges $\mathcal E_{ij}$. In the case of elements of the second degree or elements from the 
+optimal family some degrees of freedom may be associated with element faces and a more general
+approach must be followed. In that case the values of the degrees of freedom associated with
+the element faces are obtained by seeking the best approximation of the data in $L_2$.
+
+Specific syntax must be used in the solver input file to define boundary conditions for the edge element 
+approximation. The following commands can be used in the {\tt Boundary Condition} section 
+to define the boundary values of the solver variable {\tt U} which corresponds to a continuous field $\tensor{u}$ and
+is approximated with the edge element basis functions:
+
+\sifbegin
+
+\sifitem{U \{e\} j}{Real}
+This keyword is used to define the vector $\tensor{g}$ so that its tangential trace $\tensor{g} \times \tensor n$
+is approximated by $\tensor{u}_h \times \tensor n$, with $\tensor{u}_h$ the finite element interpolating function.
+The value of this keyword defines the components $g_j$, $j\in \{1,2,3\}$, with respect to the global Cartesian
+coordinate system.
+
+\sifitem{U \{e\}}{Real}
+If the edge element has only degrees of freedom which are associated with edges, this keyword
+can be used to define a scalar field $\hat g_{\tau}$ so that the values of the prescribed degrees of freedom
+are computed as 
+
+\[ D = \int\limits_{\mathcal E_{ij}} [\tensor{g}(\point{x}) \cdot \tensor{\tau}(\point{x})+\hat g_{\tau}]\phi(\point{x})\, ds. \]
+
+This option gives a short construct for specifying a homogeneous Dirichlet constraint in connection with the edges, as
+in this case the suitable value $\hat g_{\tau}=0$ does not depend on the orientation of $\tensor{\tau}$.
+However, this keyword should not be used if a nonhomogeneous Dirichlet constraint is needed or if
+additional degrees of freedom associated with the element faces are present (that is,
+this feature should not be used for elements of the second degree or elements from the optimal family).
+Instead one should then use the generic construct to specify the vector $\tensor{g}$.
+
+\sifend
+
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

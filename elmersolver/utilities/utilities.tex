@@ -1,0 +1,65 @@
+
+\Chapter{Miscellaneous options}
+\noindent
+
+\begin{versiona}
+\section{Solver activation}
+\end{versiona}
+
+There is a large number of different ways how solvers need to be activated and deactivated.
+Mostly there needs are related to different kinds of multiphysical coupling schemes.
+In the solver section one may give the following keywords.
+\sifbegin
+  \sifitem{Exec Solver}{String}
+  The options are \texttt{never, always, before timestep, after timestep, before all, after all, before saving, after saving, Predictor-Corrector}. 
+  If nothing else is specified the solver is called every time in its order of appearance. The saving instance 
+  refers to the one defined by \texttt{Output Intervals} and used to save the results. 
+  \sifitem{Exec Interval}{Integer}
+  This keyword gives an interval at which the solver is active. At other intervals the solver is not 
+  used. 
+\sifend
+
+
+
+
+\begin{versiona}
+\section{Options for variable names}
+\end{versiona}
+
+Sometimes one wants to give rename the components \index{component name} 
+of the primary variable. 
+This may be done in defining the component names in the brackets, for example.
+\ttbegin
+  Variable = Flow[Velo:2 Pres:1]
+\ttend
+Declares that variable \texttt{Flow} consists of \texttt{Velo} with two
+components and \texttt{Pres} with one component. If the number of components
+is 2 or 3 the variable will be treated as a vector when saving results for
+postprocessing.
+
+If one does not require output for a given variable one may declare it with 
+the \texttt{\Idx{-nooutput}} option e.g.
+\ttbegin
+  Variable = -nooutput Dummy 
+\ttend
+
+If one wants to declare the number of dofs of the variable 
+One may also use the \texttt{\Idx{-dofs}} option to define the number of components
+in a variable e.g.
+\ttbegin
+  Variable = -dofs 3 Flow
+\ttend
+
+By default variables are assumed to be field variables. However, they may also be scalars 
+which have globally the same value. These variables may also be introduced with the 
+\texttt{-global} option e.g.
+\ttbegin
+  Variable = -global Frequency
+\ttend
+After defining a global variable it may be used similarly to \texttt{time} in giving dependencies.
+
+These different options should not be fully mixed.
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}
+

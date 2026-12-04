@@ -1,0 +1,285 @@
+\Chapter{Block-matrix construct to build tightly coupled solvers
+% and block preconditioners
+}\label{GenericBlockMatrixConstruct}
+\noindent
+
+% Chapter Block-matrix construct
+% section I: building tightly coupled solvers
+% section II: building block preconditioners
+
+
+\begin{versiona}
+
+In Elmer the coupling of single-physics models is usually handled by using loosely
+coupled iterations. If the physical coupling of the constituent models is
+strong, convergence problems may however occur making the loosely coupled 
+iterations inefficient. In the following we describe some options to
+build alternate strongly coupled solvers which employ simultaneous updates
+of all constituent variables. This is achieved by utilizing a block matrix
+construct which enables applying a linear solver to the fully coupled system.
+Such solution strategy depends on the ability to perform a matrix-vector
+product with the coefficient matrix of the fully coupled system.
+On the other hand, the idea of decoupling to obtain simpler linear algebra
+problems can still be employed by utilizing block preconditioning strategies
+in the solution phase.
+
+The simplest case to describe is the coupling of two models which are 
+linear or linearized by Picard iteration. The coupled system to be solved
+then has a natural block structure and can thus be written as 
+\begin{equation}\label{generic_2-field_problem}
+\left[ \begin{array}{cc}
+ K & N \\
+ D & A \end{array} \right] 
+\left[\begin{array}{c}
+ u \\
+ v \end{array} \right] =
+\left[\begin{array}{c}
+ f \\
+ g \end{array} \right],
+\end{equation}
+where the vectors $u \in \mathbb{R}^m$ and $v \in \mathbb{R}^p$ describe the
+approximations of the unknown fields. The coefficient matrices $K$ and $A$ can
+be thought of as being available independently when the solution is attempted 
+in the standard manner
+by decoupling the equations and solving the resulting subproblems sequentially 
+via an iteration. The diagonal blocks of the fully coupled system matrix can 
+thus be created by utilizing the single-physics solvers.
+The generation of the off-diagonal blocks is a more specific task, since
+single-physics models usually handle the interaction in a matrix-free manner
+without assembling the interaction matrices.
+
+Ready coupling procedures already exist in order to generate the 
+interaction matrices for certain applications, including
+some fluid-structure interaction problems in acoustics and the coupling
+of some structural models. Except for the task of creating the interaction 
+matrices, the utilities to construct a block matrix are available as 
+generic subroutines.
+
+
+\section{Automated creation fully coupled models}
+
+Setting up the fully coupled cases may be tedious.
+For that reason a special keyword that often does the trick and eliminates the
+need to dig further has been introduced. The following keyword when given to a
+standard elasticity solver can couple it with some fluid solvers that solve for pressure
+\ttbegin
+  \Idx{Automated Fluid-Structure Coupling} = Logical True
+\ttend
+Likewise we may introduce coupling either with other elasticity solvers or a shell solver
+with the keyword
+\ttbegin
+  \Idx{Automated Structure-Structure Coupling} = Logical True
+\ttend
+If the automated approach works, there might not be reason to read further. 
+
+
+\section{Creating a fully coupled model}
+
+If the example case of the coupling of two models were handled in the standard 
+manner by decoupling the equations, two solver sections should be defined in 
+the solver input file. Two solvers sections are still needed even though a 
+strongly coupled solver is created to employ simultaneous updates of both the 
+variables. Then one of the solver sections is used to create a master solver
+which controls the construction of the coupled linear system and its solution, 
+in addition to defining one diagonal block of the coupled linear system.
+Due to the twofold tasks of the master solver, the solver section 
+associated with the master solver has a similar appearance as any
+basic solver section but contains additional commands related to
+constructing and solving the fully coupled model. Usually the master solver is 
+used to integrate the (1,1)-block of the coupled system. 
+
+The command 
+
+\ttbegin
+   Linear System Block Mode\index{Linear System Block Mode} = True
+\ttend
+
+\noindent
+given in the section for the master solver is a main switch to inform that
+the block construct is used to create the linear system. The integer identifiers
+of the solver sections which are utilized to assemble the (2$\times$2)-block 
+matrix are given with the keyword
+
+\ttbegin
+   Block Solvers(2)\index{Block Solvers} = Integer ...
+\ttend
+
+\noindent
+The first entry in the list defines what solver section is used to
+read the (1,1)-block, while the second entry defines the solver section
+which defines the content of the (2,2)-block.
+It is noted that this keyword has a higher-dimensional generalization.
+The value of the keyword can thus be a $n$-tuple in order to create 
+the coupling between $n$ models. 
+
+The keyword command
+
+\ttbegin
+   Pre Solvers(1)\index{Pre Solvers} = Integer ...
+\ttend
+
+\noindent 
+given in the section for the master solver defines
+what solver section has to be run as a non-master solver in order to get its
+system matrix and RHS vector.
+%The other solver section is used to define a non-master solver whose way of 
+%execution is controlled by the master solver. 
+Here it is useful to disable 
+the linear system solution procedures in connection with the non-master solver 
+and utilize it just for assembling the other diagonal block. Usually 
+the section for the non-master solver thus contains the commands
+
+\ttbegin
+   Exec Solver = "Never"
+   Linear System Solver Disabled \index{Linear System Solver Disabled} = True
+\ttend
+
+\noindent 
+The first command is needed so that only the master solver can control the 
+execution of the non-master solver (see also the 
+section~\ref{execution_by_master_solver}). The second keyword disables the standard 
+linear solvers as the non-master solver needs to be run only for integrating 
+the associated system matrix and RHS vector that are assembled into the fully 
+coupled system. 
+
+A non-master solver section may however contain commands 
+related to a linear solver. They have an effect if the fully coupled solver 
+uses the block Gauss-Seidel preconditioning that depends on the ability
+to solve linear systems with the diagonal blocks as coefficient matrices. 
+For the same reason the section for the master solver may also contain
+standard commands for controlling a linear solver employed in the block
+preconditioning. Here the boolean-valued keyword for activating the use of 
+block preconditioning is 
+
+\ttbegin
+   Block Preconditioner\index{Block Preconditioner} = Logical True
+\ttend
+
+\noindent
+Since the section for the master solver is also used to specify a linear
+solver for the fully coupled system, a specific namespace construct
+is used within the solver input file to distinguish commands which 
+defines the purpose of the command. A prefix 
+{\tt outer:}\index{outer: (as namespace)} attached
+to an ordinary keyword makes an effect that the keyword controls
+the linear solver applied to the fully coupled system. For example
+the stopping condition for the fully coupled solution can be given as
+
+\ttbegin
+   Outer: Linear System Convergence Tolerance = Real 1e-6
+\ttend
+
+It should be noted that by default the solver of Elmer does not create the matrix
+of the fully coupled system as a single object. Some solution techniques (for example
+direct solvers and solvers depending on factorizations of the full matrix) may however
+need the matrix as a single object. To this end one has to give
+an additional command
+
+\ttbegin
+   Block Monolithic\index{Block Monolithic} = Logical True
+\ttend
+
+\subsection{Applications: Fluid-Structure Interaction}
+
+Ready routines to obtain interaction blocks for certain applications exist.
+The default application is fluid-structure interaction. In this connection
+the structural model can be a linearized elasticity model, or a dimensionally
+reduced shell or plate model. By default a linearized elasticity model is
+assumed. 
+
+In order to construct the off-diagonal
+blocks generating the interaction correctly, the solver section of
+the master solver should be used to inform what solver section creates
+the block of the structural equations. The generic command for this purpose
+is the keyword
+
+\ttbegin
+   Structure Solver Index\index{Structure Solver Index} = Integer ...
+\ttend
+
+\noindent 
+The solver section specified may then contain additional information about
+the type of the structural model. For this purpose there exist two additional
+keywords 
+
+\ttbegin
+   Plate Solver\index{Plate Solver} = Logical ... 
+\ttend
+
+\noindent 
+and
+
+\ttbegin
+   Shell Solver\index{Shell Solver} = Logical ... 
+\ttend
+
+\noindent 
+Alternatively, instead of using the command {\tt Structure Solver Index}, one may 
+use the keywords
+
+\ttbegin
+   Plate Solver Index\index{Plate Solver Index} = Integer ... 
+\ttend
+
+\noindent 
+and
+
+\ttbegin
+   Shell Solver Index\index{Shell Solver Index} = Integer ... 
+\ttend
+
+\noindent
+in the master section when a shell or plate model is employed.
+The solver section of the master solver should also be used to inform what 
+solver section creates the block of the flow equations. For this purpose
+there exists the command
+
+\ttbegin
+   Fluid Solver Index\index{Fluid Solver Index} = Integer ...
+\ttend
+
+
+\subsection{Applications: The Coupling of Structural Models}
+
+Some structural (solid mechanics) models can also be coupled if the keyword command
+\ttbegin
+   Structure-Structure Coupling\index{Structure-Structure Coupling} = Logical True
+\ttend
+\noindent 
+is given in the solver section for the master solver. Currently it is assumed that
+the first solver section of the solver input file is used to define the master
+solver and create the (1,1)-block, while the second solver section should be reserved to define 
+the non-master solver related to the structure-structure coupling. At the moment
+the (1,1)-block is supposed to consist of linearized elasticity equations, while
+the commands
+
+\ttbegin
+   Solid Solver Index\index{Solid Solver Index} = Integer ...
+\ttend
+
+\noindent
+and
+
+\ttbegin
+   Shell Solver Index\index{Shell Solver Index} = Integer ... 
+\ttend
+
+\noindent
+given in the solver section for the master solver can be used to couple 
+the linearized elasticity model with itself or with a shell model, respectively.
+The coupling with a shell model is not fully generic, being still subject to 
+some additional geometric assumptions on the mesh. 
+
+
+
+
+% =================================
+%\section{Block Preconditioners}
+% =================================
+
+% Block matrix construct has another use in connection with
+% creating linear solvers which utilize block preconditioning.
+% Some options are described here.
+
+
+\end{versiona}

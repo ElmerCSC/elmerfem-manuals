@@ -1,0 +1,268 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[a4paper,english]{report}    % list options between brackets
+
+\RequirePackage{color}
+\RequirePackage{setspace}
+%\RequirePackage{floatflt}
+\RequirePackage{epsfig}
+\RequirePackage{float}
+\RequirePackage{amsfonts}
+\RequirePackage{amsmath}
+\RequirePackage{alltt}
+\RequirePackage[sectionbib]{chapterbib}
+%\RequirePackage{ae}
+\RequirePackage{times}
+\RequirePackage{fancyhdr}
+\RequirePackage{multirow}
+\RequirePackage{comment}
+\RequirePackage{makeidx}  
+
+\RequirePackage{hyperref}
+
+\hypersetup{
+    bookmarks=true,         % show bookmarks bar?
+    unicode=false,          % non-Latin characters in Acrobat�s bookmarks
+    pdftoolbar=true,        % show Acrobat�s toolbar?
+    pdfmenubar=true,        % show Acrobat�s menu?
+    pdffitwindow=false,     % window fit to page when opened
+    pdfstartview={Fit},    % fits the width of the page to the window
+    pdftitle={ElmerSolver Manual},    % title
+    pdfauthor={CSC - IT Center for Science},     % author
+%    pdfsubject={Subject},   % subject of the document
+%    pdfcreator={Creator},   % creator of the document
+%    pdfproducer={Producer}, % producer of the document
+%    pdfkeywords={keywords}, % list of keywords
+    pageanchor=true,
+    hyperindex=true,
+    pdfnewwindow=true,      % links in new window
+    colorlinks=true,       % false: boxed links; true: colored links
+    linkcolor=black,          % color of internal links
+    citecolor=black,        % color of links to bibliography
+    filecolor=black,      % color of file links
+    urlcolor=black           % color of external links
+}
+
+
+\makeindex             
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{elmerdef}
+\input{../elmerversion}
+
+% use these definitions to make a long manual
+\includecomment{versiona}
+\newcommand{\Chapter}{\chapter}
+\newcommand{\Include}{\include}
+
+% use these definitions to make a keyword manual
+%\excludecomment{versiona}
+%\newcommand{\Chapter}{\section*}
+%\newcommand{\Include}{\input} % input does not require page breaks
+%\renewcommand{\sifitem}[2]{\item[\tt{#1}]\index{#1}\hspace{1mm}{\color{SifCol}\hspace{1mm}\tt{#2}}\newline} 
+%\renewcommand{\sifitemnt}[2]{\item[\tt{#1}]\index{#1}\hspace{1mm}{\color{SifCol}\hspace{1mm}\tt{#2}}} 
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\title{\Huge{\bf ElmerSolver Manual}}
+\author{Juha Ruokolainen, Mika Malinen, Peter R{\aa}back, Thomas Zwinger and Juhani Kataja \\ 
+\\CSC -- IT Center for Science}
+\date{\today}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+\maketitle
+
+
+\setcounter{page}{2} 
+\begin{versiona}
+\Include{about}
+
+%\pagestyle{empty}
+% Table of contents:
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}  
+
+
+\phantomsection
+\addcontentsline{toc}{chapter}{Table of Contents}
+\tableofcontents
+
+\newpage
+
+
+\end{versiona}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% change the plain style used for chapter pages
+\fancypagestyle{plain}{
+\lhead{}
+\rhead{}
+\rfoot{\includegraphics[width=18mm]{by-nd}}
+\lfoot{\footnotesize{CSC -- IT Center for Science}}
+\chead{}
+%\cfoot{\bfseries \thepage}
+\cfoot{}
+\renewcommand{\headrulewidth}{0.0pt}
+}
+
+% and the fancy style used elsewhere
+\pagestyle{fancy}
+\rhead{\bfseries \thepage}
+\lhead{\bfseries \rightmark}
+\rfoot{\includegraphics[width=18mm]{by-nd}}
+\lfoot{\footnotesize{CSC -- IT Center for Science}}
+\chead{}
+\cfoot{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\graphicspath{{./}{multiphysicsintro/}}
+\Include{multiphysicsintro/multiphysicsintro}
+% input file
+
+
+\graphicspath{{./}{input/}}
+\Include{input/input}
+%\input{input/input}
+
+\graphicspath{{./}{restart/}}
+\Include{restart/restart}
+
+%\end{document}
+% fem utilities
+%\graphicspath{{./}{fem/}}
+%\Include{fem/fem}
+
+% linear systems
+\graphicspath{{./}{linearsystems/}}
+\Include{linearsystems/linearsystems}
+
+% nonlinear systems
+\graphicspath{{./}{nonlinear/}}
+\Include{nonlinear/nonlinear}
+
+% time dependent systems
+\graphicspath{{./}{timeintegration/}}
+\Include{timeintegration/timeintegration}
+
+% eigenvalue problems
+\graphicspath{{./}{eigenvalue/}}
+\Include{eigenvalue/eigenvalue}
+
+% Dirichlet constraints
+\graphicspath{{./}{standardbc/}}
+\Include{standardbc/standardbc}
+
+% Shared conditions 
+\graphicspath{{./}{mortarbc/}}
+\Include{mortarbc/mortarbc}
+
+% linear systems with constraints
+\graphicspath{{./}{linearconstraints/}}
+\Include{linearconstraints/linearconstraints}
+
+% Flux corrected transport
+\graphicspath{{./}{fct/}}
+\Include{fct/fct}
+
+% Finding constraint modes
+\graphicspath{{./}{constraintmodes/}}
+\Include{constraintmodes/constraintmodes}
+
+% working with nodal entities
+\graphicspath{{./}{nodalloads/}}
+\Include{nodalloads/nodalloads}
+
+% Generic utilities
+\graphicspath{{./}{matrixutils/}}
+\Include{matrixutils/matrixutils}
+
+% Block-matrix construct
+\Include{block/block}
+
+\graphicspath{{./}{meshutils/}}
+\Include{meshutils/meshutils}
+
+% adaptive solving
+\graphicspath{{./}{adaptive/}}
+\Include{adaptive/adaptive}
+
+%parallel
+\graphicspath{{./}{parallel/}}
+\Include{parallel/parallel}
+
+% additional utilities
+%\graphicspath{{./}{utilities/}}
+%\Include{utilities/utilities}
+
+\begin{versiona}
+
+
+\graphicspath{{./}{compilation/}}
+\Include{compilation/compilation}
+
+\graphicspath{{./}{programming/}}
+\Include{programming/programming}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+%\newpage
+
+\graphicspath{{./}{meshformat/}}
+\Include{meshformat/meshformat}
+
+\graphicspath{{./}{resultformat/}}
+\Include{resultformat/resultformat}
+
+% ElmerPost is obsolete
+\graphicspath{{./}{postinput/}}
+\Include{postinput/postinput}
+
+\graphicspath{{./}{elements/}}
+\Include{elements/elements}
+
+% fem utilities
+\graphicspath{{./}{fem/}}
+\Include{fem/pfem}
+
+\Include{faceandedgeelements/faceandedgeelements}
+
+\Include{advancedelements/advancedelements}
+
+
+
+\end{versiona}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Name of the bibliography file ("viitteet.bib")
+%\bibliography{viitteet}
+% Style of bibliography entries...
+%\bibliographystyle{cscalpha_en}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Include the index
+\phantomsection
+\addcontentsline{toc}{chapter}{Index}
+\printindex
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+

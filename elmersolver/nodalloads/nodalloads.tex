@@ -1,0 +1,130 @@
+\Chapter{Working with nodal loads}
+\noindent
+
+\begin{versiona}
+
+Usually source data for equations are specified as spatial fields. Elmer then internally transforms
+these definitions to entries of the right-hand side vector by following the weak formulation of
+the problem. This is convenient as the specification of data is independent of the underlying mesh.
+
+However, it may sometimes be attractive to define discrete loads directly as entries of the
+right-hand side vector. Similarly, after the solution of the discrete system has been accomplished,
+it may be useful to consider discrete reactions which occur at nodes to maintain the balance.
+Both options are supported by Elmer. In addition, integrals of the basis functions 
+can be computed to generate weights which can then be employed to
+reproduce a spatial data field approximately corresponding to the entries of the given
+right-hand side vector.
+
+
+%Usually while working with Elmer we use distributed fields which are rather independent of the 
+%meshing. However, sometimes it is attractive to work with nodal fields that consider the integration 
+%weight of the related basis function. It may sometimes be attractive to give loads directly in terms of
+%nodal entities, or to compute the loads from the solution to the nodes. Both are supported in Elmer. 
+%To illustrate the problem let's assume that we would give heat source. The distributed heat source
+%in SI units would be given in terms of $W/m^3$ whereas the nodal heat source is given in plain Watts. 
+
+
+\section{Setting \Idx{nodal loads}}
+
+Similarly to the Dirichlet constraints one may also set nodal loads, i.e.\ the entries of the 
+right-hand side vector in the linear system. 
+%Generally there are good reasons to avoid the use of nodal loads
+%as they are mesh dependent. 
+This has to be done with care as proper values generally depend on the mesh.
+There are anyhow some uses for this option. For example, in multiphysical couplings
+it may sometimes be a good choice to transfer the forces directly in the nodal form as this is 
+% the most accurate <---- certain assertion ??
+the consistent way to compute the forces resulting from the solution of the discrete system. 
+\sifbegin
+  \sifitemnt{Body Force}{bf id}  
+\sifbegin
+      \sifitem{Varname Load }{Real}
+      This can be used to specify directly the entries of the right-hand side vector in the linear system.
+%      Sets the given value to the r.h.s. of the matrix equation related to the solution of the variable. Note that this
+%     value is a nodal quantity. 
+     The nodal loads are given exactly as the Dirichlet conditions except that 
+     a string \texttt{Load} is attached to the name of the variable occurring in the place of {\tt Varname}.
+  \sifend
+\sifend
+
+
+\section{Computing nodal loads}
+
+It is possible to evaluate the nodal loads after the solution has been computed. 
+This however requires that the original matrix $A_0$ is maintained without eliminating
+the rows and columns that correspond to the known Dirichlet conditions.
+Then the nodal forces may be computed from
+\begin{equation}
+  f = A_0 x - b.
+\end{equation}
+It should be noted that the nodal values depend on the mesh. If SI units are employed, 
+for heat equation they are expressed in Watts and for electrostatic equation in Coulombs, for example.
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+    \sifitem{Calculate Loads}{Logical True}
+     This keyword activates the computation of nodal loads.
+     The resulting values will be saved to the variable the name of which is derived from the primary variable
+     name by adding the suffix \texttt{Loads} to it. 
+  \sifend
+\sifend
+
+
+\section{Computing nodal weights}
+
+While the computation of the nodal loads often gives the best approximation of boundary fluxes, for example,
+they are however in cumbersome units as the nodal loads depend on the mesh. It may thus be more ideal to 
+transform the nodal loads into a distributed field. To this aim there is a possibility to compute
+the values of the integrals
+\begin{equation}
+ w_i = \int_\Omega \phi_i\, d\Omega
+\end{equation}
+where $\phi_i$ is the basis function associated with the mesh node $i$. When the basis forms
+a partition of unity, the sum of all weights $w_i$ gives the volume (or area) of the domain occupied by the elements.
+An approximate reproduction of the data field $\bar{g}$ corresponding to the nodal load f may be obtained as
+$\bar{g} = f_i/w_i$.
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+    \sifitem{Calculate Weights}{Logical True}
+    This keyword activates the computation of the nodal weights $w_i$.
+  \sifend
+\sifend
+
+
+
+
+\section{Energy norm}
+When the initial matrix is known, the square of the energy norm of $x$ (that is, the energy inner product of $x$ with itself)
+may be computed as
+\begin{equation}
+  E = x^T A_0 x.
+\end{equation}
+If the matrix is complex-valued, then this definition is generalized as
+\begin{equation}
+  E = x^H A_0 x,
+\end{equation}
+where $x^H$ is the conjugate transpose of $x.$ In this case $E$ equals to the square of a norm of $x$
+when $A_0$ is a Hermitian matrix, satisfying $A_0^H = A_0$.  
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+\sifbegin
+   \sifitem{Calculate Energy Inner Product}{Logical True}
+   This activates the computation of the energy inner product. The result $E$ will be written to the \texttt{Simulation} 
+   block with name \texttt{res:~VarName Energy inner product} so that the SaveScalars subroutine may be used to save the result.
+   This computation may only be performed when the loads are also computed.
+\sifend
+\sifend
+
+
+
+\end{versiona}
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

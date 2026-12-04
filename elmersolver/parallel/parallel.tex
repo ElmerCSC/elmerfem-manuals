@@ -1,0 +1,478 @@
+\chapter{Parallel runs}
+\noindent
+%+++++++++++++++++++++
+\section{Introduction}
+In times of even simple desktop PCs containing multiple CPUs or at least multiple cores,
+parallel computing is a necessity to exploit the complete potential of those architectures.
+As on multi-core architectures multi-threading (e.g., OpenMP) would be a feasible concept,
+Elmer utilizes the well-established Message Passing Interface standard for inter-process
+communication. This approach makes it possible to run Elmer on both multi-core and
+multi-processor environments.
+
+
+
+%---------------------------------------------------------------------------------
+\subsection{Parallel Implementation in Elmer\label{parallel:parallelimplementation}}
+The general concept of a parallel run within Elmer is displayed in Fig. \ref{fig:parallelconceptelmer}.
+\begin{figure}[tbhp]
+\begin{center}
+\epsfig{figure=parallelconcept, width=\textwidth,angle=0}
+\caption{\label{fig:parallelconceptelmer} The principle steps to be taken for a parallel run of Elmer}
+\end{center}
+\end{figure}
+Elmer uses \Idx{domain decomposition} for distributing the load to multiple processes that are being run
+on either different cores or CPUs. To that end, the initial mesh has to be split into parts. 
+This partitioning will may be done using externally
+\texttt{ElmerGrid} or internally with the master process using \texttt{Zoltan} and internal algorithms of
+\texttt{ElmerSolver}. This will be discussed in section~\ref{parallel:preprocessing}.
+
+The solver stage mostly will demand from serial runs differing numerical techniques, as solution strategies
+have to take care of the domain boundaries limited possibilities of memory access. In general,
+convergence of linear systems is more difficult to achieve compared to serial runs.
+These issues will be addressed in section \ref{parallel:computations:numerics}.
+
+Finally, as also the output of the parallel runs is split up into domains, the post-processing usually demands
+an additional step of unifying the split results. Alternatively, new visualization software is capable to
+do that either on the fly or to also visualize the results using multiple processes. Especially the latter
+method inevitably will gain importance with the increasing size of models that cannot be handled on a
+single CPU/core due to memory and computational constraints. Concepts of post-processing parallel results
+are discussed in section~\ref{parallel:postprocessing}.
+
+%+++++++++++++++++++++++++++++++++++++++++++++++++++++++
+\section{Preprocessing of Parallel Runs\label{parallel:preprocessing}}
+In order to utilize the decomposition, the mesh has to be split up into the same amount of partitions, $N$,
+as there are different processes within the parallel computation. The plain and easy way is to start
+from a mesh for a serial run. The typical structure of a single domain \Idx{mesh database} is the following:
+\ttbegin
+meshdirectoryname|
+                 |-mesh.header
+                 |-mesh.nodes
+                 |-mesh.elements
+                 |-mesh.boundary
+\ttend
+The mesh consists of a header file, containing the basic information (e.g., numbers of nodes and elements),
+a file containing all nodes and two further files defining the bulk and boundary elements.
+
+
+The parallel mesh consisting of 2 partitions is written under the same directory within the
+sub-directory \texttt{partitioning.2}:
+\ttbegin
+meshdirectoryname|
+                 |-mesh.header
+                 |-mesh.nodes
+                 |-mesh.elements
+                 |-mesh.boundary
+                 |-partitioning.2|
+                                 |-part.1.header 
+                                 |-part.1.nodes
+                                 |-part.1.elements
+                                 |-part.1.boundary
+                                 |-part.1.shared
+                                 |-part.2.header 
+                                 |-part.2.nodes
+                                 |-part.2.elements
+                                 |-part.2.boundary
+                                 |-part.2.shared
+\ttend
+These files basically reflect the structure of a single domain mesh on the partition level. Additionally,
+file names \texttt{part.\textit{N}.shared} (with \texttt{\textit{N}} being the partition number)
+is introduced. It contains -- as the name suggests -- information on between domains shared nodes.
+
+\subsection{Partitioning with ElmerGrid\label{parallel:preprocessing:ElmerGrid}}
+Starting from an existing mesh a corresponding ElmerGrid command to
+create a partitioning with respect to the major coordinates directions 
+(split $n_x \times n_y \times n_z$ pieces) would read as
+\ttbegin
+ElmerGrid 2 2 meshdirectoryname -partition nx ny nz
+\ttend
+Also Metis provides generic graph partitioning algorithms that may be called by ElmerGrid. The main
+algorithms are \texttt{PartGraphKway} and \texttt{PartGraphRecursive} corresponding to in-line
+parameters \texttt{-metiskway} and \texttt{-metisrec}.  With Metis it is usually recommended
+to use the dual mesh activated with flag \texttt{-partdual}.
+For example, the following command would partition the mesh into $n_p$ partitions using the dual mesh. 
+\ttbegin
+ElmerGrid 2 2 meshdirectoryname -partdual -metiskway np 
+\ttend
+There are a number of additional command-line parameters that may be used to prepare the parallel mesh.
+For complete list of parallel parameters please study the \texttt{ElmerGrid} manual. 
+
+Figure \ref{fig:ElmerGridparallel} shows the different distribution of partitions obtained with two different methods.
+\begin{figure}[tbhp]
+\begin{center}
+\epsfig{figure=partition221, width=0.45\textwidth,angle=0}\epsfig{figure=metis41, width=0.45\textwidth,angle=0}
+\caption{\label{fig:ElmerGridparallel} Distribution of four partitions using the options
+  \texttt{-partition 2 2 1} (left) and \texttt{-metiskway 4} (right).
+  It comes clear that the partitioning to the left contains more partition-partition boundaries
+  and consequently will perform worse in a parallel run}
+\end{center}
+\end{figure}
+In general, the user should utilize the \texttt{Metis} options,
+if more complex geometries (like in Fig. \ref{fig:ElmerGridparallel}) are to be decomposed.
+This ensures that the number of shared nodes and consequently also the amount of inter-process
+communication during the parallel computation is minimized. More simple objects, especially
+those using regular meshes, can be split according to the axis using the \texttt{partition}
+option without having to compromise on communication speed.
+\subsubsection{Halo Elements}
+One of these  additional options are
+so-called halo elements. As displayed in Fig. \ref{fig:parallelhaloelments}, halo elements are
+additional elements that do not belong to the partition (i.e., they are not contributing to
+the domain-wise solution procedure), but rather are replicas of the neighbour elements of adjoining
+partitions. Thus, in a parallel run, the values of variables as well as the geometry of the whole
+element are at disposition within the domain partition.
+\begin{figure}[tbhp]
+\begin{center}
+\epsfig{figure=parallelhaloelements, width=0.5\textwidth,angle=0}
+\caption{\label{fig:parallelhaloelments} The concept of halo elements.  Each partition contains
+  information on the neighbour elements along the domain boundary (red) of the adjoining partitions
+  thus leading to a redundant stripe of elements (light-gray) that is shared between the domains}
+\end{center}
+\end{figure}
+These may be needed by a specific FE method, such as the \Idx{Discontinuous Galerkin method} or by
+specific solvers/functions that need additional geometric information from the other domain
+(e.g., element-averaged surface normals).
+
+\subsection{Internal partitioning in ElmerSolver}
+
+ElmerSolver includes also some internal partitioning features. They utilize either internal, often geometric,
+algorithms, or external \texttt{Zoltan} library. The nice thing with internal partitioning is that the code
+may hide it more efficiently from the end-user. Also the partitioning may be more easily be optimized to
+take into consideration aspects related to the actual physics. The downside of the current implementation is
+that the partitioning is done by a master process which means that for large meshes the load balancing
+(particularly in terms of memory) may become an issue. For relatively small parallel cases this should however
+not be a problem. 
+
+Note that the internal partitioning is still under development.
+Below are some of the most important keywords related to the internal partitioning.
+There are more keywords particularly to control the partitioning of boundaries with special
+boundary conditions. They are omitted here for now. 
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Partition Mesh}{Logical}
+Use internal partitioning method.
+%
+\sifitem{Partitioning Method}{String}
+There are currently three different partitioning methods supported.
+Use ``Zoltan'' to use the graph partitioning algorithm from Zoltan library.
+Option ``directional'' partitions elements recursively in each direction giving
+good load balancing but optimal communication only for simple geometries (similar to ``partition'' in ElmerGrid).
+Option ``uniform'' distributes elements to cells of constant size. This may be ideal for structured
+uniform meshes (similar to ``partcell'' in ElmerGrid). 
+%
+\sifitem{Number of Partitions}{Integer}
+Number of partitions may be given. This is only needed for serial jobs where we want to
+study or debug the partitionings. Otherwise the number of partitions is inherited from
+the number of jobs. 
+\sifend
+\sifend
+
+To compile with Zoltan you need to update the submodules in the source tree
+\ttbegin
+git submodule sync
+git submodule update --init
+\ttend 
+and edit your build script to include
+\ttbegin
+-DWITH_Zoltan:BOOL=TRUE 
+\ttend 
+The current launchpad version comes with Zoltan, the Windows version does not.
+
+
+%++++++++++++++++++++++++++++++++++++++++++++++++++++
+\section{Parallel Computations in Elmer\label{parallel:computations}}
+
+As mentioned before, Elmer utilizes Message Passing Interface (MPI) for inter-process communication while
+doing a parallel computation. To that end, a special parallel executable that is linked to a MPI library
+(the minimum requirement). The compilation process for the MPI version is shortly explained in
+chapter~\ref{compilation} of this guide. The executable file of the parallel version of Elmer has a
+different name, \texttt{ElmerSolver\_mpi}. Typically it is executed as an argument to an
+additional call that is specific to the parallel (MPI) environment of the platform. For instance, in a
+typical MPI installation (OpenMPI, MPICH) the command
+\ttbegin
+mpirun -np 4 ElmerSolver\_mpi
+\ttend
+will run a four-process parallel Elmer run. The typical screen-output upon launching \texttt{ElmerSolver\_mpi} indicating the number of processes is
+\ttbegin
+ELMER SOLVER (v 8.4) STARTED AT: 2020/08/31 18:09:46
+ELMER SOLVER (v 8.4) STARTED AT: 2020/08/31 18:09:46
+ELMER SOLVER (v 8.4) STARTED AT: 2020/08/31 18:09:46
+ELMER SOLVER (v 8.4) STARTED AT: 2020/08/31 18:09:46
+ParCommInit: ParCommInit:  Initialize #PEs:            4
+ParCommInit:  Initialize #PEs:            4
+ParCommInit:  Initialize #PEs:            4
+MAIN: OMP_NUM_THREADS not set. Using only 1 thread per task.
+MAIN: 
+MAIN: =============================================================
+MAIN: ElmerSolver finite element software, Welcome!
+MAIN: This program is free software licensed under (L)GPL
+MAIN: Copyright 1st April 1995 - , CSC - IT Center for Science Ltd.
+MAIN: Webpage http://www.csc.fi/elmer, Email elmeradm@csc.fi
+MAIN: Version: 8.4 (Rev: 5e44145, Compiled: 2020-08-31)
+MAIN:  Running in parallel using 4 tasks.
+MAIN:  Running with just one thread per task.
+MAIN:  HYPRE library linked in.
+MAIN:  MUMPS library linked in.
+MAIN:  Lua interpreted linked in.
+MAIN:  Zoltan library linked in.
+MAIN: =============================================================
+\ttend
+
+Additionally, the mesh directory declared in the SIF has to contain a mesh with -- in this specific case -- four partitions.
+
+%-----------------------------------------------
+\subsection{Numerical Strategies in Parallel \label{parallel:computations:numerics}}
+The concept of \Idx{domain decomposition} means that ElmerSolver is run on $N>1$ separate parts of a
+domain that are interlinked at the boundaries. If no special solvers (see later in this section)
+are utilized, this inherently means that iterative methods have to be used in order to achieve
+convergence for the linear(ized) system solution procedure. The selection of available iterative methods,
+is to be found in section \ref{linearsystems:iterativemethods}.
+These methods in general have similar convergence compared to a single process run.
+The biggest difference introduced by domain decomposition is that some preconditioning strategies are altered.
+To give an example: As only applied to the local matrix, the LU factorization of a parallel run in
+comparison to a serial drops the gray zones indicated in Fig. \ref{fig:parallelILU}.
+\begin{figure}[tbhp]
+\begin{center}
+\epsfig{figure=parallelILU, width=0.5\textwidth,angle=0}
+\caption{\label{fig:parallelILU} Difference of ILU factorization between serial and  domain decomposition runs.
+  If the factorization is applied only locally within the domain, contributions from the light-gray zones
+  are not accounted for in the latter}
+\end{center}
+\end{figure}
+This not necessarily will, but can negatively affect the convergence of the iterative method.
+Some preconditioners are exactly the same in parallel and their behaviour has less variation.
+
+\subsubsection{Iterative methods of Elmer}
+
+Elmer comes with a large number of iterative methods built in, \texttt{cg, cgs, BiCGStab, BiCGStabl, TFQMR, GMRES, GCR}
+and \texttt{Idrs}. For more details see Chapter~\ref{ch:linsys}.
+They are also applicable in parallel. The main limitation of the linear solvers coming with
+Elmer is that only the
+\texttt{diagonal} and \texttt{vanka} preconditioners are exactly the same in parallel.
+For incomplete LU the performance may vary a lot. Also multilevel preconditioners (multigrid methods) are
+not available. For that reason the users may often have to resort to external libraries for solving the
+linear systems in parallel. 
+
+%-----------------------------------------------
+\subsubsection{Hypre\label{parallel:computations:numerics:HYPRE}}
+Hypre is a library for solving large, sparse linear systems of equations on massively parallel computers.
+Hypre was developed at the Center for Applied Scientific Computing (CASC) at Lawrence Livermore National
+Laboratory. Hypre is distributed under the GNU Lesser General Public License and thus not included in
+the Elmer distribution. It rather has to be downloaded, compiled and linked together with the Elmer sources.
+
+\noindent The principle keyword for utilizing Hypre is given in the solver section
+\sifbegin
+\sifitem{Linear System Use Hypre}{Logical}
+if set to \texttt{True}, Hypre will be used to solve the linear system. 
+\sifend
+
+\noindent The basic use of Hypre is very similar to the internal iterative methods of Elmer.
+For example, stabilized (BiCGStab) method is taken to use by
+\ttbegin
+  Linear System Solver = "Iterative"
+  Linear System Iterative Method = "BiCGStab"
+\ttend
+For preconditioning the following commands may be given:
+\sifbegin
+\sifitem{Linear System Preconditioning}{String "ILU\textit{N}"}
+with \textit{N} being the fill-in level (just in the built-in Elmer preconditioner). The only significant difference
+to Elmer's built-in ILU preconditioner is that, in case of Hypre, the missing parts (illustrated in
+Fig.~\ref{fig:parallelILU}) are now being passed from one domain to the other. In other words, the preconditioner
+should behave exactly as if it would be applied in a serial, single domain run. This can improve convergence,
+but comes at the cost of increased inter-processor communication. 
+\sifitem{Linear System Preconditioning}{String "ParaSails"}
+\Idx{Parasails} is a sparse approximate inverse preconditioner.
+ It has the following additional parameters
+\begin{itemize}
+\item[] \texttt{ParaSails Threshold} is a \texttt{Real} value that determines the typical value for matrix entries
+  being dropped. Its suggested range for direct input (positive sign) is from 0.0 to 0.1, with lower values demanding
+  higher accuracy and consequently computing time/memory. Alternatively, if negative values are entered, they are
+  interpreted as the fraction of non-zero elements that are being dropped (e.g., -0.9 leads to 90/%).
+\item[] \texttt{ParaSails Filter} is a \texttt{Real} value that determines the typical value for matrix entries
+  that are dropped in the the computed approximate inverse. Its suggested range for direct input (positive sign)
+  is from 0.0 to 0.05. Alternatively, if negative values are entered, they are interpreted as the fraction of
+  nonzero elements that are being dropped (see earlier item).
+\item[] \texttt{ParaSails Maxlevel} is an \texttt{Integer} value that determines the accuracy of the preconditioner.
+  Usually a value of 0 or 1 is within the applicable frame
+\item[] \texttt{ParaSails Symmetry} is an \texttt{Integer} value that determines the nature of the original matrix.
+  The following settings are to be found from the Hypre manual:\newline
+  \begin{tabular}{cl}
+    0 & non-symmetric and/or indefinite problem, non-symmetric preconditioner\\
+    1 &Semi Positive Definite (SPD) problem, SPD (factored) preconditioner\\
+    2 & non-symmetric definite problem, SPD (factored) preconditioner 
+  \end{tabular}\end{itemize}
+  Typical linear system settings with BiCGStab and ParaSails could look as follows
+\ttbegin
+Solver 1
+  ...
+  Linear System Solver = "Iterative"
+  Linear System Iterative Method = "BiCGStab"
+  Linear System Max Iterations = 1000
+  Linear System Convergence Tolerance = 1.0E-08
+  Linear System Abort Not Converged = True
+  Linear System Preconditioning = "ILU1"
+  Linear System Residual Output = 1
+  Linear System Use Hypre = Logical True
+  Linear System Preconditioning = "ParaSails"
+  ParaSails Threshold = Real -0.95
+  ParaSails Filter = Real -0.95
+  ParaSails Maxlevel = Integer 1
+  ParaSails Symmetry = Integer 0
+  ...
+End
+\ttend
+
+\sifitem{Linear System Preconditioning}{String "BoomerAMG"}
+The multi-level procedure given by BoomerAMG can also be utilized  as a preconditioner.
+See the following part for the particular parameters that can be passed to BoomerAMG.
+\sifend
+
+
+\noindent Additionally, the Algebraic MultiGrid (AMG) solver, \Idx{BoomerAMG}, can be used directly to solve the system by
+\ttbegin
+  Linear System Solver = "Iterative"
+  Linear System Iterative Method = "BoomerAMG"
+\ttend
+The following parameters for BoomerAMG can be set
+\sifbegin
+\sifitem{BoomerAMG Relax Type}{Integer} Defines the smoother on the fine grid and the up and the down cycle. Possible choices\newline
+\begin{tabular}{cl}
+\texttt{0} & Jacobi\\
+\texttt{1} & Gauss-Seidel, sequential \\
+\texttt{2} & Gauss-Seidel, interior points in parallel, boundary sequential\\
+\texttt{3} & hybrid Gauss-Seidel or SOR, forward solve (default value)\\
+\texttt{4} & hybrid Gauss-Seidel or SOR, backward solve\\
+\texttt{5} & hybrid chaotic Gauss-Seidel (does not work with MPI!)\\
+\texttt{6} & hybrid symmetric Gauss-Seidel or SSOR\\
+\texttt{9} & Gaussian elimination (only on coarsest level)\\
+\end{tabular}\newline
+The solver on the coarsest level is set to Gaussian elimination
+\sifitem{BoomerAMG Coarsen Type}{Integer}  Sets the parallel coarsening algorithm to be used. Possible options are\newline
+\begin{tabular}{cp{0.66\textwidth}}
+\texttt{0} & CLJP-coarsening (a parallel coarsening algorithm using independent sets (default)\\
+\texttt{1} & classical Ruge-St\"{u}ben coarsening on each processor, no boundary treatment\\
+\texttt{3} & classical Ruge-St\"{u}ben coarsening on each processor, followed by a third pass, which adds coarse
+points on the boundaries\\
+\texttt{6} & Falgout coarsening (uses 1 first, followed by CLJP using the interior coarse points
+generated by 1 as its first independent set)\\
+\texttt{7} & CLJP-coarsening (using a fixed random vector, for debugging purposes only)\\
+\texttt{8} & PMIS-coarsening (a parallel coarsening algorithm using independent sets, generating lower complexities than CLJP, might also lead to slower convergence)\\
+\texttt{9} & PMIS-coarsening (using a fixed random vector, for debugging purposes only)\\
+\texttt{10} & HMIS-coarsening (uses one pass Ruge-St\"{u}ben on each processor independently, followed
+by PMIS using the interior C-points generated as its first independent set)\\
+\texttt{11} & one-pass Ruge-St\"{u}ben coarsening on each processor, no boundary treatment \\
+\end{tabular}\newline  
+\sifitem{BoomerAMG Num Sweeps}{Integer} sets the number of sweeps on the finest level (default value = \texttt{1})
+\sifitem{Boomeramg Max Levels}{Integer} sets maximum number of MG levels (default value = \texttt{25})
+\sifitem{BoomerAMG Interpolation Type}{Integer} Sets parallel interpolation operator. Possible options are \newline
+\begin{tabular}{cp{0.66\textwidth}}
+\texttt{0} & classical modified interpolation (default)\\
+\texttt{1} & LS interpolation (for use with GSMG)\\
+\texttt{2} & classical modified interpolation for hyperbolic PDEs\\
+\texttt{3} & direct interpolation (with separation of weights)\\
+\texttt{4} & multipass interpolation\\
+\texttt{5} & multipass interpolation (with separation of weights)\\
+\texttt{6} & extended classical modified interpolation\\
+\texttt{7} & extended (if no common C neighbor) classical modified interpolation\\
+\texttt{8} & standard interpolation\\
+\texttt{9} & standard interpolation (with separation of weights)\\
+\texttt{10} & classical block interpolation (for use with nodal systems version only)\\
+\texttt{11} & classical block interpolation (for use with nodal systems version only) with diagonalized diagonal blocks\\
+\texttt{12} & FF interpolation\\
+\texttt{13} & FF1 interpolation\\
+\end{tabular}\newline
+\sifitem{BoomerAMG Smooth Type}{Integer} For the use of more complex smoothers. Possible options are\newline
+\begin{tabular}{cp{0.66\textwidth}}
+\texttt{6} & Schwarz smoothers (default and recommended)\\
+\texttt{7} & Pilut\\
+\texttt{8} & ParaSails\\
+\texttt{9} & Euclid\\
+\end{tabular}\newline
+\sifitem{BoomerAMG Cycle Type}{Integer} For a V-cycle (default) give the value \texttt{1} for a W-cycle \texttt{2}
+\sifitem{BoomerAMG Num Functions}{Integer} has to be equal to the value given in \texttt{Variable DOFs}
+\sifend
+Usually, the default values deliver a good performance and should hence be used as a reference constellation.
+Mind also, that BoomerAMG would have more (partly obsolete) options that have not directly been made accessible
+through its Elmer interface.
+%-----------------------------------------------
+\subsubsection{MUMPS\label{parallel:computations:numerics:MUMPS}}
+The only implementation of a direct solver in the parallel version of Elmer is a sparse matrix multi-frontal parallel direct solver
+MUMPS (\url{http://mumps.enseeiht.fr/}).
+MUMPS is not licensed under the GNU license terms and hence
+is not able to be distributed together with the Elmer sources or binaries, but has to be downloaded by the user.
+How MUMPS is integrated into Elmer is explained in chapter \ref{compilation}.
+
+There are certain limits what comes to memory consumption, as for the time being the analysis phase is done
+on a master process. As a rule of thumb, about 100k elements distributed on a quad core machine with 2 Gb
+of memory per process still works, but does not work fast. 
+
+MUMPS is invoked by choosing \texttt{Linear System Solver = Direct} in combination with
+\texttt{Linear System Direct Method = Mumps}. A typical call could hence simply read like this:
+
+\ttbegin
+Solver 1
+  ...
+  Linear System Solver = Direct
+  Linear System Direct Method = Mumps
+  ...
+End
+\ttend
+
+If the code has not been compiled with MUMPS or Pardiso, no parallel direct solver is available. 
+In serial the \texttt{UMFPack} library is always available. Note that MUMPS will also work in serial
+nowadays.
+
+%-----------------------------------------------
+%\subsubsection{Pardiso\label{parallel:computations:numerics:Paradiso}}
+%Another option is the thread based Pardiso-library \url{http://www.pardiso-project.org/}. As the license of Pardiso is not compatible with a distribution alongside the Elmer packages, the user has to download and link it to Elmer. How Pardiso is integrated into Elmer is explained in chapter \ref{compilation}.
+
+%It links to the non-parallel version of Elmer and uses threads to split the solution procedure's load. Hence, the deployment of Pardiso only makes sense on multi-core CPUs.
+
+%-----------------------------------------------
+
+
+%+++++++++++++++++++++++++++++++++++++++++++++++++++++++
+\section{Post-processing of Parallel Runs\label{parallel:postprocessing}}
+During a parallel run of Elmer the results are also written in parallel.
+That means, a run with $N>1$ partitions/processes produces $N>1$ output files.
+For example, if the base name of the output file is \texttt{parallelrun}, given in the SIF as
+\ttbegin
+ Post File = "parallelrun.vtu"
+\ttend
+the results of each partition will be written to the output directory as
+separate \texttt{.vtu} files and a single \texttt{.pvtu} file
+which is a wrapper to the parallel files. When using \texttt{Paraview}, is suffices to open the \texttt{.pvtu} file
+and proceed with the visualization in standard manner. 
+
+Similarly, if the result file base name is given as 
+\ttbegin
+ Post File = "parallelrun.result"
+\ttend
+the results of a $N=4$ parallel run will be written into the output directory using
+separate file for each partition.
+\ttbegin
+parallelrun.result.0
+parallelrun.result.1
+parallelrun.result.2
+parallelrun.result.3
+\ttend
+From these files, a new Elmer run (on the same partitioned mesh) can be restarted.
+Restart with different partitioning is possible but more cumbersome. 
+%-----------------------------------------------
+
+\subsection{User Defined Functions and Subroutines in Parallel}
+%\label{parallel:UDF}
+In principle, the user does not have to distinguish between a user defined function/solver in parallel and
+serial runs. Communication between processes is being taken care of within the built-in Elmer routines
+such that the single solver does not really "see" anything from the parallel environment it is running on.
+In special cases a few lines of code might be necessary to deal with differences imposed by parallel runs.
+Those are explained in section \ref{parallel:UDF}.% of chapter \ref{parallel}.
+%-----------------------------------------------
+%\subsection{Paraview\label{parallel:postprocessing:Paraview}}
+
+%-----------------------------------------------
+%\subsection{ASCII Output in Parallel\label{parallel:postprocessing:ASCII}}
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain} 
+
+

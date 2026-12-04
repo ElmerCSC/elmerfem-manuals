@@ -1,0 +1,515 @@
+\Chapter{Flux corrected transport}\label{ch:fct}
+\noindent
+
+\begin{versiona}
+
+\section{Introduction}
+
+\index{flux corrected transport}\index{FCT}
+The Galerkin finite element discretization of convection dominated transport
+problems produces spurious oscillations near steep fronts. The solution may then
+take values that are physically impossible, such as negative concentrations.
+Linear schemes that do not produce such oscillations, e.g.\ upwinding or added
+artificial diffusion, are at most first order accurate and smear the fronts.
+
+\Idx{Flux corrected transport} (FCT), introduced by Boris and Book \cite{boris73}
+and generalized to multiple dimensions by Zalesak \cite{zalesak79}, combines the
+best of both worlds. First a solution is computed with a low order scheme that
+does not create new extrema. Then as much of the difference to the high order
+(Galerkin) scheme is added as can be done without creating new extrema.
+The difference is expressed as a sum of antidiffusive fluxes between pairs of
+nodes, and these fluxes are limited.
+
+ElmerSolver includes an algebraic version of FCT that operates on the assembled
+matrices only \cite{kuzmin05}. Hence it may be applied to any solver of a scalar
+transport equation that assembles a mass matrix, for example
+\texttt{ModelPDE} or the \texttt{AdvectionDiffusion} solver. The implementation
+follows the implicit FEM-FCT scheme with flux linearization of Kuzmin
+\cite{kuzmin09}. The low order system is solved implicitly with the chosen
+time integration method, and the limited correction is then applied explicitly.
+FCT may also be used in steady state problems, where the limited antidiffusive
+fluxes are applied iteratively, see section~\ref{sec:fctsteady}.
+
+\section{Discretization}
+
+\subsection{High order scheme}
+
+Consider a scalar field $u$ satisfying a transport equation of the form
+\begin{equation}
+\frac{\partial u}{\partial t} + \vec{a}\cdot\nabla u - \nabla\cdot(D\nabla u) = f .
+\end{equation}
+The Galerkin finite element method yields the semi-discrete system
+\begin{equation}\label{fct:highorder}
+M_C \dot{U} + A U = b,
+\end{equation}
+where $U$ is the vector of nodal values, $M_C=(m_{ij})$ is the consistent mass
+matrix, $A=(a_{ij})$ is the stiffness matrix including convection and diffusion,
+and $b$ is the force vector. Note that the sign convention is that of Elmer where
+the operator is on the left-hand-side. In the reference \cite{kuzmin09} the
+operator is on the right-hand-side, i.e.\ $K=-A$.
+
+\subsection{Low order scheme}
+
+The low order scheme is obtained algebraically from (\ref{fct:highorder}) by
+two modifications. First, the consistent mass matrix is replaced by the lumped
+mass matrix $M_L=\mathrm{diag}(m_i)$ where
+\begin{equation}
+m_i = \sum_j m_{ij}.
+\end{equation}
+Second, the minimal amount of artificial diffusion is added that removes the
+positive off-diagonal entries of the stiffness matrix. For each pair of nodes
+$i<j$ that are connected in the matrix graph we set
+\begin{equation}\label{fct:dij}
+d_{ij} = d_{ji} = \max\left( a_{ij}, a_{ji}, 0 \right) \ge 0 .
+\end{equation}
+The discrete diffusion operator $D^E$ has the entries
+\begin{equation}
+D^E_{ij} = -d_{ij}, \quad i\neq j, \qquad D^E_{ii} = \sum_{j\neq i} d_{ij}.
+\end{equation}
+It is symmetric and its row sums vanish, hence it is conservative, and
+\begin{equation}
+(D^E U)_i = \sum_{j\ne i} d_{ij}\,(u_i-u_j).
+\end{equation}
+The low order operator is
+\begin{equation}
+A_L = A + D^E
+\end{equation}
+whose off-diagonal entries $a_{ij}-d_{ij}$ are all non-positive.
+The low order semi-discrete system reads
+\begin{equation}\label{fct:loworder}
+M_L \dot{U} + A_L U = b .
+\end{equation}
+The matrix $A_L$ replaces the original matrix before time integration, and the
+original matrix $A$ and force vector $b$ are stored for the correction step.
+In parallel runs only a share of $d_{ij}$ is added to the local matrix, see
+section~\ref{sec:fctparallel}.
+
+\subsection{Time integration of the low order scheme}
+
+The low order system (\ref{fct:loworder}) is integrated in time with the
+lumped mass matrix. With the Newmark-$\beta$ scheme ($\beta=1$ implicit Euler,
+$\beta=1/2$ Crank-Nicolson) the low order solution $U^L$ at the new time level is
+obtained from
+\begin{equation}\label{fct:newmark}
+\left(\frac{1}{\Delta t}M_L + \beta A_L\right) U^L
+= b + \frac{1}{\Delta t}M_L U^n - (1-\beta) A_L U^n ,
+\end{equation}
+and with the constant timestep BDF scheme of order $k$ from
+\begin{equation}
+\left(\frac{\alpha_0}{\Delta t}M_L + A_L\right) U^L
+= b - \frac{1}{\Delta t}M_L \sum_{l=1}^{k} \alpha_l U^{n+1-l} ,
+\end{equation}
+where $\alpha_l$ are the BDF coefficients, see Chapter~\ref{ch:timeintegration}.
+Dirichlet conditions are applied to this system as usual.
+
+For $\beta=1$ (and for BDF of order one) the system matrix is an M-matrix and the
+low order solution satisfies the discrete maximum principle for any timestep.
+For $\beta<1$ this holds under the timestep restriction
+\begin{equation}
+\frac{m_i}{\Delta t} - (1-\beta)\,(A_L)_{ii} \ge 0 \quad \forall i .
+\end{equation}
+BDF schemes of order higher than one do not in general preserve the discrete
+maximum principle.
+
+\subsection{Time derivative}
+
+The antidiffusive fluxes need an approximation of the time derivative of the
+high order solution. It is evaluated from the high order system using the low
+order solution,
+\begin{equation}\label{fct:udot}
+M_C \dot{U} = b - A U^L .
+\end{equation}
+At the nodes with Dirichlet conditions the right-hand-side of (\ref{fct:udot})
+lacks the contribution of the unknown boundary flux. Therefore there the time
+derivative is set from the prescribed values,
+\begin{equation}
+\dot{u}_i = \frac{u_i^L - u_i^n}{\Delta t} ,
+\end{equation}
+and these values are eliminated from the other rows of (\ref{fct:udot}).
+The linear system (\ref{fct:udot}) is solved with the linear solver of the
+primary system. Keywords given with the prefix \texttt{fct:} override the
+normal keywords for this solution, see section~\ref{sec:fctkeywords}.
+
+\subsection{Antidiffusive fluxes}
+
+Subtracting (\ref{fct:loworder}) from (\ref{fct:highorder}) shows that the high
+order scheme is recovered by adding to the right-hand-side of the low order
+scheme the vector
+\begin{equation}
+\bar{f} = (M_L-M_C)\dot{U} + D^E U = \sum_{j\ne i} f_{ij}
+\end{equation}
+where the raw antidiffusive flux from node $j$ into node $i$ is
+\begin{equation}\label{fct:flux}
+f_{ij} = m_{ij}\,(\dot{u}_i-\dot{u}_j) + d_{ij}\,(u^L_i-u^L_j) .
+\end{equation}
+Since both $m_{ij}$ and $d_{ij}$ are symmetric, the fluxes are antisymmetric,
+$f_{ji}=-f_{ij}$.
+
+\subsection{Limiting of the fluxes}
+
+The fluxes are first prelimited. A flux that is directed down the gradient
+of the low order solution would be diffusive rather than antidiffusive,
+and it is cancelled:
+\begin{equation}
+f_{ij} := 0 \quad \text{if} \quad f_{ij}\,(u^L_j-u^L_i) > 0 .
+\end{equation}
+The remaining fluxes are limited with the multidimensional limiter of Zalesak
+\cite{zalesak79}. For each node the sums of positive and negative fluxes and
+the distances to the local extrema of the low order solution are computed,
+\begin{eqnarray}
+P_i^+ = \sum_{j\ne i} \max(0,f_{ij}), & & Q_i^+ = \max\left(0,\max_{j}(u^L_j-u^L_i)\right), \\
+P_i^- = \sum_{j\ne i} \min(0,f_{ij}), & & Q_i^- = \min\left(0,\min_{j}(u^L_j-u^L_i)\right),
+\end{eqnarray}
+where $j$ runs over the nodes connected to node $i$ in the matrix graph.
+The nodal correction factors are
+\begin{equation}
+R_i^{\pm} = \left\{ \begin{array}{ll}
+\min\left(1, \dfrac{m_i Q_i^{\pm}}{\Delta t\, P_i^{\pm}} \right), & |P_i^{\pm}| > \epsilon, \\[2mm]
+0, & \text{otherwise},
+\end{array}\right.
+\end{equation}
+where $\epsilon$ is a small tolerance. The flux $f_{ij}$ is multiplied by the
+correction factor
+\begin{equation}
+\alpha_{ij} = \left\{ \begin{array}{ll}
+\min(R_i^+,R_j^-), & f_{ij}>0, \\
+\min(R_i^-,R_j^+), & f_{ij}\le 0 .
+\end{array}\right.
+\end{equation}
+The correction factor is symmetric, $\alpha_{ij}=\alpha_{ji}$.
+
+\subsection{Smooth limiter}\label{sec:fctsmooth}
+
+The prelimiting step and the functions $\min$ in $R_i^\pm$ and $\alpha_{ij}$
+make the corrected solution a non-smooth function of the low order solution.
+In nonlinear problems the limiter may then switch on and off between the
+iterations, and the iteration stalls. With the keyword
+\texttt{FCT Limiter = String "smooth"} these parts are replaced by smooth
+functions that never exceed the original ones, so that the bounds are
+preserved as with the Zalesak limiter.
+The prelimiting uses a $C^1$ continuous cubic ramp
+\begin{equation}
+f_{ij} := \phi(t)\, f_{ij}, \quad
+t = \frac{\operatorname{sign}(f_{ij})\,(u^L_j-u^L_i)}{\delta\,(\max u^L - \min u^L)}, \quad
+\phi(t) = \left\{ \begin{array}{ll}
+1, & t \le 0, \\
+(1-t)^2(1+2t), & 0<t<1, \\
+0, & t \ge 1,
+\end{array}\right.
+\end{equation}
+where $\delta$ is a relative width with default value $10^{-2}$.
+The nodal correction factors are $R_i^\pm = s(r_i^\pm)$, where
+$r_i^\pm = m_i Q_i^{\pm}/(\Delta t\, P_i^{\pm})$ and
+\begin{equation}
+s(r) = \left\{ \begin{array}{ll}
+r - r^2/4, & r < 2, \\
+1, & r \ge 2.
+\end{array}\right.
+\end{equation}
+The function $s$ is $C^1$ continuous and $s(r)\le\min(1,r)$. Without fluxes,
+$|P_i^\pm|\le\epsilon$, the factor is set to $R_i^\pm=1$ to be continuous.
+The edge correction factor is the product $\alpha_{ij}=R_i^+R_j^-$ for
+$f_{ij}>0$ and $\alpha_{ij}=R_i^-R_j^+$ otherwise, which satisfies
+$R_iR_j \le \min(R_i,R_j)$.
+The smooth limiter is somewhat more diffusive than the Zalesak limiter, for
+example the peak of an advected step is slightly lower.
+
+\subsection{Corrected solution}
+
+Finally the limited antidiffusive fluxes are added explicitly to the low order
+solution,
+\begin{equation}\label{fct:correction}
+u_i = u^L_i + c\,\frac{\Delta t}{m_i}\sum_{j\ne i} \alpha_{ij} f_{ij},
+\end{equation}
+where $c$ is an optional correction coefficient with default value one.
+The correction is not applied to the nodes with Dirichlet conditions, so that
+the prescribed values are retained.
+
+\subsection{Properties}
+
+The scheme has the following properties that may also be used to verify it:
+\begin{itemize}
+\item \emph{Conservation.} Since $f_{ij}$ is antisymmetric and $\alpha_{ij}$
+symmetric, the correction does not change $\sum_i m_i u_i = \int u\, d\Omega$.
+With natural boundary conditions and no sources the integral of the solution is
+conserved exactly.
+\item \emph{Local bounds.} The limiter guarantees that
+$u^L_i + Q_i^- \le u_i \le u^L_i + Q_i^+$, i.e.\ the corrected solution lies
+within the range of the low order solution in the neighbourhood of node $i$.
+Together with the discrete maximum principle of the low order scheme no new
+extrema are created.
+\item \emph{Consistency.} If no limiting takes place, $\alpha_{ij}=1$, the
+correction (\ref{fct:correction}) adds the full difference between the high and
+low order schemes, evaluated at the low order solution. As the correction is
+applied once per timestep, the high order solution is recovered up to an error
+that decreases with the Courant number. For good accuracy the Courant number
+should be kept moderate, preferably below one.
+\item In nonlinear problems the correction is applied after each linear solve,
+before the nonlinear change is computed and before the relaxation
+(\texttt{Nonlinear System Relaxation Factor}) is applied. Hence the convergence
+criterion and the relaxation concern the corrected solution and the fixed point
+of the iteration is the FCT solution. As the Zalesak limiter is not a smooth
+function of the solution, the nonlinear iteration may still stall at a level
+somewhat above that of the uncorrected scheme. See also the smooth limiter of
+section~\ref{sec:fctsmooth}. The nonlinear change cannot be computed in the
+scaled system together with FCT.
+\end{itemize}
+
+\section{Steady state}\label{sec:fctsteady}
+
+In steady state simulations (and for solvers without time derivative) there is
+no mass matrix and no timestep, and the correction cannot be added to a low
+order solution explicitly. Instead the algebraic flux correction is applied as
+a defect correction within the nonlinear iteration of the solver
+\cite{kuzmin05}. The steady Galerkin system $A u = b$ is equivalent to
+\begin{equation}
+A^L u = b + \sum_{j\ne i} f_{ij}(u), \qquad f_{ij} = d_{ij}\,(u_j-u_i),
+\end{equation}
+where $A^L$ is the low order matrix with the artificial diffusion $d_{ij}$, see
+(\ref{fct:dij}). In each nonlinear iteration $k$ the fluxes are computed from
+the previous iterate $u^{k}$, limited, and added to the right-hand-side before
+the solution,
+\begin{equation}
+A^L u^{k+1} = b + \sum_{j\ne i} \alpha_{ij}(u^k)\, f_{ij}(u^k) .
+\end{equation}
+The limiter is the same as in the transient case except that the coefficient
+$m_i/\Delta t$ in $R_i^\pm$ is replaced by the sum of the off-diagonal entries of
+the low order matrix, $q_i=\sum_{j\ne i} l_{ij}$ with $l_{ij} = -(a_{ij}+d_{ij})\ge 0$,
+i.e.\ $Q_i^\pm$ is multiplied by $q_i$. For the converged solution this
+guarantees the local discrete maximum principle. Dirichlet nodes get no
+correction.
+
+Hence a sufficient number of nonlinear iterations is needed also for linear
+problems, for example
+\begin{verbatim}
+  Nonlinear System Max Iterations = 100
+  Nonlinear System Convergence Tolerance = 1.0e-6
+  Nonlinear System Convergence Measure = solution
+  Nonlinear System Relaxation Factor = 0.7
+\end{verbatim}
+The bounds are satisfied only up to the convergence of the iteration, and the
+default convergence measure, based on the change of the norm, may stop the
+iteration too early. The convergence is linear. Depending on the case the
+iteration may fail to converge with either limiter. The relaxation factor is
+then the main means to control the convergence; factors below one may be needed.
+
+\section{Parallel implementation}\label{sec:fctparallel}
+
+In parallel runs each partition assembles the contributions of the elements it
+owns. The local matrix entries and right-hand-side entries of the nodes at the
+partition interfaces are contributions that are summed over the partitions by the
+parallel linear solver. In contrast, the FCT quantities $d_{ij}$, $m_{ij}$ and
+$f_{ij}$ in (\ref{fct:dij}) and (\ref{fct:flux}) are nonlinear functions of the
+full matrix entries, and the limiter needs the sums over all the neighbours of a
+node. These are treated as follows.
+
+\subsection{Halo elements}
+
+For each pair of nodes $(i,j)$ used by a partition the full matrix entries
+$a_{ij}$, $a_{ji}$ and $m_{ij}$ are needed. They are obtained by assembling also
+the halo elements, i.e.\ the elements owned by other partitions, into separate
+halo matrices that are added to the local entries. The halo must therefore
+include all the elements that contain a pair of nodes that is also contained in
+an element owned by the partition. This is provided by the ElmerGrid option
+\texttt{-haloedge} that adds an element to the halo of another partition when at
+least two of its nodes belong to that partition, for example
+\begin{verbatim}
+  ElmerGrid 1 2 mesh.grd -partdual -metiskway 4 -haloedge
+\end{verbatim}
+The classical face based halo of option \texttt{-halo} is sufficient for meshes
+of triangles but not in 3D, where it misses the elements that are attached to the
+partition by an edge only. The option \texttt{-halogreedy} that includes all the
+elements having a node at the interface also works but results in a somewhat
+larger halo. Without halo elements FCT stops with an error in parallel.
+
+\subsection{Edge weights}
+
+A pair of nodes, or edge, $(i,j)$ at a partition interface may be used by several
+partitions. Each of them computes the full $d_{ij}$ and $f_{ij}$, but the
+contributions must be counted only once. Therefore each partition $p$ uses
+the edge weight
+\begin{equation}\label{fct:edgeweight}
+w^p_{ij} = \frac{N^p_{ij}}{N_{ij}},
+\end{equation}
+where $N_{ij}$ is the number of elements, owned or halo, that contain both nodes
+$i$ and $j$, and $N^p_{ij}$ is the number of those owned by partition $p$.
+As every element has exactly one owner and every partition that uses the edge
+has all of its elements, the weights sum to one, $\sum_p w^p_{ij}=1$. In serial
+runs $w_{ij}=1$. The weights depend only on the mesh and the matrix structure and
+are computed once for each matrix.
+
+The low order operator is assembled locally as
+\begin{equation}
+(A_L)^p_{ij} = A^p_{ij} + w^p_{ij} D^E_{ij},
+\end{equation}
+so that the summed operator equals $A+D^E$, whereas the full $d_{ij}$ is used
+in the fluxes (\ref{fct:flux}).
+
+\subsection{Limiter and correction}
+
+The sums in the limiter and in the correction are computed in each partition
+over the edges having $w^p_{ij}>0$ using the weighted fluxes,
+\begin{equation}
+P_i^{\pm,p} = \sum_{j\ne i} w^p_{ij} \max/\min(0,f_{ij}),
+\qquad
+\Delta u_i^p = c\,\frac{\Delta t}{m_i}\sum_{j\ne i} w^p_{ij}\,\alpha_{ij} f_{ij} .
+\end{equation}
+The partial sums $P_i^{\pm,p}$ and $\Delta u_i^p$ are then summed over the
+partitions sharing node $i$, and $Q_i^+$ and $Q_i^-$ are obtained as the maximum
+and minimum over these partitions. The lumped mass $m_i$ is likewise summed over
+the partitions. Hence all partitions have the same $R_i^\pm$ and $\alpha_{ij}$, and
+the corrected solution is identical to that of the serial run up to roundoff.
+In steady state the coefficient $q_i$ is summed similarly. The partial
+corrections $\sum_{j\ne i} w^p_{ij}\,\alpha_{ij} f_{ij}$ are added to the
+right-hand-side of each partition without summation, since the parallel linear
+solver sums the right-hand-side contributions of the shared nodes.
+
+\subsection{Time derivative}
+
+In the system (\ref{fct:udot}) the right-hand-side $b-AU^L$ and the consistent
+mass matrix are partition contributions in the same manner as the primary system.
+The Dirichlet conditions are communicated between the partitions, and at a shared
+Dirichlet node every partition sets the diagonal entry to one and the right-hand
+side to the prescribed time derivative. The summed equation then gives the
+prescribed value.
+
+\subsection{Postprocessing}
+
+When integrals of the solution are computed with the \texttt{SaveScalars}
+solver in parallel, the halo elements are skipped so that each element is
+integrated only once. The values must be summed over the partitions with
+\texttt{Parallel Reduce = True}.
+
+\section{Limitations}
+
+\begin{itemize}
+\item The scheme is implemented for scalar fields, i.e.\ for solvers having one
+degree of freedom per node only.
+\item In transient simulations the global mass matrix is needed, and the keyword
+\texttt{Use Global Mass Matrix} is enforced automatically. In steady state the
+correction is applied by nonlinear iteration, see section~\ref{sec:fctsteady}.
+\item In parallel runs the mesh must be partitioned with halo elements, see
+section~\ref{sec:fctparallel}.
+\end{itemize}
+
+\section{Keywords}\label{sec:fctkeywords}
+
+\end{versiona}
+
+The following keywords are given in the Solver section of the transport solver.
+
+\sifbegin
+\sifitem{Linear System FCT}{Logical [False]}
+Activates the flux corrected transport. The low order matrix is created
+in the finishing of the assembly, and the correction is applied after the
+linear system has been solved, before the nonlinear change is computed.
+In steady state the limited antidiffusive fluxes are added to the
+right-hand-side before the solution, see section~\ref{sec:fctsteady}.
+
+\sifitem{FCT Correction Coefficient}{Real [1.0]}
+The coefficient $c$ in (\ref{fct:correction}). The value zero gives the low order
+solution.
+
+\sifitem{FCT Correction Epsilon}{Real}
+The tolerance $\epsilon$ for the sums of fluxes $P_i^\pm$ below which the
+correction factor is set to zero. The default is the machine epsilon.
+
+\sifitem{FCT Limiter}{String [zalesak]}
+The flux limiter. Options are \texttt{zalesak} and \texttt{smooth}, see
+section~\ref{sec:fctsmooth}.
+
+\sifitem{FCT Prelimiting Width}{Real [0.01]}
+The relative width $\delta$ of the smooth prelimiting ramp used with the smooth
+limiter.
+
+\sifitem{FCT Correction Skip}{Logical [False]}
+Computes the correction but does not apply it. Intended for debugging; the
+solution is then the low order one.
+
+\sifitem{FCT Correction Save}{Logical [False]}
+Saves the auxiliary vectors as fields for visualization. For a variable
+\texttt{u} the saved fields are \texttt{u fctlow} (low order solution),
+\texttt{u fctku} (right-hand-side of (\ref{fct:udot})),
+\texttt{u fctudot} (time derivative, with the opposite sign),
+\texttt{u fctpp}, \texttt{u fctpm} ($P_i^\pm$),
+\texttt{u fctqp}, \texttt{u fctqm} ($Q_i^\pm$),
+\texttt{u fctmm} (lumped mass) and \texttt{u fctcorr} (the correction).
+
+\sifitem{fct: Linear System ...}{}
+Any linear system keyword with the prefix \texttt{fct:} is used for the solution
+of the time derivative (\ref{fct:udot}) instead of the keyword of the
+primary system. For example, the primary system may be solved with a direct
+solver and the mass matrix system with a cheap iterative method:
+\begin{verbatim}
+  fct: Linear System Solver = Iterative
+  fct: Linear System Iterative Method = CG
+  fct: Linear System Preconditioning = Diagonal
+\end{verbatim}
+\sifend
+
+The time integration method and its parameters are given as usual, see
+Chapter~\ref{ch:timeintegration}. The method is tested with the
+\texttt{Newmark} (with \texttt{Newmark Beta} 1/2 or 1) and \texttt{BDF}
+timestepping.
+
+\begin{versiona}
+
+\section{Example}
+
+The following solver section applies FCT to the \texttt{ModelPDE} solver.
+\begin{verbatim}
+Simulation
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Sizes = 0.0025
+  Timestep Intervals = 80
+End
+
+Solver 1
+  Equation = ModelPDE
+  Variable = Field
+  Procedure = "ModelPDE" "AdvDiffSolver"
+  Linear System Solver = Direct
+  Linear System Direct Method = Umfpack
+  Linear System FCT = Logical True
+End
+\end{verbatim}
+
+The following test cases in \texttt{fem/tests} use FCT:
+\begin{description}
+\item[\texttt{FCTAdvDiffOrig}] rotation of a sharp cylinder with the
+\texttt{AdvectionDiffusion} solver.
+\item[\texttt{FCTLinearExact}] advection-diffusion with the exact solution
+$u=x+2y-2t$ and time dependent Dirichlet conditions on a graded mesh;
+the maximum nodal error is checked.
+\item[\texttt{FCTSourceExact}] as above with a source term varying in space and
+time and the exact solution $u=x+2y+tx$.
+\item[\texttt{FCTStepBounds}] advection of a step with Crank-Nicolson; the
+solution must stay within the bounds $[0,1]$.
+\item[\texttt{FCTConservation}] diffusion with natural boundary conditions;
+the integral of the solution must be conserved exactly and the bounds respected.
+\end{description}
+The four last tests have also 3D versions that solve the corresponding problems
+in the unit cube, with the suffix \texttt{Prism} on a coarse prism mesh and with
+the suffix \texttt{Tet} on a coarse unstructured tetrahedral mesh.
+The test \texttt{FCTSteadySmooth} solves a steady skew advection problem with a
+discontinuous inflow profile with the smooth limiter; the solution must stay
+within the bounds $[0,1]$, and the $L_1$ error is checked.
+The test \texttt{FCTSteadySA} applies the steady state FCT to the
+Spalart--Allmaras turbulence model in the backward facing step, the steady twin
+of \texttt{Step\_sa\_vec\_transient}. It converges in 14 coupled iterations
+without negative turbulent viscosity (serial only).
+The test \texttt{FCTTransientSA} is its transient twin with the smooth limiter,
+where the correction is applied in each of the five timesteps (serial only).
+The test \texttt{FCTStepBoundsSmooth} repeats \texttt{FCTStepBounds} with the
+smooth limiter of section~\ref{sec:fctsmooth}.
+All these
+tests are run both in serial and with three partitions (suffix \texttt{\_np3})
+using the \texttt{-haloedge} partitioning, and the parallel results are checked
+against the same reference values as the serial ones.
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+
+\end{versiona}

@@ -1,0 +1,128 @@
+\Chapter{Restart from existing solutions}%\index{restart}
+\label{restart}
+\noindent
+
+Often, the user wants to restart a run. This may be needed simply to continue an interrupted simulation --- no matter what
+caused the interruption --- but also to read in values needed either as initial conditions or as boundary conditions.
+These features are controlled by some keywords in the \texttt{Simulation} section that will be presented in the following 
+sections. 
+
+\section{\Idx{Restart file}}
+Any output file obtained by using the keyword command
+\ttbegin
+  Output File = String ...
+\ttend
+can be used to define a restart point for a new simulation. By convention the suffix of the file has been \texttt{.result} but basically 
+it may be chosen by the user. 
+
+By default all distributed fields will be saved to the restart file. Additionally the user may save global variables with the following 
+keyword
+\ttbegin
+  Output Global Variables = Logical 
+\ttend 
+If one wants to select the fields to be saved they may be given individually by 
+\ttbegin
+  Output Variable i = String 
+\ttend
+where $i=1,2,3,\ldots$. 
+
+The format of the output is either ASCII or binary. ASCII is the default, and binary format is enforced by setting
+\ttbegin
+  Binary Output = True
+\ttend  
+
+The limitation of the restart functionality is that the mesh on which the previous case has been run 
+must be identical to that on which the new run is performed. 
+In parallel runs, additionally, also the partitions of the mesh have to coincide.
+The permutation vectors may vary, and also the field variables do not have to be the same. 
+
+The commands for restarting are then given in the \texttt{Simulation} section by declaring the restart file name as well as 
+a restart position\index{Restart Position}. For example we may specify
+\ttbegin
+Simulation
+  Restart File = "previousrun.result"
+  Restart Position = 101
+End
+\ttend
+This would perform the current simulation by restarting from the time/iteration
+level 101 of the previously stored result file \texttt{previousrun.result}.
+
+If one wants to select the fields to be restarted they may be given individually by \index{Restart Variable} 
+\ttbegin
+  Restart Variable i = String 
+\ttend
+where $i=1,2,3,\ldots$. 
+In this mode it is also possible to direct the field so that they become renamed. 
+This often eliminates the need to make an initial condition dependent on the restart variables. \index{Target Variable}
+\ttbegin
+  Target Variable i = String 
+\ttend
+where $i=1,2,3,\ldots$.  
+
+Upon running the new simulation, a message similar to the following example should be seen in the standard output of Elmer:
+\ttbegin
+LoadRestartFile: 
+LoadRestartFile: --------------------------------------------
+LoadRestartFile: Reading data from file: previousrun.result
+LoadRestartFile: BINARY 3.L
+LoadRestartFile: 
+LoadRestartFile: Total number of dofs to load: 13
+LoadRestartFile: Reading time sequence:    2.000E-03
+LoadRestartFile: Reading timestep: 10
+LoadRestartFile: Time spent for restart (s):      7.9990E-03
+LoadRestartFile: All done
+LoadRestartFile: --------------------------------------------
+\ttend
+If the number of stored time/iteration levels is not known a priori, the user can insert the command
+\ttbegin
+  Restart Position = 0
+\ttend
+in order to make sure that the results for the lastly stored time/iteration level are reloaded. 
+
+Result files arising from steady state simulations often contain results for multiple iteration steps (with the result for the last step 
+containing the converged solution). Nevertheless, these instances of solutions are --- if reloaded --- interpreted to describe the solution 
+at different time levels. In this case the user might want to redefine the value of time variable for the restarted simulation,
+especially if continuing with transient runs. The keyword command
+\ttbegin
+  Restart Time = Real ...
+\ttend
+may be given in order to manually set the time to correspond the zeroth time level of the new simulation.
+There is also a keyword allowing to just ignore the restart time \index{Restart Time Ignore}
+\ttbegin
+  Restart Time Ignore = Logical True
+\ttend
+Effectively this would usually mean having restart time equal to zero. 
+
+\section{\Idx{Initialization of dependent variables}}
+The initialization of variables and their boundary conditions is done by default before reading in the previous results. That has two main implications:
+\begin{enumerate}
+\item Values set in the section \texttt{Initial Condition} are overwritten by the corresponding values of the variable loaded afterwards from the restart file
+\item Variable values given as initial or boundary conditions and specified to depend on other variables
+are not initiated with those values from the restart file by default.
+% On other variables dependent values of variables wither in initial- or boundary conditions are by default not initiated with those values from the restart file
+\end{enumerate}
+The latter can be influenced with two keywords, 
+\texttt{Restart Before Initial Conditions}\index{Restart Before Initial Conditions} (by default \texttt{False}) and 
+\texttt{Initialize Dirichlet Condition}\index{Initialize Dirichlet Condition} (by default \texttt{True}).  
+
+By setting 
+\ttbegin
+  Restart Before Initial Conditions = Logical True 
+\ttend
+Elmer would first load the variables from the restart file and 
+then apply initial conditions to those variables that have not been set by the earlier solution. 
+This is necessary if one of the initial conditions depends on the earlier solution. By default, 
+first the initial conditions from the solver input file are set and thereafter the restart file (if existing) is read.
+
+The value of the keyword \texttt{Initialize Dirichlet Condition} is by default set to be true,
+which means that Dirichlet conditions are set 
+before the simulation and thus also before the particular solver for handling that variable is executed. 
+If a boundary condition for a certain variable now depends on the value of another, 
+the first-time Dirichlet condition is set using the initial values of variables --- either set or read in from the restart file. 
+If this is not wanted, the user can switch to using the option
+\ttbegin
+  Initialize Dirichlet Condition = False
+\ttend
+which will set the Dirichlet condition on the fly during the execution of the solver associated with the variable.
+
+

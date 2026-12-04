@@ -1,0 +1,328 @@
+\Chapter{Generic solver utilities}
+\noindent
+
+\begin{versiona}
+
+When the solvers use the default procedure for solving the partial differential equations, 
+there are a number of generic features that may be used with any model. This chapter describes these
+features.
+
+
+\section{\Idx{Solver activation}}
+
+There is a large number of different ways how solvers need to be activated and deactivated.
+Mostly these needs are related to different kinds of multiphysical coupling schemes.
+There is also a large number of auxiliary solvers that are needed, for example, 
+only when results are saved or inspected. 
+In the \texttt{Solver} section one may give the following keywords.
+\sifbegin
+  \sifitem{Exec Solver}{String}
+  The value options are here \texttt{never, always, before all, before timestep, after timestep, before saving, after saving, after all}. 
+  If nothing else is specified, the solver is called every time in its order of appearance. The saving instance 
+  refers to the one defined by \texttt{Output Intervals} which controls the saving of the results. 
+  \sifitem{Exec Intervals}{Integer}
+  This keyword gives an interval at which the solver is active. At other intervals the solver is not 
+  used. This should have the same length as \texttt{Timestep Intervals} in the \texttt{Simulation} section.
+  \sifitem{Start Time}{Real}
+  The start time after which the execution of the solver is started.
+  \sifitem{Stop Time}{Real}
+  The stop time after which the execution of the solver is halted. 
+  \sifitem{Exec Condition}{Real}
+  Given this keyword, activate the solver only upon a positive value for the keyword. 
+\sifend
+
+
+\section{\Idx{Solver execution by a master solver}}\label{execution_by_master_solver}
+
+With special keywords a solver may activate the execution of another solver in a particular stage of 
+the solution procedure. Here the solver which performs the activation is called a master solver.
+The subroutines of non-master solvers which are run during the execution of the master solver
+may be used for many different tasks. For example, it can be a simple utility which manipulates
+the linear system associated with the master solver before calling a linear solver. 
+A non-master solver may also be run without trying to solve the linear system assembled
+so that the stiffness matrices of both the master solver
+and the non-master solver are available simultaneously. This option can be utilized
+to create a block-matrix construct which enables applying a linear solver to the 
+fully coupled system of two physical models; see the Chapter~\ref{GenericBlockMatrixConstruct}.
+
+Since the execution of the non-master solvers is controlled by the master solver,
+the standard solver activation procedure controlled by the keyword {\tt Exec Solver}
+should not be the primary way of guiding the execution of the non-master solvers. Therefore
+the solver section associated with a non-master solver usually contains the command
+    
+\ttbegin
+   Exec Solver = "Never"
+\ttend
+ 
+\noindent so that the special keywords given in the solver section of the master solver
+can fully control the execution of the non-master solvers. The values of these keywords are
+arrays of integer identifiers to specify what solvers are run as non-master solvers, while
+the keyword itself specifies a stage when the listed non-master solvers are run.
+These keywords are listed as follows
+\sifbegin
+
+\sifitem{Pre Solvers}{Integer}
+With this keyword the non-master solvers are executed when starting the execution of 
+the master solver (the execution of the non-master solvers is triggered by the subroutine 
+{\tt DefaultStart} within the master solver module).
+
+\sifitem{Slave Solvers}{Integer}
+This keyword can be considered to offer an alternate for the keyword {\tt Pre Solvers}.
+If both {\tt Slave Solvers} and {\tt Pre Solvers} are given, the non-master solvers
+specified with {\tt Slave Solvers} are executed first.
+
+\sifitem{Nonlinear Pre Solvers}{Integer}
+This keyword is intended to provide a way to trigger the execution of the non-master solvers
+(within the subroutine {\tt DefaultInitialize})
+when starting the system assembly to compute a new nonlinear iterate. The associated
+non-master solvers should not be used to alter the linear system of the master solver,
+since the linear system is initialized afterwards.
+ 
+\sifitem{Assembly Solvers}{Integer}
+With this keyword the non-master solvers are executed immediately after the linear system
+of the master solver is initialized by zero values (within the subroutine {\tt DefaultInitialize}).
+This thus provides an option to manipulate the linear system constructed within
+the master solver.
+
+\sifitem{Nonlinear Post Solvers}{Integer}
+With this keyword the non-master solvers are executed after the linear system of
+the master solver has been solved (within the function {\tt DefaultSolve}).
+Therefore the execution is triggered again by each nonlinear iteration.
+
+\sifitem{Post Solvers}{Integer}
+This keyword provides a way to execute non-master solvers just before exiting from
+the master solver (the triggering function is {\tt DefaultFinish}).
+
+\sifend
+
+\section{\Idx{Variable name}s}
+
+The variable name is presented in the \texttt{Solver} section by keyword \texttt{Variable}, for example
+\ttbegin
+  Variable = Varname
+\ttend 
+This name is used when setting Dirichlet conditions and initial conditions. Also the name is used
+as a basis for other features appending it with suffixes such as \texttt{Load}, \texttt{Condition} and 
+\texttt{Passive}, described later in this chapter.
+
+Sometimes one may want to rename the components \index{component name} of the primary variable. 
+This may be done by defining the component names in the brackets. For example the command 
+\ttbegin
+  Variable = Flow[Velo:2 Pres:1]
+\ttend
+declares that variable \texttt{Flow} consists of \texttt{Velo} with two
+components and \texttt{Pres} with one component. If the number of components
+is 2 or 3, the variable will be treated as a vector when saving the results
+for visualization.
+
+
+If one does not require output for a certain variable, one may prevent it with 
+the \texttt{\Idx{-nooutput}} option, e.g.
+\ttbegin
+  Variable = -nooutput Dummy 
+\ttend
+One may also use the \texttt{\Idx{-dofs}} option to define the number of components
+in a variable, e.g.
+\ttbegin
+  Variable = -dofs 3 Flow
+\ttend
+
+By default variables are assumed to be field variables. However, they may also be scalars 
+which have globally the same value. These variables may be introduced with the 
+\texttt{\Idx{-global}} option, e.g.
+\ttbegin
+  Variable = -global Frequency
+\ttend
+After defining a global variable, it may be used similarly to \texttt{time} in giving dependencies.
+
+These different options should not be fully mixed.
+
+
+\section{\Idx{Exported and derived variables}}
+
+The intent of exported variables 
+is to enable automatic allocation and treatment of additional data that may usually 
+be derived from the primary fields. Often this is done within a solver and many times the 
+machinery is used transparently from the user. 
+
+Each solver that has a primary variable (defined by the \texttt{Variable} keyword) may 
+also have exported variables. It is in principle way to define easily additional variables within the same solver.
+By default The exported variable inherits the permutation of the primary variable. The declaration would simply be
+\ttbegin
+Exported Variable 1 = myvar
+\ttend
+However, it is also possible that the variable is of different type. The currently allowed types include
+\begin{itemize}
+\item \texttt{-nodal}: default field associated with nodal finite elements
+\item \texttt{-global}: variable is defined globally (state variable)
+\item \texttt{-elem}: variable having a constant value within the element
+\item \texttt{-dg}: variable that is defined separately for nodes in each elements 
+\item \texttt{-ip}: variable existing on the default integration points of the solver
+\end{itemize}
+For code developers it is worth noting that the permutation for the different variable types is quite different than for standard ones. 
+\begin{itemize}
+\item \texttt{-nodal}: for node \texttt{p} the degree of freedom is \texttt{Perm(p)}
+\item \texttt{-global}: no permutation associated
+\item \texttt{-elem}: for element \texttt{t} the global dof is \texttt{Perm(t)}
+\item \texttt{-dg}: for element \texttt{t} and node \texttt{p} the global dof is \texttt{Perm(Element \% DGIndexes(p))}
+\item \texttt{-ip}: for element \texttt{t} and integration point \texttt{p} the global dof is \texttt{Perm(t)+p}
+\end{itemize}
+  
+The exported variable may be masked such that it will be defined in a domain smaller than the primary variable.
+Note that the domain may not be larger! This is achieved with a given mask \texttt{``secname: maskname''}
+\ttbegin
+\ttend
+Here the \texttt{secname} can be any of \texttt{body, body force, material, boundary condition} and \texttt{maskname} refers to any keyword. 
+The mask may be either logical keyword and then its value will be used. If the keyword is non-logical its presence will be used.
+So one can use some suitable keyword for masking purposes. For example,
+
+The exported variable types may in most parts be used also in the \texttt{ListGet} operations. The main limitation is that the \texttt{-ip}
+variable can only have dependencies when the \texttt{ListGetElementReal} routine is used and the \texttt{GaussPoint} is given as the
+optional parameter. The \texttt{ListGetReal} routine does not know how to use the Gaussian points to return nodal values.
+So to fully use the features one needs to change the calling routines. 
+
+Upon request the exported variables may also be defined by the user in the 
+\texttt{Body Force} and \texttt{Boundary Condition} sections. The operation is set behind
+keywords to circumvent unwanted definitions. The exported variables also follow the initial conditions. 
+
+Also upon request, the exported variables may be made transient, and optionally be numerically differentiated to
+obtain the first or second derivatives.
+
+There can also be derivatives of the primary variable that are treated here since they are treated pretty similarly as
+the exported variables. 
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+   \sifitem{Exported Variable i}{-vartype Varname}
+   A name for an additional variable created by the solver, i=$1,2,3,\ldots$. The \texttt{-vartype} may be
+   any of \texttt{nodal, global, dg, elem, ip}. 
+   
+   \sifitem{Exported Variable i Mask}{Section: Maskname}
+   An optional mask for defining the exported variable in a reduced domain.
+
+   \sifitem{Update Exported Variables}{Logical}
+   Update the exported variable values of the current solver
+   after leaving the iterative solution for the next solver, i.e. in the steady-state 
+   iteration level.
+
+   \sifitem{Nonlinear Update Exported Variables}{Logical}
+   Update the exported variables within the nonlinear solution to get the current iterate. 
+
+
+   \sifitem{Calculate Velocity}{Logical}
+   Calculate the simple first order time differential for the primary variable. Only applicable to time-dependent simulations.
+   Calculation is performed after each steady-state iteration.
+   
+   \sifitem{Nonlinear Calculate Velocity}{Logical}
+   As the previous keyword except calculation of the velocity is performed after each nonlinear iteration.
+
+   \sifitem{Calculate Acceleration}{Logical}
+   Calculate the simple second order time differential for the primary variable. Only applicable to second order equation in time.
+   Calculation is performed after each steady-state iteration.
+   
+   \sifitem{Nonlinear Calculate Acceleration}{Logical}
+   As the previous keyword except calculation of the acceleration is performed after each nonlinear iteration.
+ 
+   \sifitem{VarName Calculate Acceleration}{Logical}
+   Calculate the simple second order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Acceleration}.
+    Also enforces the field to be transient automatically. 
+
+   \sifitem{VarName Transient}{Logical}
+   Make the exported variable \texttt{VarName} transient such that space is allocated for field values at previous timesteps.
+
+   \sifitem{VarName Calculate Velocity}{Logical}
+   Calculate the simple first order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Velocity}.
+    Also enforces the field to be transient automatically. 
+
+   \sifitem{VarName Calculate Acceleration}{Logical}
+   Calculate the simple second order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Acceleration}.
+    Also enforces the field to be transient automatically. 
+      
+  \sifend
+\sifend
+
+
+
+\section{Active and passive elements}
+
+In Elmer it is possible to define certain areas of the modeled geometry
+to be passive during the solution. This feature also allows for deactivating and
+reactivating of the elements. Being a passive element means that its
+contribution is not included in the global matrix assembly. One
+could, for example, model two separate bodies heated with different
+heating power and connect them with a third structure only after
+suitable time has elapsed. This all could be modeled within a single
+simulation.
+
+The geometry of the whole system is meshed as usual, and the passive
+elements are only omitted in the assembly of equations. The passive definition
+is done solverwise and elementwise. The former means that for example the
+temperature may be passive and the displacements active at the same
+element. The passive property of elements is defined in the \texttt{Body Force} section
+using a real valued parameter with the name constructed from the name of the variable
+followed by \texttt{Passive}.
+When the parameter obtains a value greater than zero, the element is
+passive. 
+
+  \sifbegin
+   \sifitemnt{Body Force}{body force id}
+   \sifbegin
+    \sifitem{Varname Passive}{Real}
+     If this variable obtains a positive value, the element is set passive.
+     Note that it is not possible to control components of vector-valued
+     variables separately. 
+  \sifend
+  \sifend
+
+
+\section{Timing the solvers}
+
+Often it is of interest to time the performance of the different steps in the solution sequence.
+For that purpose there are some keywords for activating timers for the solvers.
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+    \sifitem{Linear System Timing}{Logical True}
+This keyword activates the timing for the linear system.
+    \sifitem{Linear System Timing Cumulative}{Logical True}
+This keyword sums up the cumulative time used in solving the linear systems. 
+    \sifitem{Solver Timing}{Logical True}
+This keyword activates the timing for the whole solver including iteration over nonlinear and linear systems etc.
+The time used for assembly may roughly be estimated as the difference between the linear solution time and
+the total time used in the solver. 
+    \sifitem{Solver Timing Cumulative}{Logical True}
+As the previous one but sums up the cumulative time used in the solver.
+  \sifend
+\sifend
+
+
+\section{Consistency testing of solvers}
+
+Each solver may be tested for consistency. The way the testing is performed
+is that it is assumed that the correct solution will have a predefined norm.
+After the simulation has been carried out the computed norm and predefined
+norm are compared. If they are the same with a given tolerance the test
+is assumed to be passed. 
+
+The result of a test is outputted on the screen. Additionally a file named
+\texttt{TEST.PASSED} is saved in the working directory. If all the tests
+of the case are passed then the number 1 is written to the file in ascii format.
+If any of the tests fails then the number 0 is written to the file, correspondingly. 
+
+\sifbegin
+\sifitem{Reference Norm}{Real}
+The target norm for the solver. The computed norm is tested against this one.
+\sifitem{Reference Norm Tolerance}{Real}
+The tolerance for testing. The default is 1.0e-6. A sloppier tolerance
+could be used if the case is known to be sensitive against numerical 
+fluctuations. 
+\sifend
+
+\end{versiona}
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

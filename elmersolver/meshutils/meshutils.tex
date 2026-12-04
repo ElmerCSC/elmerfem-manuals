@@ -1,0 +1,364 @@
+\Chapter{Meshing Utilities}
+\noindent
+
+\begin{versiona}
+
+%\section{Introduction}
+
+ElmerSolver includes some internal possibilities to affect the mesh. 
+These include the ability to split the mesh repeatedly on a partitioned level
+(mesh multiplication), the possibility to extrude meshes within the code, 
+and the possibility to create discontinuous meshes
+on-the-fly, or to generate discontinuity using discontinuous galerkin method.
+These features make it possible to eliminate some 
+meshing bottle-necks and to implement more versatile physical
+boundary conditions, for example.  
+
+
+\section{Coordinate transformation}
+
+By default Elmer read in coordinates $\vec{r}=(x,y,z)$ as they are in the mesh files. 
+The user may perform scaling such that $\vec{r}:=C \, \vec{r}$. Here $C$ may be either a scalar
+or a diagonal matrix that maps each coordinate differently. It could be used to scale the units 
+of the mesh back to meters if they were initially given in \text{mm}. 
+
+The coordinates $(x,y,z)$ may be mapped to any order by a suitable permutation which is any ordered list of 
+numbers 1, 2 and 3. The mapping could be useful, for example, if the initial coordinate system has the rotational axis at 
+$x$-axis whereas Elmer always assumes that the rotational axis is the $y$-axis.  
+
+Coordinate transformations can be used to map the Cartesian coordinates to some other coordinate system and vice versa. 
+Currently supported transformations are from Cartesian to cylindrical,
+\begin{eqnarray}
+r = r_0 + \sqrt{x^2+y^2} \\
+\phi = \arctan(y,x) \\
+z = z
+\end{eqnarray}
+and cylindrical to Cartesian, 
+\begin{eqnarray}
+x = \cos(\phi) ( r + r_0 ) \\
+y = \sin(\phi) ( r + r_0 ) \\
+z = z .
+\end{eqnarray}
+
+
+\end{versiona}
+The following keywords are related to coordinate transformations
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Coordinate Scaling}{Real}
+The coefficient used to scale the coordinate. 
+\sifitem{Coordinate Mapping(dim)}{Integer}
+The permutation of the coordinates. 
+\sifitem{Coordinate Transformation }{String}
+Options are "cartesian to cylindrical", "cylindrical to cartesian" and "previous".
+\sifitem{Coordinate Transformation Radius}{Real}
+The offset $r_0$ in radius. 
+\sifend
+\sifend
+Note that the \texttt{Coordinate Transformation} may also be given in the Solver section which can then
+be used to invoke different coordinate systems for different solvers. 
+
+\begin{versiona}
+
+
+
+\section{Mesh multiplication}
+
+Mesh multiplication is the process where each mesh edge is split into 
+two resulting to an increased number of elements. In 2D each mesh multiplication
+increases the number of elements by factor of 4, and in 3D by factor of 
+8 correspondingly. For hexahedral elements this results to eight
+elements that are of original shape. For tetrahedral elements the
+innermost octahedron may be split into four tetrahedra in three ways of which only one preserves the minimum angle condition (Delaunay splitting)
+and this is naturally implemented in Elmer.
+
+The mesh multiplication may be used recursively. 
+This makes it possible to create meshes with a very large number of elements.
+%
+The functionality of mesh multiplication may also be used
+in conjunction with the geometric multigrid of Elmer. Saving the meshes
+of different density gives an optimal hierarchy of meshes. 
+%
+The main handicap of mesh multiplication is that 
+the geometric description will not be improved during the mesh multiplication.
+Therefore curved boundaries will be as faceted as they were in the 
+coarsest mesh level. 
+
+Elmer includes also a feature for maintaining mesh grading.  
+For simple geometries the mesh grading may be conserved with
+the following scheme:
+\begin{enumerate}
+\item Solve at the coarsest level with Galerkin method the nodal mesh parameter from
+the equation $h = V_e^{1/m}$,
+where $h$ is the element size factor, $V_e$ is the element volume and $m$ is the dimension of grading.
+\item When splitting an edge for the new mesh, inherit the size factor and coordinate from
+$h^\prime=\sqrt{h_1h_2}$ and $\vec{r}'=\left(h_1\vec{r}_2+h_2\vec{r}_1\right)/\left(h_1+h_2\right)$.
+\end{enumerate}
+The procedure may be applied recursively. It provides ideal grading for structured boundary layers with $m=1$ and
+homogeneous Delaunay meshes with $m=$\texttt{dim}.
+
+The functionality of mesh multiplication is implemented also in parallel
+and is very efficient since it requires only quite little communication.
+
+\end{versiona}
+The following keywords are related to the mesh multiplication.
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Mesh Levels}{Integer}
+The number of mesh levels when using the equal split feature.
+\sifitem{Mesh Keep}{Integer}
+The user may choose to optionally keep more than one level. This could be needed for coarser postprocessing, for example.
+\sifitem{Mesh Keep Grading}{Logical}
+When creating meshes using equal split, the elements are by default split to equally sized pieces. When
+this flag is on, the solver tries to maintain the mesh grading. 
+\sifitem{Mesh Grading Power}{Real}
+The mesh grading is evaluated from the element sizes of the initial mesh. The size is a scalar function and cannot 
+therefore handle very complicated meshes. For boundary layer type of meshes the optimal value is one, while for meshes of Delaunay type
+the optimal value is the space dimension.
+\sifend
+\sifend
+
+\begin{versiona}
+
+
+
+
+\section{Mesh extrusion}
+
+The feature of mesh extrusion was initially implemented for the needs
+of computational glaciology where the meshing had become a serious 
+bottle-neck. The current implementation of mesh multiplication takes
+a 1D or 2D mesh and extrudes it to the desired direction. In the extrusion
+process the dimension of the elements also grow. Line segments are extruded into quadrilaterals, triangles into wedges, and quadrilaterals into
+hexahedrons, correspondingly. 
+
+When the mesh is extruded, the boundary condition will also be extruded.
+New boundary conditions may be set to the bottom and top of the mesh. 
+These boundaries will get the first free boundary condition index 
+and may thereby be referenced in the \texttt{sif} file. 
+
+The mesh density of the extrusion is defined only once and this 
+same division is copied for all nodes. So each node gives rise to 
+exactly similar 1D mesh stride in the desired direction. 
+
+Because only one division needs to be defined it can be more 
+costly than would be otherwise feasible. Therefore also an iterative
+process for setting the division has been implemented. There the user
+can give an arbitrary mesh parameter 
+function $h(x)$ and a 1D mesh is created so that 
+the mesh position as accurately obeys the desired distribution.
+The algorithm is an iterative one based on a Gauss-Seidel type of
+iteration. 
+
+\mbox{}\\\noindent
+First initialize the distribution: \\
+do $i=0,n$ \\
+\mbox{}\hspace{5mm} $w_i=i/n$ \\
+end  \\
+
+\noindent
+Then iterate the distribution until it has converged: \\
+do while( $\max|dw_i| > \epsilon$ ) \\
+\mbox{}\hspace{5mm}  do $i=1,n$ \\
+\mbox{}\hspace{10mm}   $h_i = f((w_i+w_{i-1})/2)$ \\
+\mbox{}\hspace{5mm}  end \\
+\mbox{}\hspace{5mm}  do $i=1,n-1$ \\
+\mbox{}\hspace{10mm}    $w_i = (w_{i-1}h_{i+1}+w_{i+1}h_i)/(h_i+h_{i+1})$ \\
+\mbox{}\hspace{5mm}  end do \\
+\mbox{}\hspace{5mm}  do $i=n-1,1,-1$ \\
+\mbox{}\hspace{10mm}    $w_i = (w_{i-1}h_{i+1}+w_{i+1}h_i)/(h_i+h_{i+1})$ \\
+\mbox{}\hspace{5mm}  end do \\
+end do 
+
+
+
+\end{versiona}
+
+
+The following keywords are used to control the internal extrusion
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Extruded Mesh Levels}{Integer}
+The number of node layers in the extruded mesh. This keyword
+not only defines the number but also activates the whole feature.
+The number of node layers is the same over the whole extruded mesh.
+\sifitem{Extruded Coordinate Index}{Integer}
+The index (1,2,3) of the coordinate to be extruded. The default direction is
+\texttt{dim+1}. So for 2D mesh the extrusion is by default carried out to the 
+$z$-direction.
+\sifitem{Extruded Mesh Ratio}{Real}
+The ratio of the first and last element when extruding the mesh. 
+The element size is assumed to follow a geometric division. 
+The same division is applied for all strides resulting from 
+extruding a node. 
+\sifitem{Extruded Mesh Density}{Real}
+This keyword may be used to define an arbitrary functional dependence
+that defines the local mesh parameter $h$. The function will be automatically
+called at the interval $[0,1]$. The same division is applied for the strides. 
+\sifitem{Extruded Min Coordinate}{Real}
+The mesh is by default extruded to interval $[0,1]$. This keyword
+may be used to set a new minimum coordinate for the extrusion. 
+\sifitem{Extruded Max Coordinate}{Real}
+The mesh is by default extruded to interval $[0,1]$. This keyword
+may be used to set a new maximum coordinate for the extrusion. 
+\sifitem{Preserve Baseline}{Integer}
+Sometimes the user wants to give a boundary condition for the 
+initial baseline of the 2D mesh. This keyword may be used to preserve
+it for setting the boundary condition. Otherwise only the extruded 
+version of the baseline, i.e. higher dimensional creature will be 
+available. 
+\sifend
+\sifend
+
+
+\begin{versiona}
+
+  
+
+
+\section{Discontinuous mesh for internal jumps} 
+
+Discontinuous interfaces are sometimes needed for internal boundary conditions.
+For example, in the heat equation a poor thermal contact between objects may
+lead to a temperature jump at the interface. Such a jump may be difficult to model
+with standard elements since they cannot reproduce a discontinuity in the mesh.
+For this purpose a second set of nodes at the interface may be created. 
+All the elements that share nodes at the interface must then be carefully 
+checked to decide on which side of the interface the elements are located, 
+and set the new element indices accordingly. 
+
+For some nodes on the boundary there is some room for interpretation 
+when creating a discontinuous boundary. 
+By default all nodes that 
+have even just one hit on the boundary are doubled, i.e. a
+greedy method is used. The other alternative is to not include nodes
+which are attached also to other than boundary nodes and their
+immediate parents. This could
+be applied mainly to structured meshes with some cut through the mesh.
+For triangular and tetrahedral meshes the greedy method should be used
+since in these meshes elements will always have some orphan nodes on the 
+boundary. 
+
+After a discontinuity has been created into the mesh the solution will 
+by default be totally discontinuous, i.e. no flux will pass through the 
+boundary. To allow again continuous solutions mortar and periodic 
+projectors may be used to ensure continuity. Some field variables may be 
+continuous and some discontinuous over the interface. The projectors 
+with related jump and offset terms will allow this.  
+
+
+\end{versiona}
+
+The following keywords are used to control the creation of discontinuous
+boundaries. 
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Discontinuous Boundary Greedy}{Logical [True]}
+Whether to use the greedy method when defining the discontinuous boundary.
+The user may choose to set the flag to \texttt{False}
+freeing some corner nodes  that are located
+in the junction of continuous and discontinuous interface
+from being treated as discontinuous. 
+\sifitem{Discontinuous Bulk Greedy}{Logical [True]}
+Similar as the one for boundary element but now the 
+nodes are treated as continuous if they can be associated with some non-parental 
+bulk element. 
+This probably works correctly only for structured meshes.
+In unstructured meshes there are usually many nodes at the boundary associated with 
+non-parent elements.  
+
+\sifend
+\sifitemnt{Boundary Condition bc\_id}{}
+\sifbegin
+%
+\sifitem{Discontinuous Boundary}{Logical}
+Create discontinuous boundary on-the-fly. 
+The nodes on the boundary are doubled and heuristics is used to 
+determine for each element which of the doubled nodes it should use.
+Discontinuous boundaries may only be created for internal boundaries. 
+Currently there can be only one discontinuous boundary at a time. 
+%
+\sifitem{Discontinuous Target Bodies}{Integer}
+This keyword may be used to control the owner of the discontinuous 
+boundary (i.e. the "left" parent element). If not specified the ownership
+will be given to the parent element with a higher body index. 
+There may be several discontinuous target bodies. Then the size of the array must also be specified.  
+%
+\sifitem{Discontinuous BC}{Integer}
+This keyword may be used to activate the creation of the other side
+of the discontinuous boundary. The other side will be needed if the 
+two boundaries, for example, move with respect to each other. 
+The value of this keyword relates to the boundary condition index 
+of the new boundary. Note that also \texttt{Mortar BC} and \texttt{Periodic BC}
+keywords will have the same effect but only when they are nonzero!
+If mortar or periodic boundary condition is requested with a zero argument,
+the discontinuous boundary will not be doubled. Instead a cheaper way to 
+create the mapping between the boundary nodes is used. 
+\sifend
+\sifend
+
+\begin{versiona}
+
+
+
+\section{\Idx{Discontinuous Galerkin} for internal jumps} 
+
+The discontinuous interfaces described above have some challenges.
+The most eminent is that fact that as the mesh is made discontinuous to enable physical jumps
+in one condition, the discontinuous mesh needs to be considered also for all other
+equations. This is cumbersome particularly as the additional constraints make the resulting
+linear system more difficult to solve. Also, the parallel operation of the discontinuous
+mesh is not very robust currently. Therefore, using Discontinuous Galerkin method
+offers a more general method to enable discontinuities in the mesh. 
+
+Assume that we only have discontinuities at the interfaces. Then
+it does not really make sense to have all possible discontinuities
+enabled as in standard \texttt{Discontinuous Galerkin} method. Instead, we create
+a reduced basis where discontinuities are eliminated using the permutation vector.
+The end effect is much smaller system.
+
+The Discontinuous Galerkin framework has the additional advantage that the other equations living
+on the same mesh are unaffected. This is ideal for multiphysical problems where jumps only
+related to some phenomena.
+
+For the reduction we have different techniques that define how many discontinuous groups there are
+in the mesh, and among which of them discontinuities are enabled. 
+
+
+\end{versiona}
+
+The following keywords are used to control the generation and preservation of discontinuities between bodies.
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Discontinuous Galerkin}{Logical [True]}
+Enable the Discontinuous Galerkin solver.
+\sifitem{DG Reduced Basis}{Logical}
+Should we used reduction of the dofs for minimal basis that still conserves the wanted discontinuities.
+
+\sifitem{DG Reduced Basis Mapping}{Integer}
+This defines the mapping such that the initial bodies may be mapped to smaller number of groups and thereby eliminate
+the discontinuities among bodies belonging to the same group. 
+
+\sifitemnt{DG Reduced Basis Master Bodies}{Integer}
+\sifitem{DG Reduced Basis Slave Bodies}{Integer}
+Master and slave bodies create two body groups and the discontinuities are preserved only between them.
+If there are bodies which do not belong to either group then they are not affected by the discontinuity. 
+
+\sifitem{DG Indirect Connections}{Logical}
+This keyword may be used to optionally generate also indirect connections over the discontinuous interface.
+This makes in possible to use various elimination techniques for the jump conditions. 
+\sifend
+\sifend
+
+\begin{versiona}
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

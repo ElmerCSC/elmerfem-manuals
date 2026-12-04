@@ -1,0 +1,273 @@
+\begin{versiona}
+\Chapter{Solving a multiphysics problem with the solver of Elmer: Fundamentals}
+\end{versiona}
+\noindent
+
+Elmer software has been developed with multiphysics simulations in mind. Thus, in addition to 
+offering ways to produce computational solutions to single-physics models (the available collection
+of which is described in the Elmer Models Manual), Elmer provides procedures for creating 
+computational models which describe interactions of multiple physical phenomena. Our intention
+here is to give an overview how this functionality is built into the solver of Elmer
+associated with the independent program executable ElmerSolver.
+
+                                                                                                                 
+\section{Basic concepts}
+\label{SinglePhysics}
+
+The models handled by Elmer may generally be stationary or evolutionary, with nonlinearities possible in both the cases.
+Starting from the weak formulation of the problem,
+finite element approximation and advancing in time with implicit methods are 
+typically applied 
+% in the context of the weak formulation of the problem 
+in order to obtain the computational version of the model. 
+In the simplest case of single-physics models we are then lead to solving equations
+\begin{equation}\label{single_physics_model}
+F(u) = 0,
+\end{equation}
+where $u$ represents either the vector of coefficients in the finite element expansion of
+the stationary solution or the coefficient vector to describe the evolutionary finite element solution at
+a given time $t=t_k$. Thus, in the case of evolution, the problems of the type (\ref{single_physics_model}) 
+are solved repeatedly when advancing in time. 
+
+For linear models the problem (\ref{single_physics_model}) reduces to solving a linear
+system via defining 
+\[ F(u)=b-Ku \] 
+where the coefficient matrix $K$ is referred to as the
+stiffness matrix and $b$ corresponds to the right-hand side vector in the linear system. 
+Otherwise $F$ is a nonlinear mapping and an iteration is needed to handle the solution of
+the problem (\ref{single_physics_model}). Available nonlinear iteration methods generally depend on the model, as
+the definition of the linearization strategy is a part of the computational description of each physical model. 
+
+We note that many single-physics models offer 
+the possibility of using the Newton iteration where the current nonlinear iterate $u^{(m)}$
+to approximate $u$ is updated at each iteration step as 
+\begin{equation}
+\begin{split}
+DF(u^{(m)})[\delta^{(m)}] &= -F(u^{(m)}), \\
+u^{(m+1)} &= u^{(m)} + \delta^{(m)},
+\end{split}
+\end{equation}
+where $DF(u^{(m)})$ is the derivative of $F$ at $u^{(m)}$. Thus, performing the nonlinear solution update
+again entails the solution of the linear system at each iteration step. 
+As an alternate to the Newton method, linearization strategies based on lagged-value approximations are also often 
+available. In addition, relaxation is conventionally offered as a way to enable convergence in cases 
+where the basic nonlinear iteration fails to produce convergence. Given the current nonlinear iterate
+$u^{(m)}$ and a computed correction $\delta u^{(m)}$ to the approximation, 
+the new nonlinear iterate is then defined by
+\[ u^{(m+1)} = u^{(m)} + \lambda^{(m)} \delta^{(m)},  \]
+where $\lambda^{(m)}$ is an adjustable parameter referred to as the relaxation parameter.
+
+
+
+
+\section{Handling interactions of multiple physical phenomena}
+\label{MultiPhysics}
+
+Having considered the basic concepts in the context of single-physics models, 
+we now proceed to describe how the modularity employed in the design of Elmer
+allows us to create models which represent interactions of multiple physical phenomena.
+To this end, we assume that the complete model describes the interaction of 
+$N$ constituent models, the computational versions of which are primarily associated with
+the coefficient vectors $u_i$, $i=1,2,\ldots,N$. As before, the coefficients 
+contained in $u_i$ are associated with the finite element expansion of either
+the stationary solution or the evolutionary solution at a time level $t=t_k$.
+
+The fully discrete version of the coupled model leads to handling a problem of the form
+\begin{eqnarray}\label{TemplateMultiphysicsProblem}
+%\begin{split}
+F_1(u_1,u_2,\ldots,u_N) &=& 0, \nonumber \\
+F_2(u_1,u_2,\ldots,u_N) &=& 0, \nonumber \\
+\cdots & \\ 
+F_N(u_1,u_2,\ldots,u_N) &=& 0. \nonumber
+%\end{split}
+\end{eqnarray}
+If all the constituent models are linear, the problem (\ref{TemplateMultiphysicsProblem})
+corresponds to solving the linear system where the coefficient matrix is a $N \times N$
+block matrix. Otherwise (\ref{TemplateMultiphysicsProblem}) describes a nonlinear problem.
+Although the solution of (\ref{TemplateMultiphysicsProblem}) could in principle be done 
+in the same way as explained in the context of single-physics models in 
+Section~\ref{SinglePhysics}, i.e.\ by performing either a coupled linear solve or Newton iteration, 
+the coupled problems have usually been handled differently in order 
+to enable the reuse of solvers for single-physics models and the easy extendability of the code
+to handle new applications. 
+
+To this end, the nonlinear Gauss-Seidel iteration is usually
+applied, so that the coupling of the models is resolved via generating new coupled system iterates
+$u^{(j)} = (u_1^{(j)},u_{2}^{(j)},\ldots, u_N^{(j)})$ as
+\begin{eqnarray}\label{NonlinearGS}
+%\begin{equation}
+%\begin{split}
+F_1(u_1^{(j)},u_2^{(j-1)}, u_3^{(j-1)},\ldots,u_N^{(j-1)}) &=& 0, \nonumber \\
+F_2(u_1^{(j)},u_2^{(j)}, u_3^{(j-1)}, \ldots,u_N^{(j-1)}) &=& 0, \nonumber \\
+\cdots & & \\ 
+F_N(u_1^{(j)},u_{2}^{(j)},\ldots, u_N^{(j)}) &=& 0. \nonumber
+%\end{split}
+%\end{equation}
+\end{eqnarray}
+It is noted that the $k$th discrete model description in (\ref{NonlinearGS}) depends implicitly only on 
+the coupled system iterate to its primary variable $u_k$, while the dependencies on the other constituent model variables
+are treated explicitly. This brings us to solving a nonlinear single-field problem
+\begin{equation}\label{ComponentNGSUpdate}
+F(u_k^{(j)}) = F_k(v_1,\ldots,v_{k-1},u_k^{(j)}, v_{k+1}, \ldots, v_N) = 0,\ \textrm{with all}\ v_j\ \mathrm{given}, 
+\end{equation}
+which is handled by using the methods already described in Section~\ref{SinglePhysics}. We also
+note that if all the constituent models are linear
+the nonlinear Gauss-Seidel iteration (\ref{NonlinearGS}) reduces to the block Gauss-Seidel iteration for linear systems.
+Relaxation may again be applied as an attempt to improve the convergence behaviour of the basic iteration (\ref{NonlinearGS}).
+
+
+It is good to pause here to stress that the main advantage of the adopted nonlinear Gauss-Seidel scheme is
+its support for the modular software design. Also, % even when interactions of multiple physical phenomena are present, 
+it brings us to handling coupled problems via solving linear systems which are smaller than those 
+which would result from treating all constraints in 
+(\ref{TemplateMultiphysicsProblem}) simultaneously. Despite these merits, the suitability of the loosely coupled
+iteration (\ref{NonlinearGS}) generally is case-dependent as convergence problems may occur in cases where
+a strong physical coupling is involved. Such problems are often best handled by methods which 
+treat all the constituent models in (\ref{TemplateMultiphysicsProblem}) simultaneously.
+Certain physical models available in Elmer indeed employ this alternate tightly coupled solution strategy. However, these models have
+initially been developed independently, as common Elmer utilities for creating tightly coupled iteration methods in a general
+manner are less developed. 
+
+To summarize, the following pseudo-code presentation describes the basic loosely coupled iteration scheme 
+employed by the solver of Elmer. This rough description may be helpful in summarizing what needs to be controlled 
+overall to create a working computational solution procedure for a coupled problem. \\ 
+
+\noindent
+! The time integration loop \\
+{\bf for} $k=1:M$ \\
+\hspace*{5mm}  Generate an initial guess $u^{(0)} = (u_1^{(0)},u_{2}^{(0)},\ldots, u_N^{(0)})$ for the coupled system solution at $t=t_k$\\
+\hspace*{5mm}  ! The nonlinear Gauss-Seidel iteration \\
+\hspace*{5mm}  {\bf for} $j=1,2,\ldots$ \\
+\hspace*{10mm}    ! Generate the next coupled system iterate $u^{(j)}$ by performing single-field updates \\
+\hspace*{10mm}    {\bf for} $i=1:N$  \\
+\hspace*{15mm}       Set $v_l=u_l^{(j)}$ for $l=1,2,\ldots,i-1$ \\
+\hspace*{15mm}       Set $v_l=u_l^{(j-1)}$ for $l=i+1:N$ \\
+\hspace*{15mm}       Perform nonlinear iteration to solve $F_i(v_1,\ldots,v_{i-1},u_i^{(j)}, v_{i+1}, \ldots, v_N) = 0$ \\
+\hspace*{15mm}       Apply relaxation to set $u_i^{(j)}:= u_i^{(j-1)} + \alpha_i(u_i^{(j)} - u_i^{(j-1)})$ \\
+% \hspace*{15mm}       Check the stopping criterion for the ith model
+\hspace*{10mm}    {\bf end}\\
+\hspace*{5mm}  {\bf end}\\
+{\bf end}\\
+
+\noindent
+Here the descriptions of the termination criteria for the iterations have been omitted. It is also noted that,
+obviously, the time integration loop is not needed in the case of a stationary problem.
+On the other hand,  in the case of stationary simulation it is possible to replace the time integration loop
+by a pseudo-version of time stepping to enable performing multiple solutions for a range of model parameter values.
+
+\section{The key abilities}
+
+In the following, we give some additional information on the key abilities of the solver of Elmer 
+to create computational solution procedures.
+
+\subsection{Extendability by modular design}
+\label{ModularDesign}
+
+A module of the Elmer software which enables the creation of the discrete model description of the type (\ref{ComponentNGSUpdate}) 
+and its solution with respect to the primary variable is generally called a solver. 
+The solvers of Elmer are truly modular in this manner and
+have a standard interface. Thus, each solver usually contains 
+an implementation of the nonlinear iteration, instructions to assemble the corresponding linear systems from 
+elementwise contributions, and standard subroutine invocations to actually solve the linear systems assembled. 
+
+It follows that enabling an interaction
+with another field, designated by $v_j$ in (\ref{ComponentNGSUpdate}), is simply a matter of
+solver-level implementation. Therefore, interactions which have not been implemented yet can be enabled by 
+making modifications which are localized to the solvers. In addition, a completely new physical model may be added by 
+introducing a new solver which comprises a separate software module and which 
+can be developed independently with respect to the main program. 
+As a result, a loosely coupled solution procedure for a coupled problem based on the new 
+physical model may again be achieved by making only solver-level modifications. 
+
+\subsection{Model-specific finite element approximation}
+%\subsection{Mesh-to-mesh mappings}
+
+In the most basic setting all constituent model variables $u_i$, $i=1,\ldots,N$, of a coupled problem are
+approximated by using the same piecewise polynomial basis functions defined over a single mesh. 
+In addition to this, the solver of Elmer offers a built-in functionality to perform a coupled
+problem simulation by using solver-specific finite element meshes. The solver
+description is then augmented by the specification of the independent mesh which the solver uses. 
+To make this functional in connection with the solution of coupled problems,
+Elmer has the capability of performing the solution data transfer, which is needed between the solvers 
+in the loosely coupled solution procedure, even when the meshes are non-matching. 
+It must be understood, however, that the loss of high-resolution details is unavoidable when the high-resolution
+field is represented by using a coarser finite element mesh. 
+
+\subsection{Approximation by various finite element formulations}
+
+Elmer has traditionally employed the Galerkin finite element approximation of weak formulation based on
+the Lagrange interpolation basis functions. In this connection, the piecewise polynomial approximation of
+degree $1 \le p \le 3$ is possible for 2-D models, while 3-D models may be discretized by using the elements
+of degree $1 \le p \le 2$.  The isoparametric mapping to describe curved element shapes is also supported with
+these traditional elements.
+
+Discrete models based on more recent versions of the Galerkin finite element approximation
+are also possible. As an alternate to using the standard Lagrange interpolation basis functions,
+the Galerkin approximation based on using high-degree piecewise polynomials can be employed.
+In this connection, the degree of polynomial approximation can also be defined elementwise,
+with Elmer providing an in-built mechanism to guarantee the continuity of any solution candidate,
+so that in effect the use of the $hp$-version of the finite element method is enabled. 
+However, generic ways to describe curved body surfaces accurately in connection with the high-degree
+finite elements have not been implemented yet which may limit the utility of these elements.
+
+%Additionally there is another option for creating alternate finite element formulations.
+%Given a background mesh for representing the standard lowest-degree continuous finite element expansion,
+%the use of special element types can be activated by giving a specific element type definition in
+%relation to elements present in the background mesh. 
+The way to define the high-degree approximation is based on the idea that
+a background mesh for representing the standard lowest-degree continuous finite element expansion 
+is first provided so that a specific element type definition in relation to elements present in the background mesh
+may then be given to enhance the approximation. 
+The same idea has been adapted to create other alternate finite element formulations.
+For example, finite element formulations which enhance the approximation defined on the 
+background mesh by a subscale approximation spanned by elementwise bubble basis functions
+can be obtained in this way. We note that this strategy is widely used in Elmer to
+stabilize otherwise unstable formulations. Another example of the use of 
+the user-supplied element definition relates to creating approximations based on the
+discontinuous Galerkin method. As a final example we mention that enhancing the approximation on
+the background mesh by either face or edge degrees of freedom and then omitting the original nodal degrees of 
+freedom is also possible. This leads to a suitable set of unknowns for creating discretizations based on 
+the Raviart-Thomas or edge element interpolation.
+
+
+\subsection{Parallel computing}
+ 
+A strength of the solver of Elmer is that it supports the use of parallel computing.
+This opportunity significantly widens the range of problems which can be considered.
+Additional details on utilizing parallel computers are found elsewhere in this manual.
+
+
+\subsection{Linear algebra abilities}
+
+This exposition should have made it clear that having the ability to solve large linear systems efficiently
+is a central aspect of the simulation process with Elmer. As explained, in the basic setting 
+a linear solve is needed to obtain the solution update at each step of the nonlinear iteration. 
+In practice linear solves are usually done iteratively, revealing one unexposed iteration level
+in relation to the pseudo-code presentation in the end of Section~\ref{MultiPhysics}.
+
+The solver of Elmer offers a large selection of strategies to construct linear solvers. 
+The majority of them are directly implemented into Elmer software, but interfaces
+to exploit external linear algebra libraries are also available. Typically the most
+demanding aspect in the use of linear solvers relates to identifying an effective
+preconditioning strategy for the problem at hand. Traditionally Elmer has employed
+generic preconditioning strategies based on the fully algebraic approach, but recently 
+alternate block preconditioning strategies which typically try to utilize physics-based
+splittings have also been developed.  
+
+
+
+
+
+
+%The solver of Elmer is generally based on the modular design paradigm and
+%each constituent model is thus handled similarly to produce the computational representation of
+%the associated discrete model. 
+
+
+
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

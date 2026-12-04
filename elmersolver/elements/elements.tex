@@ -1,0 +1,54 @@
+
+\Chapter{Basic element types}%\index{element types}
+\label{elements}
+
+The basic nodal element types which ElmerSolver can handle are
+the linear and quadratic elements in one, two, and three dimensions. 
+In addition, cubic elements in one and two dimensions are also available. 
+Each element type is associated with
+a unique code which consists of the element family (the count of hundreds) and the number of nodes. 
+\begin{itemize}
+\item nodal element (101)
+\item linear (element type code 202), quadratic (203) and cubic (204) line segments 
+\item linear (303), quadratic (306) and cubic (310) triangles, 
+see Figure~\ref{triangles}
+\begin{figure}[h]
+\centerline{ \includegraphics[width=2in]{3node_tri}\ \ \ \ \includegraphics[width=2in]{6node_tri} }
+\caption{The linear (303) and quadratic (306) triangular elements.}
+\label{triangles}
+\end{figure}
+\item bilinear (404), quadratic (408,409) and cubic (412,416) quadrilaterals,
+see Figure~\ref{quads}
+\begin{figure}[h]
+\centerline{ \includegraphics[width=2in]{4node_quad}\ \ \ \ \includegraphics[width=2in]{8node_quad} }
+\caption{The four-node (404) and  eight-node (408) quadrilateral elements.}
+\label{quads}
+\end{figure}
+\item linear (504) and quadratic (510) tetrahedrons,
+see Figure~\ref{tetras}
+\begin{figure}[h]
+\centerline{ \includegraphics[width=2in]{4node_tetra}\ \ \ \ \includegraphics[width=2in]{10node_tetra} }
+\caption{The linear (504) and quadratic (510) tetrahedron elements.}
+\label{tetras}
+\end{figure}
+\item linear (605) and quadratic (613) pyramids
+\item linear (706) and quadratic (715) wedges
+\item  trilinear (808) and
+quadratic (820,827) hexahedrons (or bricks), see Figure~\ref{hexas}.
+\begin{figure}[h]
+\centerline{ \includegraphics[width=2in]{8node_brick}}
+\centerline{ \includegraphics[width=2in]{20node_brick}}
+ \caption{The 8-node (808) and 20-node (820) hexahedron elements.}
+\label{hexas}
+\end{figure}
+\end{itemize}
+The element types are defined in the file \texttt{elements.def} and new element types may be added by
+adding their definitions to this file. 
+
+%Further element types belonging to these basic topologies may be added to the program by
+%editing element type definition file without touching the solver code nor compiling or
+%linking the program. How to create a mesh using these element types is a separate question. 
+
+%The definition file is read in when the solver code is initialized and a basis function matrix is
+%formed for every element type defined. The rest of the FEM code (computing local and global
+%derivatives, integration of elements) is then basically independent of the element type.

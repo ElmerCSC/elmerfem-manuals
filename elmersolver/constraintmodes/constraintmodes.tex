@@ -1,0 +1,65 @@
+\Chapter{Solving constraint modes}
+\noindent
+
+\begin{versiona}
+
+\section{Introduction}
+
+Elmer includes a possibility to compute \Idx{constraint modes} associated with a selected part of the boundary
+referred to as the attachment boundary.
+These are solution modes that are obtained by successively
+applying a unit field value to each degree of freedom associated with the attachment boundary.
+The results may be used for model lumping, for example. 
+%The constraint modes can be seen as an alternative choice for the eigenmodes
+%that are related to free modes. 
+Together with solving eigenproblems where the degrees of freedom associated with the attachment boundary
+are fixed, the constraint modes may be employed to perform the Craig-Bampton component mode synthesis.
+
+
+\section{Keywords related to constraint modes analysis}
+
+\end{versiona}
+
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin 
+\sifitem{Constraint Modes Analysis}{Logical} 
+When true, this instructs Elmer to compute constrained modes using the field equation of the solver.
+
+\sifitem{Constraint Modes Lumped}{Logical}
+This defines whether the constraint modes are lumped such that all the dofs associated with the 
+attachment boundary are given the fixed value, or whether all the dofs have a separate permutation. The default is 
+that the system is not lumped and each dof has a separate permutation. Setting this flag to \texttt{True}
+enforces lumping. 
+
+\sifitem{Constraint Modes Fluxes}{Logical}
+Computes fluxes between the constraint modes. The fluxes are used to determine a conductivity matrix 
+between the constraint modes. For example, if the equation in question is electrostatic equation, the
+fluxes will be surface charges, and the resulting lumped matrix is the capacitance matrix. 
+
+\sifitem{Constraint Modes Fluxes Symmetric}{Logical}
+This is used to assume that 
+fluxes between constraint modes are symmetric in order to enforce the symmetry of the 
+conductivity matrix. 
+
+
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+
+\sifitem{Constrained Modes Varname}{String}
+This keyword can be used to specify the attachment boundary and to specify that the field 
+variable \texttt{Varname} is used for obtaining the constraint modes.
+%Given this keyword the variable \texttt{Varname} will be permuted over all the dofs such that 
+%for given permutation the dof in question will be set to unity whereas the others are set to zero. 
+\sifend
+\sifend
+
+\begin{versiona}
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+
+\end{versiona}

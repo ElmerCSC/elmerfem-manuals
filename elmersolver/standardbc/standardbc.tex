@@ -1,0 +1,189 @@
+\Chapter{Dirichlet boundary conditions and limiters}
+\noindent
+
+%\begin{versiona}
+
+Except for special cases, basically any partial differential equation (PDE) model needs boundary conditions. 
+Often their definition is solver-specific in Elmer. 
+%However, there are also many types of boundary conditions that 
+%are defined by library functions of ElmerSolver. 
+This chapter focuses on constraints which are referred to
+as the Dirichlet conditions.
+
+
+\section{\Idx{Dirichlet constraints}}
+
+In the context of variational formulations of PDE models different kinds of boundary conditions are met.
+In connection with the second-order PDE models, boundary conditions of Dirichlet type 
+refer to cases where the value of the field is set on the boundary. In engineering literature 
+these are also knows as the essential boundary conditions.
+%In finite element method there are different kinds of boundary conditions. 
+%In the essential boundary conditions the value of the field is set at the boundary.
+%These are also called {\em Dirichlet} boundary conditions. 
+The other types of boundary conditions involve derivatives of the solution
+and often correspond to prescribing a flux or force on the boundary. They are referred to as
+the Neumann boundary conditions or natural boundary conditions. More general boundary conditions of Robin type
+are also possible. For problem-specific examples of them the reader is  
+%, force that may sometimes
+%also be dependent on the solution. These boundary conditions, for example Neumann and Robin boundary conditions,
+%are more problem specific and the 
+directed to the Models Manual. % for more details on them.
+
+Technically the Dirichlet conditions in ElmerSolver are set through manipulating only the values of 
+the linear system entries rather than the structure of the linear system. 
+To be more specific, in setting the degree of freedom with index
+$i$, the $i$th row of the matrix is set to be zero, except for the diagonal entry which is set to be unity. When also
+the corresponding entry of the right-hand side (RHS) vector is set to have the desired value, the solution will satisfy the Dirichlet condition.
+
+A handicap of the procedure described is that the symmetry of the original matrix is not maintained.
+This may affect the applicability of linear system solvers. There are two remedies to ensure that the matrix remains symmetric.
+%to the symmetry of the matrix 
+The column may also be zeroed except for the diagonal entry and the contribution of the known values may be subtracted from the RHS vector. 
+The second option is to eliminate all the rows and columns related to the known values. 
+This reduces the size of the matrix but has an additional cost
+as a secondary matrix is created and the values are copied into it. 
+
+The standard Dirichlet conditions are given by referring to objects which have a lower dimension than the 
+leading dimension in the geometry definition, i.e.\ for 3D problems values are usually fixed only at 2D faces.
+The Dirichlet conditions may hence be set for the degrees of freedom of existing boundary elements.
+Additionally Dirichlet-like conditions may be set for a set of nodes that is created on-the-fly.
+It is possible also to set Dirichlet-like conditions for bodies also. This may be particularly 
+useful when the constraint is only conditional.
+
+Sometimes a Dirichlet condition should depend on other variables in a way which 
+defines whether or not to apply the condition at all. For example, the temperature at a 
+boundary might only be defined in the case of inflow, while 
+%if the flow is inside the boundary. 
+for outflow giving the temperature would not be physically justified. For this kind of purposes the user may 
+define an additional real-valued variable 
+that depends on the variable itself. Then, the Dirichlet condition can be applied conditionally in cases where
+the additional variable has a positive value.
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Set Dirichlet BCs by BC Numbering}{Logical}
+By default the Dirichlet conditions are set in the order that they just happen to appear in the boundary element
+list. This is fine when there are no conflicting boundary conditions. However, when such is the case the user
+may want to control the order of the conditions -- knowing that the last Dirichlet condition always prevails. This
+flag enforces the BCs to be set in the order of boundary condition numbering entered in the sif file. 
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+  \sifbegin
+     \sifitem{Target Boundaries(n)}{Integer}
+     The set of boundaries on which the Dirichlet conditions will be applied.
+     \sifitem{Target Nodes(n)}{Integer}
+     Sets pointwise conditions on-the-fly. These points are referred via the absolute indexing of the nodes.
+     \sifitem{Target Coordinates(n,DIM)}{Real} 
+     Sets pointwise conditions via transforming the coordinate values into 
+     nodal indices corresponding to the nearest nodes at the time of the first call. 
+     Target groups defined by \texttt{Target Boundaries}, \texttt{Target Nodes}, and
+     \texttt{Target Coordinates} should not reside in the same boundary condition definition.
+     \sifitem{Varname}{Real}
+     The value of each variable which has an active equation associated may be set by giving its value 
+     in a boundary condition section. 
+     If the variable name is not listed in the keyword listing, the user should also define the value type which 
+     is always \texttt{Real}.
+     \sifitem{Varname i}{Real}
+     For multicomponent fields the Dirichlet condition may be set for each field component separately.
+     \sifitem{Varname Condition}{Real}
+     The Dirichlet condition related to the variable is set to be active only when the condition variable is positive.
+     \sifitem{Varname \{e\} i}{Real}
+     This keyword is used to define the vector $\tensor{g}$ so that its tangential trace $\tensor{g} \times \tensor n$
+     is approximated by $\tensor{u}_h \times \tensor n$, with $\tensor{u}_h$ the edge element interpolating function
+     corresponding to the solver variable.
+     The value of this keyword defines the components $g_i$, $i\in \{1,2,3\}$, with respect to the global Cartesian
+     coordinate system. For the edge finite elements see the appendix~\ref{ch:face_elements}.
+     \sifitem{Varname \{e\}}{Real}
+     If the edge finite element has only degrees of freedom which are associated with element edges, this keyword
+     can be used to define a scalar field $\hat g_{\tau}$ so that the values of the prescribed degrees of freedom
+     are computed as (cf.\ the appendix~\ref{ch:face_elements})
+
+     \[ D = \int\limits_{\mathcal E_{ij}} [\tensor{g}(\point{x}) \cdot \tensor{\tau}(\point{x})+\hat g_{\tau}]\phi(\point{x})\, ds, \]
+
+     with $\mathcal E_{ij}$ an element edge. 
+     This keyword should not be used if additional degrees of freedom associated with the element faces are present (that is,
+     this feature should not be used for edge elements of the second degree or edge elements from the optimal family).
+     \sifitem{Varname \{f\} i}{Real}
+     This keyword is used to define the vector $\tensor{g}$ so that its normal trace $\tensor{g} \times \tensor n$
+     is approximated by $\tensor{u}_h \times \tensor n$, with $\tensor{u}_h$ the face element interpolating function
+     corresponding to the solver variable.
+     The value of this keyword defines the components $g_i$, $i\in \{1,2,3\}$, with respect to the global Cartesian
+     coordinate system. For the face finite elements see the appendix~\ref{ch:face_elements}.
+  \sifend
+\sifend
+
+\noindent
+The Dirichlet-like conditions for bodies. It is also possible to set the values of an exported variable
+with exactly the same logic.
+
+\sifbegin
+   \sifitemnt{Body Force}{body force id}
+   \sifbegin
+     \sifitem{Varname}{Real}
+     The setting of Dirichlet-like conditions for the whole body follows the same logic as for the boundaries.
+     When the body force definition is assigned to a body, the variable values will be fixed as defined. 
+    \sifitem{Varname Condition}{Real}
+     The conditional Dirichlet-like condition may also be given for bodies.
+  \sifend
+\sifend
+
+\noindent
+The following may be used in conjunction with the Dirichlet conditions to affect the setup of the linear system equation.
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+    \sifitem{Linear System Symmetric}{Logical True}
+    Make the matrix symmetric by eliminating the known values from the RHS and by zeroing the appropriate matrix entries.
+    \sifitem{Before Linsolve}{"EliminateDirichlet" "EliminateDirichlet"}
+    Creates the secondary matrix of a reduced size by eliminating Dirichlet 
+    conditions and passing this to the linear system solver.
+  \sifend
+\sifend
+
+
+\section{Soft limiters}
+
+\index{limiter}\index{upper limit}\index{lower limit}
+The user may set soft lower and upper limits to the values of the field variable. 
+For example, concentration can never be negative and hence a zero lower 
+limit could be applied for it. The limits are applied in an iterative manner defining a contact set
+where Dirichlet-like conditions are applied. A node is included in the contact set when its value passes
+the limits, and a node is released from the contact set when the nodal load related to it 
+is negative (or positive). The limiters may be applied to both boundary conditions and bodies.
+
+\sifbegin
+  \sifitemnt{Solver}{solver id}
+  \sifbegin
+      \sifitem{Apply Limiter}{Logical True}
+      Activates the search for limiters and also activates the computation of nodal loads.
+      \sifitem{Limiter Value Tolerance}{Real}
+      Defines the tolerance of the field value by which a node is added to the contact set.
+     \sifitem{Limiter Load Tolerance}{Real}
+      Defines the tolerance of the nodal load to determine whether a node is removed from the contact set.
+     \sifitem{Limiter Load Sign Negative}{Logical}
+     The default sign used for determining the contact set is derived from the default discretization of 
+     the Poisson equation. If the equation would be multiplied by $-1$, the load would also change its sign. With that in mind,
+     a possibility to influence the rules is given with this keyword. 
+    \sifend
+
+  \sifitemnt{Boundary Condition}{bc id}
+  \sifbegin
+     \sifitem{Varname Lower Limit}{Real}
+     The lower limit of field variable.
+     \sifitem{Varname Upper Limit}{Real}
+     The upper limit of field variable.
+   \sifend
+
+   \sifitemnt{Body Force}{body force id}
+   \sifbegin
+      \sifitem{Varname Lower Limit}{Real}
+     The lower limit of field variable.
+     \sifitem{Varname Upper Limit}{Real}
+     The upper limit of field variable.
+   \sifend
+\sifend
+
+
+

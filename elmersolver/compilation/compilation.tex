@@ -1,0 +1,125 @@
+\Chapter{Compilation and Linking \label{compilation}}
+
+The main Elmer distribution channel is currently GitHub. The source code may hence be found at
+\begin{verbatim}
+  https://github.com/ElmerCSC/elmerfem
+\end{verbatim}
+and a local copy of the repository can be made by giving the command
+\begin{verbatim}
+  git clone git://www.github.com/ElmerCSC/elmerfem
+\end{verbatim}
+or
+\begin{verbatim}
+  git clone https://www.github.com/ElmerCSC/elmerfem
+\end{verbatim}
+with the files placed under the working directory.
+
+There are different branches in the repository. The most important branch {\tt devel} contains the latest updates 
+of Elmer and should preferably be used for compilation. In order to see what is the current branch
+use the command
+\begin{verbatim}
+  git status
+\end{verbatim}
+If the branch is not currently {\tt devel}, one may switch to it by using the command
+\begin{verbatim}
+  git checkout devel
+\end{verbatim}
+
+The following simple instructions are intended mainly for Unix/Linux users. Additional \Idx{compilation instructions} may be found
+via the www-site of Elmer and Wiki pages. For example compiling a parallel version is not covered in the following.
+
+
+\section{Compiling with CMake}
+
+To compile, one should first create a separate directory for building. Now, if the working directory is the place where 
+{\tt git clone} command was given, one may create the building directory and proceed to it as
+\begin{verbatim}
+  mkdir build
+  cd build
+\end{verbatim}
+CMake (version 2.8.9 or newer is needed) may then be called to generate makefiles. The following command may already produce what is needed:
+\begin{verbatim}
+  cmake -DWITH_ELMERGUI:BOOL=FALSE -DWITH_MPI:BOOL=FALSE 
+    -DCMAKE_INSTALL_PREFIX=../install ../elmerfem
+\end{verbatim}
+The command line may include additional options. For example the place of BLAS and LAPACK libraries
+can be defined by using options {\tt -DBLAS\_LIBRARIES} and {\tt -DLAPACK\_LIBRARIES}.
+
+If no errors are encountered in connection with running the {\tt cmake} command, one may proceed to compilation:
+\begin{verbatim}
+  make install
+\end{verbatim}
+Finally, one may test the fresh version of Elmer as
+\begin{verbatim}
+  ctest
+\end{verbatim}
+or just perform a specific test (cf.\ the contents of {\tt ../elmerfem/fem/tests} for existing tests) for example as  
+\begin{verbatim}
+  ctest -R elasticity
+\end{verbatim}
+In order to be able to run Elmer from anywhere, one may define the following environment variables:
+\begin{verbatim}
+  export ELMER_HOME=$HOME/elmer/install
+  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ELMER_HOME/lib
+  export PATH=$PATH:$ELMER_HOME/bin
+\end{verbatim}
+
+
+%Elmer distribution comes in several different modules. Each of these may be compiled using
+%the configure script followed by a make command. 
+%Below is a possible compilation strategy in the Unix system. 
+%\begin{verbatim}
+%#!/bin/sh -f
+%# replace these with your compilers:
+%export CC=gcc
+%export CXX=g++
+%export FC=g95
+%export F77=g95
+
+%modules="matc umfpack mathlibs elmergrid meshgen2d eio hutiter fem" 
+%for m in $modules; do
+%  cd $m ; ./configure --prefix=/opt/elmer && make && make install && cd .. 
+%done
+%\end{verbatim}
+
+%\subsection{MPI version \label{compilation:MPI}}
+%In order to compile a parallel version of Elmer, one has to include the MPI library. Usually, it is enough to add the switches \texttt{--with-mpi=yes} and \texttt{--with-mpi-dir=}\textit{/path/to/mpi-installation} to the configure command. More specifically, paths directly pointing to the include-file directory  and the directory containing the MPI libraries themselves can be set using the switches \texttt{--with-mpi-inc-dir} and \texttt{--with-mpi-lib-dir}. As most MPI implementations contain wrapper scripts for C,C${}^{++}$ (\texttt{mpicc}, \texttt{mpic++}) as well as Fortran (\texttt{mpif90}, \texttt{mpif77}) compilers, the compiler environment variables can be set accordingly. A compilation script for the MPI version thus could look like this
+%\begin{verbatim}
+%#!/bin/sh -f
+%export CC=mpicc
+%export CXX=mpic++
+%export FC=mpif90
+%export F77=mpif77
+%# change that to your MPI installation path
+%export MPIDIR="/opt/openmpi"
+
+%modules="matc umfpack mathlibs elmergrid meshgen2d eio hutiter fem" 
+%for m in $modules; do
+%  cd $m ; ./configure --with-mpi=yes --with-mpi-dir="$MPIDIR" \
+%  --with-mpi-lib-dir="$MPIDIR/lib"  --with-mpi-inc-dir="$MPIDIR/include" \
+%  --prefix=/opt/elmer && make && make install && cd .. 
+%done
+%\end{verbatim}
+ 
+\section{Compiling a user-defined subroutine}
+
+The {\tt elmerf90} command is provided to help compiling your own solvers. It is a wrapper script to the 
+compiler that was used to produce the Elmer installation % that is in the \texttt{PATH}.
+and may be used as
+\begin{verbatim}
+  elmerf90 -o MySolver MySolver.f90
+\end{verbatim}
+
+In the MinGW system in Windows the suffix \texttt{.dll} should preferably be used
+\begin{verbatim}
+  elmerf90 -o MySolver.dll MySolver.f90
+\end{verbatim}
+After successful compilation, the file \texttt{mysolver.dll} should be found in the local directory.
+In the filename declaration of the \texttt{Procedure}-keyword given in the solver input file, the suffix \texttt{.dll} can be omitted,
+so one should be able to define
+\ttbegin
+Solver 1
+  Procedure = "MySolver" "SubroutineName"
+  \ldots
+End
+\ttend

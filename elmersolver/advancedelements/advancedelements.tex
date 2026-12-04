@@ -1,0 +1,55 @@
+\Chapter{Advanced finite element definitions}
+
+Advanced finite element formulations may require that several fields are 
+approximated simultaneously using different types of interpolation. For example
+curl-conforming (edge finite element) approximation may need to be used in 
+combination with the standard Lagrange interpolation of another field. This 
+requires advanced flexibility in creating suitable degrees of freedom for 
+finite elements. 
+
+Elmer offers general support for creating advanced finite element formulations when
+a background mesh for representing the standard lowest-degree continuous finite element expansion 
+is available. Additional degrees of freedom may then be added by associating them with
+the edges, faces or interiors of the elements of the background mesh. This 
+enhancement strategy is used internally for example in the creation of the second-order
+curl-conforming finite elements. In general, the writer of a solver must nevertheless decide how 
+the additional degrees of freedom are utilized in the finite element approximation.
+
+
+\section{Specification of the degrees of freedom}
+
+Each solver specification in the sif file may contain an additional command of the type
+
+\begin{center}
+{\tt Element = "n:$N$ ... "}  
+\end{center}
+
+
+\noindent
+where the string between the quotation marks controls what degrees of freedom (DOFs) are allocated.
+The specification string can contain the following parts:
+
+\begin{itemize}
+
+\item {\tt "n:$N$"} to create $N \ge 0$ DOFs associated with each node of the background mesh. 
+It should be noted that the support for values $N > 1$ is only partial as the default subroutines
+for setting Dirichlet constraints work only for $N=1$ at the moment.
+
+\item {\tt "e:$E$"} to create $E \ge 0$ DOFs associated with each edge of the background mesh.
+
+\item {\tt "f:$F$"} to create $F \ge 0$ DOFs associated with each face contained in the background mesh.
+
+\item As a more general alternate for the previous definition, {\tt "-quad\_face b:$F_Q$ -tri\_face b:$F_T$}" 
+associates $F_Q$ DOFs with every quadrilateral face and $F_T$ DOFs with every triangular face of the background mesh.
+
+\item {\tt "b:$B$"} to create $B \ge 0$ DOFs associated with each element interior
+
+\item As a more general alternate for the previous definition, giving 
+\begin{center}
+{\tt "-tetra b:$B_T$ -pyramid b:$B_p$ -prism b:$B_W$ -brick b:$B_B$"}
+\end{center}
+controls the number of
+the local DOFs associated with the element interiors in a manner that depends on the element shape
+(tetrahedron, pyramid, prism or brick).
+
+\end{itemize}

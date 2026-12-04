@@ -1,0 +1,111 @@
+\Chapter{Linear systems with constraints}
+\noindent
+
+\begin{versiona}
+
+\section{Introduction}
+
+
+There are a number of cases where a set of linear equations under additional
+constraints has to be solved. For example, in conjunction with the mortar finite element methods 
+the application of the mortar projection introduces additional constraints that are dealt with
+introducing Lagrange multipliers.
+
+There are two different ways to treat the linear constraints. The first one is to use a large monolithic 
+system where new constraint equations are added. This is generally applicable but may result in numerically 
+difficult problems. The other approach uses elimination to reduce the size of the system. 
+It is a numerically favorable method but has some limitations related to its generality. 
+
+
+\subsection{Solving linear systems with constraints}
+    
+The Lagrange multiplier procedure leads to a matrix that is indefinite.
+Any Krylov method capable of handling indefinite matrices should be applicable to the 
+constrained system. In practice the GCR and BiCGStab(L) methods in Elmer has been used successfully 
+in applications.
+The constraint equations can be effectively preconditioned using ILU (for example). 
+
+In the case of (\ref{mortar_with_Lagrange_multiplier}) the current
+implementation in Elmer uses a preconditioning matrix
+\begin{equation}
+P = \left[ \begin{array}{ll}
+P_0 & C^T \\
+C & 0   
+\end{array}\right]
+\end{equation}
+%We usually use $P_0 = A$, i.e.\ the unconstrained system coefficient matrix. <-- just nonsense ????
+%
+For the ungauged edge element discretization of the A-V formulation we select
+\begin{equation}
+  P_0 = I
+\end{equation}
+for magnetostatic cases, and
+\begin{equation}
+P_0 = \left[ \begin{array}{ll}
+I & 0 \\
+0 & A_V   
+\end{array}\right]
+\end{equation}
+for dynamic cases, with $A_V$ the diagonal block corresponding to the scalar potential of the A-V formulation.
+As we are not using any gauging for the curl-curl systems currently, the direct
+solvers are not available for solution of these systems.
+
+Currently the mortar projector assumes that each node on the master boundary can be 
+found in the slave boundary of the same partition. This limits the current parallelization
+strategy such that the ownership of the mortar boundaries must be carefully considered when 
+making the partitioning.  If the ownership issues is honoured, standard iterative parallel 
+linear solvers may be used for solving the constrained system.
+
+
+\subsection{Eliminating linear constraints}
+
+Sometimes the constraint block $C$ allows for applying an elimination procedure.
+The elimination may be highly beneficial since it removes the saddle-point nature of the problem and makes 
+it much easier to solve with standard linear solvers. 
+
+
+\section{Keywords related to treatment of linear constraints}
+
+
+\end{versiona}
+
+The following keywords should be put in the solver section of the solver in question. 
+\sifbegin
+\sifitem{Apply Mortar BCs}{Logical}
+This flag introduces mortar BCs that results in linear constraints. More information on mortar BCs are provided 
+in Section~\ref{Mortar_Conditions_Section}.
+\sifitem{Apply Contact BCs}{Logical}
+This flag introduces contact BCs that results in linear constraints. 
+%\sifitem{No Explicit Constrained Matrix}{}
+\sifitem{Export Lagrange Multiplier}{Logical}
+If linear constraints are involved, this defines whether the related Lagrange multipliers should be saved as a field. 
+Often this field has a useful physical interpretation.
+\sifitem{Lagrange Multiplier Name}{String}
+Name of the Lagrange multiplier to be exported. 
+%'Enforce Exact Dirichlet BCs
+\sifitem{Use Transpose values}{Logical}
+Should we use the constraint matrix in a transposed form. 
+\sifitem{Nonlinear System Convergence Without Constraints}{Logical}
+Taking into account the linear constraints (i.e.\ the Lagrange multipliers) in the nonlinear system norm may have 
+a large impact on the value. Often it is preferable just to study the norm of the solution and neglect the 
+additional dofs associated with the constraints. This is enforced by setting this keyword to \texttt{True}.
+The same effect is obtained also by setting \texttt{NonLinear System Consistent Norm} to \texttt{True}. 
+
+\sifitem{Eliminate Linear Constraints}{Logical}
+This specifies whether the Lagrange multipliers are eliminated. A sufficient condition for the elimination is that the 
+slave part of the constraint matrix is diagonal. This may be obtained by either using a biorthogonal basis 
+with the accurate integration or in conjunction with a discontinuous boundary. 
+
+\sifitem{Eliminate Slave}{Logical}
+This enforces also the elimination of slave degrees of freedom using the constraint equations.
+This is not possible if the constraint matrix is not diagonal (for example  
+when using \texttt{Biorthogonal Dual LCoeff = True}), or there are diagonal entries in the 
+constraint equation rows. 
+
+\sifitem{Eliminate From Master}{Logical}
+Instead of eliminating the Lagrange multiplier using the slave part use the master part. 
+This could be applicable if we use the keywords \texttt{Discontinuous Boundary} and \texttt{Mortar BC Diag}
+and the constraint equation involves the diagonal. In this way both the Lagrange multiplier and the slave dofs 
+can be eliminated.
+
+\sifend
