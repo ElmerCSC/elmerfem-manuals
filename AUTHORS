@@ -1,0 +1,45 @@
+Elmer documentation authors
+===========================
+
+NOTE: This file has been derived partly from known author history and from
+version control history of the different documents. Names are written as in
+those sources; where one person has several git identities they are merged
+here by hand. Please correct and extend it. See CREDITS for what each person
+has worked on and `git shortlog -sn` for the full commit record.
+
+Copyright CSC - IT Center for Science Ltd., Finland, 1995- , and the
+individual authors below. The documentation is licensed under the Creative
+Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0);
+see the file LICENSE.
+
+Authors named in the manuals
+----------------------------
+ElmerSolver Manual    Juha Ruokolainen, Mika Malinen, Peter Råback,
+                      Thomas Zwinger, Juhani Kataja
+                      (earlier versions also Mikko Byckling, Antti Pursula)
+Elmer Overview        Peter Råback, Mika Malinen
+MATC Manual           Juha Ruokolainen
+ElmerGrid Manual      Peter Råback
+ElmerGUI Manual       Mikko Lyly, Takayuki Saeki
+Get Started with Elmer, TeX start, TeX template
+                      Rich Bayless
+Tutorials (GUI, command line)
+                      the Elmer team at CSC - IT Center for Science,
+		      and contributors listed below
+
+Additional contributors by commit history
+------------------------------------------
+Fernando Oleo Blanco
+Evangelos Voyiatzis
+Jonathan Velasco
+Niko Savola
+Eelis Takala
+Cheng Gong
+Stefan Hiemer             (git: stefanhiemer)
+
+
+How to be listed
+----------------
+Authorship is recorded by your commits. To be listed with a particular
+spelling of your name, or with your affiliation, add yourself to this file in
+your pull request. Please also add a block to CREDITS.
