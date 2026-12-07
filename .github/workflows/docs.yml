@@ -1,0 +1,60 @@
+name: Build documentation
+
+on:
+  push:
+    branches: [main]
+    paths: ['**/*.tex', '**/*.bib', '**/*.sty', '**/*.png', '**/*.pdf', '**/Makefile', 'makedoc-ci.sh', '.github/workflows/docs.yml']
+  pull_request:
+    paths: ['**/*.tex', '**/*.bib', '**/*.sty', '**/*.png', '**/*.pdf', '**/Makefile', 'makedoc-ci.sh', '.github/workflows/docs.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      manuals:
+        description: 'Space separated manuals to build (empty = all, see "sh makedoc-ci.sh -l")'
+        required: false
+        default: ''
+      create:
+        description: 'What to create (comma list: pdf,docs-tgz,docs-zip,files-tgz,files-zip)'
+        required: false
+        default: 'pdf,docs-tgz,docs-zip,files-tgz,files-zip'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed only to attach files to a release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-science texlive-fonts-recommended texlive-font-utils \
+            texlive-bibtex-extra ghostscript zip
+
+      - name: Build manuals
+        env:
+          MANUALS: ${{ github.event.inputs.manuals }}
+          CREATE: ${{ github.event.inputs.create || 'pdf,docs-tgz,docs-zip,files-tgz,files-zip' }}
+        run: sh makedoc-ci.sh -c "$CREATE" -o "$GITHUB_WORKSPACE/out" $MANUALS
+
+      - name: Upload files for download
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elmer-documentation
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach files to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber
