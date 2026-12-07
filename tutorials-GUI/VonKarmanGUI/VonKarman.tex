@@ -1,0 +1,218 @@
+\chapter{Vortex shedding -- von Karman instability}
+
+\modinfo{Directory}{VonKarmanGUI}
+\modinfo{Solvers}{\Idx{FlowSolve}}
+\modinfo{Tools}{\Idx{ElmerGUI}}
+\modinfo{Dimensions}{2D, Transient}
+\modinfo{Author}{Juha Ruokolainen, Peter R{\aa}back}
+
+\subsection*{Case definition}
+
+%\begin{flushleft}
+This tutorial is about simulating the development of \Idx{vortex shedding} i.e. the \Idx{von Karman} instability. 
+For full details on the problem look at the benchmark case definition in the 1996 article
+by M. Sch{\"a}fer and S. Turek, \textit{"Benchmark computations of laminar flow around a cylinder"}.
+
+The geometry is a 2D channel with a circular obstacle.  The channel height is 0.41 meters and the channel length is 2.2 meters.  The circular obstacle is 0.1 meters in diameter, located at x = 0.2 meters
+and y = 0.2 meters.  The obstacle is slightly off centerline of the channel.
+
+The flow enters from x = 0 and exits at x = 2.2 meters.   The upper and lower walls and the circular obstacle are set to the no-slip condition, U = V = 0.0.  The inlet flow has a parabolic profile, with a maximum flow velocity at centerline of 1.5 m/s.  The mean inlet flow velocity is then 1.0 m/s.
+
+The \Idx{Reynolds Number} equals the mean velocity times the obstacle diameter, divided by the
+kinematic viscosity, Re = $U*D / nu$.  Re = $1.0~m/s * 0.1~m / 0.001~m^2/s = 100$.  
+The fluid density equals $1.0~kg/m^3$.
+
+\subsection*{Solution procedure}
+
+The mesh is given in 2d netgen format in file \texttt{circle\_in\_channel.in2d}, load this file.
+\ttbegin
+File 
+  Open -> circle_in_channel.in2d
+\ttend
+You should get a mesh consisting of 749 nodes and 1328 triangles,
+as shown in Figure~\ref{fg:vonkarman_mesh}.  Note the increased mesh density near the
+circular obstacle.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{vonkarman_mesh}
+\caption{Computational mesh of the problem.}
+\label{fg:vonkarman_mesh}
+\end{figure}
+
+This is a rather sparse mesh. To decrease the element size we can refine the mesh using
+ElmerGUI commands.
+\ttbegin
+Mesh 
+ Configure
+   nglib / Max H: 0.02
+Mesh 
+  Remesh
+\ttend
+This refined mesh now includes 3464 nodes and 6506 triangles.
+
+After we have the mesh we start to go through the Model menu from the top to bottom. 
+In the Setup we choose things related to the whole simulation such as file names, 
+time stepping, constants etc.
+The simulation is carried out in 2-dimensional Cartesian
+coordinates. 2nd order bdf time stepping method is selected with 200 steps
+and we want the total simulation time to be 8 seconds.  Rather than calculating the
+time step manually, we will use \Idx{MATC} to perform the calculation.  MATC statements
+that start with a `\$' will be evaluated once at the program start.  When added to an
+ElmerGUI project the statement should be entered without internal spaces.
+
+\ttbegin
+Model
+  Setup 
+    Simulation Type = Transient
+    Steady State max. iter = 1
+    Timestepping Method = BDF
+    BDF Order = 2
+    Timestep Intervals = 200
+    Timestep Sizes = $8/200
+\ttend
+For the solver specific settings we are quite happy to use the defaults. However, we relax a little bit the 
+convergence tolerances to get speedier simulation.
+\ttbegin
+Model
+  Equation
+    Name = Navier-Stokes
+    Apply to Bodies = 1
+    Navier-Stokes 
+      Active = on
+    Edit Solver Settings
+      Nonlinear System
+        Convergence tol. = 1.0e-4
+      Linear System
+        Convergence tol. = 1.0e-6
+    Add 
+    OK
+\ttend        
+The Material section includes all the material parameters.
+Here we choose simple parameters for the academic test case
+\ttbegin
+Model
+  Material
+    Name = Ideal
+    General 
+      Density = 1
+    Navier Stokes
+      Viscosity = 0.001 
+    Apply to Bodies = 1 
+    Add
+    OK
+\ttend
+
+The system does not need any body forces. We are also happy with the default initial condition 
+of zero and therefore no initial conditions are applied either. Any other initial condition would
+require the values to be explicitly set.
+
+We have three different kinds of boundaries: inlet, no-slip walls, and outlet. The inlet
+has a parabolic fully developed laminar profile with a maximum velocity of 1.5~m/s.
+Additionally for the inlet the vertical velocity component is assumed zero. 
+The circle and the lower and upper walls are given the no-slip treatment.
+For the outlet only the vertical component is set to zero since the default discretization
+weakly imposes a zero pressure condition if the normal velocity component is not defined.
+
+MATC statements that start with `MATC' will be evaluated repeatedly while the simulation
+is running.  For more details on using MATC, refer to `GetStartedElmer.pdf' that contains
+the old Elmerfem wiki explanation.
+
+\ttbegin
+Model
+  Boundary Condition
+    Name = Inlet
+    Navier-Stokes 
+      Velocity 1 = Variable Coordinate 2; Real MATC "4*1.5*tx*(0.41-tx)/0.41^2"
+      Velocity 2 = 0.0
+    Add
+    New
+
+    Name = Walls
+    Navier-Stokes 
+      Velocity 1 = 0.0
+      Velocity 2 = 0.0
+    Add
+    New
+
+    Name = Outlet
+    Navier-Stokes 
+      Velocity 2 = 0.0
+    Add 
+    Ok
+\ttend   
+
+The conditions may also be assigned to boundaries in the Boundary Condition menu, or
+by clicking with the mouse. Here we use the latter approach as that spares us of the 
+need to know the indexes of each boundary.
+
+\ttbegin
+Model
+  Set boundary properties
+    Choose inlet -> set boundary condition Inlet
+    Choose both horizontal walls and circle -> set boundary condition Walls
+    Choose outlet -> set boundary condition Outlet
+\ttend
+
+For the execution 
+ElmerSolver needs the mesh files and the command file. We have now basically defined
+all the information for ElmerGUI to write the command file. After writing it we may also visually 
+inspect the command file.
+\ttbegin
+Sif 
+  Generate
+  Edit -> look how your command file came out  
+\ttend
+
+Before we can execute the solver we should save the files in a directory. The project includes
+all the files needed to restart the case.
+\ttbegin
+File 
+  Save Project
+\ttend
+
+After we have successfully saved the files we may start the solver
+\ttbegin
+Run
+  Start Solver
+\ttend
+A convergence view automatically pops up showing relative changes of each iteration.
+The norm after the first time step should be around 0.695, and after last 0.749, respectively.
+
+When there are some results to view we may start the postprocessor also
+\ttbegin
+Run
+  Start ParaView
+\ttend
+
+
+\subsection*{Results}
+
+Due to the number of the time steps the simulation will take a few minutes.
+You may inspect the results with Paraview as the time-steps are computed, or
+wait until all time steps have been computed.
+You need to reload the files if the number of time steps are increased.
+
+In Figure \ref{fg:vonkarman_flow} the velocity field is presented for three different time steps.
+The maximum velocity in the system should be about 2.118~m/s. Note that here
+visualization was not performed with Paraview and may therefore look quite different.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=12cm, viewport=0 30 1089 270,clip]{flow20.png}
+\includegraphics[width=12cm, viewport=0 30 1089 270,clip]{flow100.png}
+\includegraphics[width=12cm, viewport=0 30 1089 270,clip]{flow200.png}
+\caption{Velocity distribution at steps 20, 100 and 200}\label{fg:vonkarman_flow}
+\end{figure} 
+
+
+\subsection*{Effect of Reynolds number}
+The Reynolds number in this case is around 100 resulting to unsteady flow.
+The critical Reynolds number is around 90 and 
+reducing the flow velocity so that Reynolds number becomes, say 20, makes the 
+system to possess a steady-state solution. On the other hand, increasing the velocity will make the von Karman vortices
+even more pronounced until they break into fully chaotic motion. This specific finite element mesh will allow only 
+a minor increase in Reynolds number to be able to capture the phenomena. 
+
+\hfill
+
