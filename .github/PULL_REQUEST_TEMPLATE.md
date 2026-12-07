@@ -1,5 +1,5 @@
 <!-- Thank you for contributing to ElmerFEM! See CONTRIBUTING.md for details.
-     Target branch should be `devel`. Delete the sections that do not apply. -->
+     Target branch should be `main`. Delete the sections that do not apply. -->
 
 ## Summary
 <!-- What does this PR do and why? One or two sentences. -->
@@ -11,7 +11,7 @@
 - [ ] Improvement of build, CI or documentation infrastructure
 
 ## Checklist
-- [ ] Branch is based on an up-to-date `master`
+- [ ] Branch is based on an up-to-date `main`
 - [ ] The documentation builds without new warnings 
 - [ ] New docuement files carry the standard header (e.g. `Authors:` block)
 - [ ] No unrelated reformatting or whitespace-only changes
