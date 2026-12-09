@@ -36,11 +36,11 @@ Once on that page, there are several folders to notice, such as `bin', `doc', `s
 \caption{Elmer Installers}\label{fg:elmer-bin-win}
 \end{figure}
 
-There are four main categories to select from, such as `gui-mpi', `gui-nompi', `nogui-mpi', and `nogui-nompi'.  The files labelled with a release number, such as `rel\elmerversion{}', are builds of an official release and should be considered as the stable builds.  These files are located in a sub folder named after the release.  The other files, such as those named with `devel' and a date, are development builds from the current source code.  The development builds are usually quite stable, so feel free to start with one of those.\\
+There are four main categories to select from, such as `gui-mpi', `gui-nompi', `nogui-mpi', and `nogui-nompi'.  The files in a subfolder named after a release, such as `rel26.1', are builds of an official release and should be considered as the stable builds.  The other files, including those named with `devel' and a date, are development builds from the current source code.  The development builds are usually quite stable, so feel free to start with one of those.\\
 
-For the first time installing Elmer in Windows, it is recommended to select `gui-mpi'.  The files with .exe extension are an installer for Windows, which is what is recommended.  For example, for a release numbered \elmerversion{}, the installer would be named:
+For the first time installing Elmer in Windows, it is recommended to select `gui-mpi'.  The files with .exe extension are an installer for Windows, which is what is recommended.  The current top-level installer is named:
 
-\texttt{ElmerFEM-gui-mpi-Windows-AMD64-rel\elmerversion{}.exe}\\
+\texttt{ElmerFEM-gui-mpi-Windows-AMD64.exe}\\
 
 The development builds use a name that also contains a git revision and a date, for example:
 
@@ -1491,16 +1491,16 @@ We can stop now, as long as we are happy with the mesh as displayed by ElmerGUI.
 
 \section{Elmer mesh files and binary formats}
 
-The native Elmer mesh is written by ElmerGrid as four files, \texttt{mesh.header}, \texttt{mesh.nodes}, \texttt{mesh.elements} and \texttt{mesh.boundary}, plus the optional \texttt{mesh.names} file for names.  These are ASCII by default.  For large meshes ElmerGrid can write the native format in binary instead:
+The native Elmer mesh is written by ElmerGrid as four files, \texttt{mesh.header}, \texttt{mesh.nodes}, \texttt{mesh.elements} and \texttt{mesh.boundary}, plus the optional \texttt{mesh.names} file for names.  These are ASCII by default.  For large meshes ElmerGrid can write the nodes, elements and boundary data in binary instead:
 
 \ttbegin
 elmergrid 14 2 mesh -bin
 elmergrid 14 2 mesh -sbin
 \ttend
 
-\noindent The option \texttt{-bin} writes the Elmer mesh in binary double precision, and \texttt{-sbin} writes it in binary single precision (see the ElmerGrid usage text in \texttt{elmergrid/src/egnative.c}).  The options apply when the output format is the native Elmer format, that is format 2.  ElmerSolver detects and reads ASCII, binary and single-precision binary meshes automatically; it first tries the ASCII format and falls back to the binary formats (\texttt{fem/src/MeshIO.F90}).
+\noindent The option \texttt{-bin} writes the nodes in binary double precision, and \texttt{-sbin} writes the node coordinates in binary single precision; in both cases the elements and boundary data are written as binary integers and the header and names files stay ASCII (see the ElmerGrid usage text in \texttt{elmergrid/src/egnative.c}).  The options apply when the output format is the native Elmer format, that is format 2.  ElmerSolver detects and reads ASCII, binary and single-precision binary meshes automatically; for the nodes it first tries the ASCII file, then \texttt{mesh.nodes.bin}, then \texttt{mesh.nodes.sbin} (\texttt{fem/src/MeshIO.F90}).
 
-Elmer also has the 18-node quadratic wedge element, element type 718.  It consists of the 15 nodes of the quadratic wedge plus the centre node on each of the three quadrilateral faces.  ElmerGrid keeps element type 718 when converting a mesh, and ElmerSolver has integration, element and output support for it (\texttt{elmergrid/src/egmesh.c}, \texttt{fem/src/ElemInfo.F90}, \texttt{fem/src/SaveUtils.F90}).
+Elmer also has the 18-node quadratic wedge element, element type 718.  It consists of the 15 nodes of the quadratic wedge plus the centre node on each of the three quadrilateral faces.  ElmerGrid keeps element type 718 when converting a mesh, and ElmerSolver has integration, element and output support for it (\texttt{elmergrid/src/egmesh.c}, \texttt{fem/src/elements.def}, \texttt{fem/src/MeshBasics.F90}, \texttt{fem/src/SaveUtils.F90}).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -2394,7 +2394,7 @@ make -j
 make install
 \ttend
 
-\noindent The install puts the executables in \texttt{bin}, the \texttt{libelmersolver} shared library in \texttt{lib/elmersolver} (configurable with \texttt{ELMER\_INSTALL\_LIB\_DIR}), the solver modules in \texttt{share/elmersolver/lib}, and the Fortran module files in \texttt{share/elmersolver/include}.  The 2D mesh generator is built as \texttt{Mesh2D} and installed as \texttt{ElmerMesh2D}.  At run time ElmerSolver searches for solver modules in the current directory, then in \texttt{ELMER\_LIB}, then in \texttt{\$ELMER\_HOME/share/elmersolver/lib}, and it also honours \texttt{ELMER\_MODULES\_PATH}.
+\noindent The install puts the executables in \texttt{bin}, the \texttt{libelmersolver} shared library in \texttt{lib/elmersolver} (configurable with \texttt{ELMER\_INSTALL\_LIB\_DIR}), the solver modules in \texttt{share/elmersolver/lib}, and the Fortran module files in \texttt{share/elmersolver/include}.  The 2D mesh generator is built as \texttt{Mesh2D} and installed as \texttt{ElmerMesh2D}.  At run time ElmerSolver searches for solver modules in the current directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in \texttt{\$ELMER\_HOME/share/elmersolver/lib}), and it also appends any directory named by \texttt{ELMER\_MODULES\_PATH}.
 
 When Elmer is built with MPI, the solver executable is called \texttt{ElmerSolver\_mpi}.  On Unix the install also creates an \texttt{ElmerSolver} symbolic link to it, and on Windows it copies the binary under the generic name.  A build without MPI provides \texttt{ElmerSolver} only.
 
@@ -2411,7 +2411,7 @@ Some of the most useful CMake options are:
 \item \texttt{INCLUDE\_ELMER\_MODULES}: a semicolon-separated list used to compile only selected solver modules.
 \end{itemize}
 
-\noindent The directory \texttt{compilation\_instructions} in the source repository contains distro-specific notes for Ubuntu, macOS, Windows with MSYS2, and Nix; the repository also includes Nix expressions (\texttt{flake.nix}, \texttt{default.nix}) and the CPack rules used to build the Windows installer and the macOS bundle (\texttt{cpack/}).
+\noindent The directory \texttt{compilation\_instructions} in the source repository contains distro-specific notes for Ubuntu, macOS, Windows with MSYS2, and Nix; the repository also includes Nix expressions (\texttt{flake.nix}, \texttt{default.nix}) and the CPack rules used to build the Windows installer and Linux packages (\texttt{cpack/}).
 
 \section{macOS}
 
