@@ -7,8 +7,8 @@ https://elmercsc.github.io/elmerfem-manuals/
 * This repository includes the source files for building the complete Elmer documentation.
   ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual, Elmer Tutorials and Get Started manual are provided.
 * The documentation here is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), see the file LICENSE.
-* Elmer Models Manual and ElmerSolver Manual have been held in a closed repository till Dec 2026. They
-  are here also provided under the same license but additionally CSC witholds the copyright such that the documentation
+* Elmer Models Manual and ElmerSolver Manual were held in a closed repository until Dec 2026. They
+  are provided here under the same license, but CSC additionally withholds the copyright so that the documentation
   may be provided under different licences if needed.
 
 
@@ -18,6 +18,9 @@ Content of the directories
 
 * elmersolver - latex input files to build ElmerSolver manual
 * models - latex input files to build Elmer Models Manual
+* elmergrid - latex input files to build ElmerGrid manual
+* matc - latex input files to build the MATC manual
+* overview - latex input files to build the Elmer Overview document
 * elmer-getstart - Get Started with Elmer document
 * elmergui - latex input files to build ElmerGUI manual
 * tex-start - getting started with TeXworks and editing manuals
@@ -30,7 +33,7 @@ Content of the directories
 
 Contributing 
 ------------
-Elmer documentation tends to be partly outdated and lagging. Contributions to imrove the documentation are welcome! When creating a pull request you will be prompted with information about the pull request to help in the review process.
+Elmer documentation tends to be partly outdated and lagging. Contributions to improve the documentation are welcome! When creating a pull request you will be prompted with information about the pull request to help in the review process.
 
 
 
