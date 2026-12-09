@@ -1,0 +1,446 @@
+\Chapter{Finite Elasticity}
+
+\modinfo{Module name}{\Idx{ElasticSolve}}
+\modinfo{Module subroutines}{\Idx{ElasticSolver}}
+%\begin{versiona}
+\modinfo{Module authors}{Mikko Lyly, Juha Ruokolainen, Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Aug 17, 2020}
+
+\section{Introduction}
+
+This chapter is concerned with the equations which describe finite 
+deformations of elastic solids. As the region of space occupied by the body at 
+time $t$ is not known in advance, it is not convenient to handle the equations
+in the form that expresses the field equations on the deformed configuration. 
+Therefore the associated problem
+is formulated here by employing the reference configuration which equals to 
+the region occupied by the body before the deformation.
+
+
+\section{Field equations}
+
+Let $\Omega$ denote the reference configuration, so that the region of space
+occupied by the body at the time $t$ is given by
+\[ \Omega_t = \pointfm{\mathsf{x}}(\Omega,t), \]
+with $\pointfm{\mathsf{x}}(\cdot,t)$, for fixed $t$, a deformation of $\Omega$.
+If we define the displacement $\tensor{u}(\point{p},t)$ of the material point $\point{p} \in \Omega$ by
+\[ \tensor{u}(\point{p},t) = \pointfm{\mathsf{x}}(\point{p},t) - \point{p},  \]
+the basic system of field equations describing finite deformations of the body $\Omega$
+may then be written as
+\begin{equation}\label{finite_elasticity_eqs}
+\begin{split}
+&\rho_0 \tensor{\ddot{u}} - \Divvec \tensor{S} = \tensor{b}_0, \\
+&\tensor{S} = \tensor{F}\tensor{\bar \Sigma}(\tensor{C}),\\
+&\tensor{F} = \tensor{I} + \Grad\tensor{u},\quad \tensor{C} = {\tensor{F}}^T \tensor{F},
+\end{split}
+\end{equation}
+where $\rho_0$ gives the density when the body is in the reference position,
+the tensor field $\tensor{S}$ is referred to as the first Piola-Kirchhoff stress,
+and $\tensor{b}_0=\tensor{b}_0(\point{p},t)$ defines a body force. % measured per unit mass.
+The response function $\tensor{\bar \Sigma}(\tensor{C})$ generally characterizes the second
+Piola-Kirchhoff stress as a function of the right Cauchy-Green tensor $\tensor{C}$.
+
+In the basic case it is assumed that either
+\begin{equation}\label{2ndPKstress}
+\tensor{\bar \Sigma}(\tensor{C}) = \frac{\lambda}{2}[\mathrm{tr}(\tensor{C}-\tensor{I})]\tensor{I} + \mu(\tensor{C}-\tensor{I})
+\end{equation}
+or, when the neo-Hookean material is assumed, 
+\begin{equation}\label{neoHookean}
+\tensor{\bar\Sigma}(\tensor{C}) = \frac{\lambda}{2} [\det\tensor{C}-1] \tensor{C}^{-1} + \mu(\tensor{I}- \tensor{C}^{-1}),
+\end{equation}
+with $\lambda$ and $\mu$ the Lame material parameters. We note that a common way to express
+(\ref{2ndPKstress}) uses the material strain tensor
+\begin{equation}\label{FiniteStrain} 
+\tensor{E} = 1/2 (\tensor{C}-\tensor{I}), 
+\end{equation} 
+so that the constitutive law (\ref{2ndPKstress}) may be written as
+\[ \tensor{\Sigma} = \lambda \mathrm{tr}(\tensor{E})\tensor{I} + 2\mu \tensor{E}. \] 
+
+%As a further option, the constitutive law may be specified by defining a material response 
+%function which gives the first Piola-Kirchhoff stress in terms of the Cauchy stress tensor $T$.
+%This relation is written as 
+%\begin{equation}
+%\hat S(F) = (\detF)\hat T(F,p) F^{-T},
+%\end{equation}
+%where $\hat T = \hat T(F,p)$ is the response function giving the Cauchy stress.
+
+To treat the incompressible neo-Hookean material associated with  
+the limit case $\lambda \rightarrow \infty$ (or equivalently 
+$\nu \rightarrow 1/2$, with $\nu$ the Poisson ratio), 
+we introduce an auxiliary field $p$ defined by
+\begin{equation}\label{pressure_var}
+(1/\lambda)p = -\frac{1}{2}[\det\tensor{C}-1 ]
+\end{equation}
+to replace (\ref{neoHookean}) by
+\begin{equation}\label{incompressible_neoHookean}
+\tensor{\bar\Sigma}(\tensor{C},p) = -p \tensor{C}^{-1} + \mu(\tensor{I}- \tensor{C}^{-1}).
+\end{equation}
+To handle the case of a nearly incompressible material (the value of $\nu$ close to 0.5) computationally, 
+the field $p$ is taken to be an additional unknown
+which is solved under the constraint (\ref{pressure_var}). 
+It is notable that in the limit case of incompressible material 
+$p$ is unique only up to a constant if the displacement is prescribed over the entire
+boundary of the body (a special care is then needed to ensure that the condition
+$\det\tensor{C}=\det\tensor{F}^2=1$ is respected by the boundary conditions).
+
+The solver also offers some utilities to handle more general constitutive laws 
+so that a user-defined material model in the form of
+an Abaqus user subroutine (UMAT) may be included. In this case the constitutive law has
+to be defined differently by employing the Cauchy stress $\tensor{\sigma}$
+whose material description 
+$\tensor{\sigma}_m(\point{p},t) \equiv \tensor{\sigma}(\pointfm{\mathsf{x}}(\point{p},t),t)$ 
+is related to the first Piola-Kirchhoff stress by
+\begin{equation}\label{cauchy-to-first-PK}
+\tensor{S}=(\det\tensor{F})\tensor{\sigma}_m\tensor{F}^{-T}.
+\end{equation}
+A user-defined subroutine should define a stress response function $\tensor{\bar\sigma}$
+to specify how the Cauchy stress depends on a strain field $\tensor{\hat E}(\tensor{F})$ and 
+an additional $N$-tuple of state variable fields denoted by $\point{q}=(q_1,\ldots,q_N)$.
+One may then consider a generic constitutive law of the type
+\begin{equation}
+\tensor{\sigma}_m(\point{p},t) = \tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F})(\point{p},t), \point{q}(\point{p},t) ).
+\end{equation}
+The user-defined subroutine should also define the derivative of the Cauchy stress at the current state 
+with respect to the strain variable for performing the nonlinear solution procedure. 
+That is, in the differentiation the stress response function is treated as the composition
+\begin{equation}\label{umat-stress-as-function-of-F}
+\tensor{F} \mapsto \tensor{\bar\sigma}(\cdot, \point{q}) \circ \tensor{\hat E}(\tensor{F}),
+\end{equation}
+with $\point{q}$ being taken as a parameter,
+so that the Fr\'echet differential of (\ref{umat-stress-as-function-of-F}) is obtained 
+by using the chain rule as
+\begin{equation}\label{umat-differential}
+\tensor{U} \mapsto D\tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F}),\point{q}) [ D\tensor{\hat E}(\tensor{F})[\tensor{U}]].
+\end{equation}
+The user-defined subroutine must thus return a representation of 
+$D\tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F}),\point{q})$ so that the differential (\ref{umat-differential})
+can be generated on the side where the user-defined subroutine is called.
+In this connection the strain field $\tensor{\hat E}(\tensor{F})$ need not necessarily be
+the material strain (\ref{FiniteStrain}), as the Hencky (logarithmic) strain or the standard 
+linearized strain can also be used. Including 
+a user-defined material model requires some programming skills and 
+the best place to check for the current functionality is the solver code.
+A template subroutine for a user-defined material model can also be found
+in the file {\tt UMATLib.F90} that is located in the same directory as the code of the solver module.
+
+
+\section{Boundary conditions}
+
+Boundary conditions may be obtained by prescribing the displacement and surface traction
+on complementary parts $\Gamma_1$ and $\Gamma_2$ of the boundary $\partial \Omega$, respectively.
+The displacement boundary condition is simply of the form
+\begin{equation}\label{PKDirichlet}
+\tensor{u} = \hat{\tensor{u}}(\point{p},t),
+\end{equation}
+with $\hat{\tensor{u}}$ a prescribed vector field on $\Gamma_1 \times [0,T]$. 
+
+Handling surface traction is more involved. First, assume that
+the surface traction vector $\tensor{s}$ on the deformed surface $\pointfm{\mathsf{x}}(\Gamma_2,t)$
+is normal to the tangent plane of the deformed boundary
+surface, so that
+\[ \tensor{s}(\point{x},t) = g(\point{x},t) \tensor{m}(\point{x}),   \]
+where $\tensor{m}(\point{x})$ is the unit normal on the deformed configuration, 
+$\point{x} \in \pointfm{\mathsf{x}}(\Gamma_2,t)$ for any $t$,
+and $g(\point{x},t)$ is a given scalar function. This can be shown to be equivalent to specifying the
+values of $\tensor{S}\tensor{n}$ such that
+\begin{equation}\label{PKtraction_bc}
+\tensor{Sn} = \hat{g} (\det \tensor{F})\tensor{F}^{-T}\tensor{n} \quad\mathrm{on}\ \Gamma_2 \times [0,T],
+\end{equation}
+where $\tensor{n}=\tensor{n}(\point{p})$ is the normal vector to the boundary $\partial \Omega$ and
+$\hat{g} = \hat{g}(\point{p},t) = g(\pointfm{\mathsf{x}}(\point{p},t),t)$.
+The constraint (\ref{PKtraction_bc}) gives rise to a nonlinear force term which is handled
+in the computational solution iteratively by using a lagged-value approximation.
+
+The surface traction $\tensor{s}$ may also be specified by giving its components with respect to
+the frame of reference such that
+\begin{equation}\label{true_traction_bc}
+\tensor{s}(\pointfm{\mathsf{x}}(\point{p},t),t) = \hat{\tensor{s}}(\point{p},t),
+\end{equation}
+with $\hat{\tensor{s}}(\point{p},t)$ a given vector. While the condition (\ref{true_traction_bc})
+specifies the actual force per unit area of the deformed surface, it also possible to 
+specify directly the pseudo-traction $\tensor{s}^0 = \tensor{Sn}$ which gives the actual force per unit undeformed area.
+If the pseudo-traction is specified on $\Gamma_2$ as
+\begin{equation}\label{pseudo_traction_bc}
+\tensor{s}^0(\point{p},t) = \hat{\tensor{s}}^0(\point{p},t),
+\end{equation}
+the total force exerted across $\Gamma_2$ is then given by the surface integral
+\[ \int\limits_{\Gamma_2} \hat{\tensor{s}}^0 \, d\Gamma. \]
+If the alternate (\ref{true_traction_bc}) is used, the total force is obtained by
+\[ \int\limits_{\Gamma_2} \hat{\tensor{s}} (\det \tensor{F})\sqrt{\tensor{n}\cdot(\tensor{F}^{-1}\tensor{F}^{-T})\tensor{n}}\, d\Gamma \]
+where the additional scalar term in the integrand relates to the area change during the deformation.
+
+
+\section{Linearization: The basic constitutive laws}
+
+To handle the model computationally, the constitutive law 
+$\tensor{S} = \tensor{\hat S}(\tensor{F})= \tensor{F}\tensor{\Sigma}(\tensor{F})$, 
+with $\tensor{\Sigma}(\tensor{F})=\tensor{\bar \Sigma}(\tensor{F}^T \tensor{F})$,
+has to be linearized also. This can be done in terms of the derivative $D\tensor{\hat S}(\tensor{F})[\tensor{U}]$
+by using the Newton approximation
+\[ \tensor{\hat S}(\tensor{F}_{k+1}) \approx \tensor{\hat S}(\tensor{F}_k) + D\tensor{\hat S}(\tensor{F}_k)[\tensor{F}_{k+1} - \tensor{F}_k].  \]
+%The solver, however, employs the displacement variables directly and hence considers the stress
+%to be the function of $u$, writing $S=S(u)$. 
+We then have
+\begin{equation*}
+\tensor{\hat S}(\tensor{F}_{k+1}) \approx
+\tensor{\hat S}(\tensor{F}_k) + \tensor{F}_kD{\tensor{\Sigma}}(\tensor{F}_k)[\tensor{F}_{k+1}-\tensor{F}_k] + 
+(\tensor{F}_{k+1}-\tensor{F}_k) \tensor{\Sigma}(\tensor{F}_k).
+\end{equation*}
+In view of $\tensor{F}_{k+1}-\tensor{F}_k = \Grad \tensor{u}_{k+1} - \Grad \tensor{u}_k$, this leads to the linearization
+\begin{equation}\label{PKlinearization}
+\begin{split}
+\tensor{\hat S}(\tensor{F}_{k+1}) &\approx 
+\tensor{\hat S}(\tensor{F}_k) + \tensor{F}_kD\tensor{\Sigma}(\tensor{F}_k)[\Grad \tensor{u}_{k+1} - \Grad \tensor{u}_k] + 
+           (\Grad \tensor{u}_{k+1} - \Grad \tensor{u}_k)\tensor{\Sigma}(\tensor{F}_k) \\
+           &= \tensor{\hat S}(\tensor{F}_k) - \tensor{F}_kD\tensor{\Sigma}(\tensor{F}_k)[\Grad \tensor{u}_k] - 
+              \Grad \tensor{u}_k \tensor{\Sigma}(\tensor{F}_k) + 
+     \tensor{F}_kD\tensor{\Sigma}(\tensor{F}_k)[\Grad \tensor{u}_{k+1}] + \Grad \tensor{u}_{k+1}\tensor{\Sigma}(\tensor{F}_k).
+\end{split}
+\end{equation}
+In the case of (\ref{2ndPKstress}) the derivative of the response function $\tensor{\Sigma}$ is given by
+\begin{equation*}
+D\tensor{\Sigma}(\tensor{F})[\Grad \tensor{v}] = \frac{\lambda}{2}\mathrm{tr}(\tensor{F}^T\Grad \tensor{v} + \Grad \tensor{v}^T \tensor{F}) \tensor{I} +
+\mu ( \tensor{F}^T\Grad \tensor{v} + \Grad \tensor{v}^T \tensor{F} ),
+\end{equation*}
+while 
+\begin{equation*}
+\begin{split}
+D\tensor{\Sigma}(\tensor{F})[\Grad \tensor{v}] =& \lambda (\det\tensor{F})^2 \mathrm{tr}(\Grad \tensor{v} \tensor{F}^{-1}) \tensor{C}(\tensor{F})^{-1} + \\
+& [ \mu-\frac{\lambda}{2}(\det\tensor{F}-1)(\det\tensor{F}+1) ] \tensor{C}(\tensor{F})^{-1}[ \tensor{F}^T \Grad \tensor{v} + \Grad \tensor{v}^T \tensor{F} ]
+\tensor{C}(\tensor{F})^{-1}
+\end{split}
+\end{equation*}
+for the neo-Hookean material obeying (\ref{neoHookean}).
+In the computation of the associated tangential stiffness matrix, which result from substituting the
+approximation (\ref{PKlinearization}) into the discrete version of the weak formulation 
+of (\ref{finite_elasticity_eqs}), the following self-adjointness property
+\[ \tensor{F}_kD\tensor{\Sigma}(\tensor{F}_k)[\Grad \tensor{u}_{k+1}] \cdot \Grad \tensor{v} + \Grad \tensor{u}_{k+1}\tensor{\Sigma}(\tensor{F}_k) \cdot \Grad \tensor{v}
+= \tensor{F}_kD\tensor{\Sigma}(\tensor{F}_k)[\Grad \tensor{v}] \cdot \Grad \tensor{u}_{k+1} + \Grad \tensor{v} \tensor{\Sigma}(\tensor{F}_k) \cdot \Grad \tensor{u}_{k+1} \]
+is also used.
+
+When a nearly incompressible neo-Hookean material is considered, 
+we need to linearize both the constitutive law
+$\tensor{S} = \tensor{\hat S}(\tensor{F},p) = \tensor{F}\tensor{\Sigma}(\tensor{F},p)$, with
+$\tensor{\Sigma}(\tensor{F},p) = \tensor{\bar\Sigma}(\tensor{F}^T \tensor{F},p)$, and the constraint
+\begin{equation}\label{second_equation}
+\varphi(\tensor{F},p)=0
+\end{equation}
+where
+\begin{equation}
+\varphi(\tensor{F},p) = \varepsilon p + 1/2(\det\tensor{F})^2-1/2
+\end{equation}
+with
+\begin{equation}
+\varepsilon=1/\lambda.
+\end{equation}
+The Newton updates related to solving (\ref{second_equation}) are given by
+\begin{equation}
+(\det\tensor{F}_k)^2\tr[(\tensor{F}_{k+1}-\tensor{F}_k)\tensor{F}_k^{-1}] + \varepsilon(p_{k+1}-p_k)=-\varphi(\tensor{F}_k,p_k).
+\end{equation}
+To obtain the Newton linearization of the stress response function, we note in particular
+that the derivative of the function $\tensor{G}(\tensor{F},p) = -p\tensor{C}(\tensor{F})^{-1}$ is given by
+\begin{equation*}
+D\tensor{G}(\tensor{F},p)[(\tensor{U},h)] = - h \tensor{C}(\tensor{F})^{-1} + 
+p \tensor{C}(\tensor{F})^{-1}[\tensor{F}^T\tensor{U}+\tensor{U}^T\tensor{F}]\tensor{C}(\tensor{F})^{-1}.
+\end{equation*}
+It then follows that
+\begin{equation}
+D\tensor{\Sigma}(\tensor{F},p)[(\tensor{U},h)] = - h \tensor{C}(\tensor{F})^{-1} + 
+(p+\mu) \tensor{C}(\tensor{F})^{-1}[\tensor{F}^T\tensor{U}+\tensor{U}^T\tensor{F}]\tensor{C}(\tensor{F})^{-1}.
+\end{equation}
+
+
+\section{Linearization: The case of a user-defined material model}
+
+Other constitutive laws can be defined by including a user-defined material model in the form of
+an Abaqus user subroutine (UMAT). In contrast to the other constitutive laws, such subroutine is expected 
+to return the Cauchy stress corresponding to the current estimate of the strain increment with respect 
+to the previous converged solution (the solution before the time/load increment) as well as
+the derivative of the stress response function for computing the differential (\ref{umat-differential}). 
+
+It should be noted that, despite relying on the Cauchy stress, the weak formulation is
+still generated from the equilibrium equations expressed in terms of the first
+Piola-Kirchhoff stress. The stress power calculations are thus done in terms of an energetically conjugate pair of
+the first Piola-Kirchhoff stress and the rate of change of the deformation gradient.
+To this end, in view of (\ref{cauchy-to-first-PK})--(\ref{umat-stress-as-function-of-F}),
+we consider the mapping
+\begin{equation}
+\tensor{F} \mapsto \tensor{\hat S}(\tensor{F}) = (\det \tensor{F}) 
+\{ \tensor{\bar\sigma}(\cdot, \point{q}) \circ \tensor{\hat E}(\tensor{F}) \}  
+\tensor{F}^{-T}
+\end{equation}
+and use (\ref{umat-differential}) to obtain the Fr\'echet differential
+\begin{equation}\label{complete-umat-differential}
+\begin{split}
+D\tensor{\hat S}(\tensor{F})[\tensor{U}] &= (\det \tensor{F}) 
+\{ D\tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F}),\point{q}) [D\tensor{\hat E}(\tensor{F})[\tensor{U}]] \}
+\tensor{F}^{-T} \\
+&+ (\det \tensor{F})\mathrm{tr}(\tensor{U}\tensor{F}^{-1})
+\tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F}), \point{q})
+\tensor{F}^{-T} - (\det \tensor{F}) \tensor{\bar\sigma}(\tensor{\hat E}(\tensor{F}), \point{q})
+\tensor{F}^{-T}\tensor{U}^T\tensor{F}^{-T}.
+\end{split}
+\end{equation}
+In the differentiation the state variables are thus treated as parameters.
+In the case of a user-defined material model
+the equation (\ref{complete-umat-differential}) provides the key ingredient
+for linearization.
+
+%We shall now use
+%subscripts to denote the level of load (or time), so that the Cauchy stress $\tensor{\sigma}_n$ is
+%expected to be known while $\tensor{\sigma}_{n+1}^{(k)}$ are the iterates of the stress after the
+%load (or time) increment. 
+
+
+\section{Stress and strain computation}
+
+In addition to solving for the displacement, the solver can produce the strain and stress fields associated 
+with the solution. In this connection the strain tensor is defined by (\ref{FiniteStrain}).
+In the stress computation the material description of the usual Cauchy stress $\tensor{\sigma}$ is produced.
+That is, we measure the surface force per unit area in the deformed configuration and write
+$\tensor{\sigma}_m(\point{p},t) = \tensor{\sigma}(\pointfm{\mathsf{x}}(\point{p},t),t)$. 
+We note that this stress is related to one of the Piola-Kirchhoff stresses as
+\begin{equation}\label{Cauchy_Stress}
+\tensor{\sigma}_m = (\det\tensor{F})^{-1}\tensor{S}\tensor{F}^T =  (\det\tensor{F})^{-1} \tensor{F}\tensor{\bar\Sigma}(\tensor{C})\tensor{F}^T.
+\end{equation}
+
+
+
+
+\section{Keywords} 
+
+\sifbegin
+
+\sifitem{Simulation}{}
+In specifying the keywords for the simulation section, note that all coordinate systems
+are not supported.
+  \sifbegin
+  \sifitem{Coordinate System}{String}
+  The coordinate system may be {\tt Cartesian 2D}, {\tt Cartesian 3D} or {\tt Axi Symmetric}.
+  \sifend
+
+\sifitem{Material}{mat id}
+The following keywords relate to giving the material parameters for the finite elasticity solver.
+  \sifbegin
+  \sifitem{Density}{Real} 
+  This keyword is used for defining the density field $\rho_0$ corresponding to the reference configuration.
+  \sifitem{Poisson Ratio}{Real} 
+  The values of the scalar Lame material parameters depend on the Poisson ratio as in the case of the linear
+  elasticity solver. The Poisson ratio is given by using this keyword.
+  \sifitem{Youngs Modulus}{Real} 
+  The values of the scalar Lame material parameters depend on Young's modulus as in the case of the linear
+  elasticity solver. This keyword specifies the value of Young's modulus.
+  \sifitem{UMAT Subroutine}{File}
+  The value of this keyword consists of two string parameters. The first parameter specifies the name of 
+  a compiled file containing the definition of a user-defined material model in the UMAT form. The
+  second parameter defines the name of the user-defined subroutine. If this keyword is used,
+  all material models must be defined in the UMAT form.
+  \sifitem{Number of Material Constants}{Integer}
+  The value of this keyword defines the number of material constants that are passed to the UMAT subroutine. 
+  \sifitem{Material Constants}{Real}
+  The values of the material constants passed to the UMAT subroutine.
+  \sifitem{Number of State Variables}{Integer}
+  This keyword is used to declare the number of state variables.
+  \sifitem{Name}{String}
+  This keyword may be used to define the name argument of the UMAT subroutine.
+  \sifend
+
+\sifitem{Equation}{eq id}
+%
+  \sifbegin
+  \sifitem{Plane Stress}{Logical}
+  If the coordinate system is chosen to be {\tt Cartesian 2D},
+  this keyword may be used to activate nonlinear plane stress analysis. In the case of plane stress 
+  the definition of the Lame parameter $\lambda$ is altered such that the plane stress components are directly 
+  obtained in terms of the plane strain components. The strain $E_{33}$ can then be expressed as
+  $E_{33} = -\nu/(1-\nu)(E_{11} + E_{22})$.
+  \sifend
+
+\sifitem{Solver}{solver id}
+  \sifbegin
+  \sifitem{Equation}{String [ElasticSolver]} 
+  A describing name for the solver. This can be changed but it must be given,
+  \sifitem{Procedure}{File "ElasticSolve"\ "ElasticSolver"}
+  Name of the solver subroutine.
+  \sifitem{Neo-Hookean Material}{Logical} 
+  By default the constitutive law (\ref{2ndPKstress}) is employed. Switching to the neo-Hookean material model
+  (\ref{neoHookean}) can be performed by giving the value {\tt True} for this keyword.
+  \sifitem{Mixed Formulation}{Logical}
+  This keyword is used to handle incompressible or nearly incompressible material obeying the neo-Hookean
+  constitutive law. If the value {\tt True} is given for this keyword, the field $p$ is taken to be an additional unknown
+  which is solved under the constraint (\ref{pressure_var}). In this case the solver assumes that the mesh
+  files correspond to the lowest-order finite elements (the lowest-order pressure approximation together with
+  the second-order displacement approximation is then constructed by default). In addition, 
+  the default names for the displacement variable $\tensor{u}$ and pressure variable $p$ are then
+  {\tt Disp} and {\tt Pres}, respectively.
+  \sifitem{Calculate Strains}{Logical}
+  If the value {\tt True} is given for this keyword, the strains are also computed. The strain components are output
+  into an ordered six-tuple as $(E_{xx}\ E_{yy}\ E_{zz}\ E_{xy}\  E_{yz}\ E_{xz})$. However, in the axially symmetric simulation
+  only four components are produced as $(E_{xx}\ E_{zz}\ E_{yy}\ E_{xy})$, with the convention $x=r$ and $z=\theta$.
+  \sifitem{Calculate Stresses}{Logical} 
+  If the value {\tt True} is given for this keyword, the Cauchy stress (\ref{Cauchy_Stress}) is also computed. 
+  The stress components are output into an ordered six-tuple in the same way as the strain.
+  \sifitem{Calculate Principal}{Logical}
+  If the strain or stress computation is activated, this keyword can be used to activate the computation of
+  principal components.
+  \sifitem{Calculate PAngle}{Logical}
+  This keyword can be used to activate the computation of the principal angles for the stress tensor. 
+  If the value {\tt True} is given for this keyword, then the computation of principal components is also activated.
+  \sifitem{Initialize State Variables}{Logical}
+  If the material model is defined in terms of a user-defined material model (UMAT),
+  an extra call of the UMAT subroutine can be done to obtain the state variables
+  in the initial state (stress-free initial condition is supposed).
+  \sifend
+
+
+
+\sifitem{Body Force}{bf id}
+This section may be used to define body forces. 
+  \sifbegin
+  \sifitem{Inertial Bodyforce j}{Real} This keyword may be used to give the component $j$ of the body force $\tensor{b}(\point{x},t)$ 
+  in order to define $\tensor{b}_0 = \rho_0(\point{p}) \tensor{b}(\pointfm{\mathsf{x}}(\point{p},t),t)$. 
+  It is noted that in this case $\tensor{b}(\point{x},t)$ defines the body 
+  force per unit mass. The density changes are then considered correctly, i.e.\ the condition 
+  $\rho(\pointfm{\mathsf{x}}(\point{p},t),t)\det\tensor{F}(\point{p},t) = \rho_0(\point{p})$ is respected.
+
+  \sifitem{Stress Bodyforce j}{Real} This keyword may be used to give the component $j$ of the body force $\tensor{b}(\point{x},t)$ 
+  in order to define $\tensor{b}_0 = (\det\tensor{F})\tensor{b}(\pointfm{\mathsf{x}}(\point{p},t),t)$. 
+  It is noted that $\tensor{b}(\point{x},t)$ is now the body force per
+  unit volume of the deformed body, so this type of force is appropriate for specifying true volumetric forces, 
+  whatever they might be.
+
+  \sifend 
+
+\sifitem{Boundary Condition}{bc id}
+The Dirichlet conditions (\ref{PKDirichlet}) for the displacement variable of the solver can be given 
+in the standard manner. Other options for defining boundary conditions are explained in the following.
+  \sifbegin
+  \sifitem{Normal Surface Traction}{Real} 
+  A surface force which is normal to the deformed boundary and gives 
+  force per unit area of the deformed surface may be given with this keyword.
+  \sifitem{Surface Traction k}{Real} By default
+  this keyword may be used to give the actual force per unit area of the deformed surface.
+  The value of this keyword then specifies the component $k$ of $\hat{\tensor{s}}$ in (\ref{true_traction_bc}).
+  If the keyword command {\tt Pseudo-Traction = True} is also given, then the values of this keyword
+  command are used to determine the components of the pseudo-traction vector $\hat{\tensor{s}}^0$
+  which gives the actual force per unit undeformed area.
+  \sifitem{Pseudo-Traction}{Logical}
+  If this keyword has the value {\tt True}, then the surface force is defined via the pseudo-traction condition;
+  see the explanation of the keyword {\tt Surface Traction k} below.
+  \sifitem{Spring}{Real}
+  This keyword can be used to generate a reaction force which is aligned with the normal direction of 
+  the undeformed configuration and which is proportional to the displacement 
+  in the normal direction.
+  \sifitem{Spring i}{Real}
+  This keyword is similar to the keyword {\tt Spring} but here the spring coefficients are defined 
+  with respect to the coordinate axes.  
+  \sifitem{FSI BC}{Logical} If this keyword has the value {\tt True}, then the Navier-Stokes flow solution 
+  is used to determine the surface force generated by the flow.
+  \sifend
+\sifend
+
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

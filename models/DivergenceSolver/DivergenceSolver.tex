@@ -1,0 +1,66 @@
+\Chapter{Divergence Computation}
+
+\modinfo{Module name}{\Idx{DivergenceSolver}}
+\modinfo{Module subroutines}{DivergenceSolver}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document edited}{20.4.2010}
+
+
+\section{Introduction}
+
+This module is used to calculate the divergence of vector fields.
+Divergence may be of interest mainly in the postprocessing to check how well incompressibility 
+constraints are honored. 
+
+\section{Theory}
+
+The divergence $d$ of a vector field $\Vec{v}$ is obtained 
+simply from 
+\begin{equation}
+  d = \nabla \cdot \Vec{v} .
+  \label{eq:divergence}
+\end{equation}
+
+The most consist ant method for computing the divergence 
+in conjunction with the finite elements is to solve the 
+equation~(\ref{eq:divergence}) using the Galerkin method.
+The resulting matrix is diagonally dominated and 
+may be computed easily with iterative methods even with poor
+preconditioners. 
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Divergence Solver}
+\sifitemnt{Procedure}{File "DivergenceSolver"\ "DivergenceSolver"}
+\sifitem{Target Variable}{String "Velocity"}
+This gives the name of the vector variable used to compute the 
+divergence. By default the variable is \texttt{Velocity}.
+\sifitem{Constant Bulk Matrix}{Logical}
+This keyword may be used to activate the saving of the stiffness matrix if the same solver
+is called repeatedly. The stiffness matrix depends only on geometric information and is hence the same
+if the geometry is unaltered.
+\sifend
+%
+The following keywords are not usually needed as they are set by the
+initialization procedure of the solver.
+\sifbegin
+\sifitem{Variable}{String}
+By default the variable is obtained from the divergence variable by adding a prefix \texttt{Div} to
+the field name. Naturally the name of the resulting field may also be given as desired.
+\sifend
+The solver is easily solved even without preconditioning. Fox example, the
+following linear system control may be applied. 
+\sifbegin
+\sifitemnt{Linear System Solver}{"Iterative"}
+\sifitemnt{Linear System Iterative Method}{"cg"}
+\sifitemnt{Linear System Preconditioning}{None}
+\sifitemnt{Linear System Max Iterations}{500}
+\sifitemnt{Linear System Convergence Tolerance}{1.0e-10}
+\sifend
+\sifend

@@ -1,0 +1,150 @@
+\Chapter{Rigid Mesh Transformation}
+
+\modinfo{Module name}{RigidMeshMapper}
+\modinfo{Module subroutines}{\Idx{RigidMeshMapper}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{10.9.2009}
+%\modindo{Document edited}{23.5.2019}
+
+\section{Introduction}
+
+Sometimes there is a need to transform meshes without 
+generating a new mesh. The most simple case is that of
+a rigid motion where some bodies move according to prescribed
+rotations and translations. %or scalings. 
+Typically this could be
+a preprocessing step in a parametric study of some problem. 
+Then this solver may be used to perform the mesh transformation.
+
+In addition to applying rigid transformations to bodies 
+followed by a stretching,
+this solver includes also a relaxation parameter which may be used
+to define which fraction of the node coordinates is taken from the suggested
+coordinates, and which part from the original coordinates.
+
+It should be noted that the usage of this solver is rather limited.
+It cannot handle cases where bodies move with respect to one another if
+there is a mesh between the bodies. Then the \texttt{MeshUpdate} solver
+should be used instead.
+
+\section{Theory}
+
+Given original coordinate $\Vec{x}_0$ the solver applied first 
+a rotation, then a translation, and finally a scaling operator
+such that the suggested new coordinates yield
+\begin{equation}
+  \Vec{x}_1 = {\cal S} ( {\cal R} (\Vec{x}_0 - \Vec{o}) + \Vec{t} ) + \Vec{o},
+\end{equation}
+where $\Vec{t}$ is the vector of translation, $\Vec{o}$ is the origin, 
+$\cal S$ the scaling matrix, and
+$\cal R$ is the rotation matrix. Rotation may currently be performed only around
+one main axis.
+
+Often it is desirable that the rigid transformations are performed only for some objects and 
+while some stay fixed. Between them the transformation degree should vary smoothly.
+To this aim the solver may be used to compute a degree of transformation field from the 
+Poisson equation
+\begin{equation}
+  - \nabla \cdot ( 1 + c |\nabla \Phi| ) \nabla \Phi = s
+\end{equation}
+where $c$ is an optional coefficient which may be used to increase the mesh rigidity around singularities.
+A suitable boundary condition is $\Phi =0$ for fixed objects and $\Phi = 1$ for moving objects.   
+
+Usually the rigid mesh mapper does not have a source term. However, for different testing
+purposes there is also the possibility to give a source term $s$ which may be used to distort the
+mesh in a continuous way. Upon request the deformation may then be normalized to unity. 
+
+When the rigid mesh mapping is applied together with the relaxation, the end result is 
+\begin{equation}
+  d\Vec{x} = \Phi \left ( \Vec{x}_1 - \Vec{x}_0 \right ) .
+\end{equation}
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [RigidMeshMapper]} 
+The name of the equation.
+\sifitem{Procedure}{File "RigidMeshMapper"\ "RigidMeshMapper"}
+The name of the procedure.
+%
+\sifitem{Variable}{String}
+Optionally the solver may be used to compute a relaxation field whose values are on the 
+interval $[0,1]$. The final displacement is then obtained as a product of the field
+and the suggested rigid body motion. The name is arbitrary since it is not referenced elsewhere. 
+%
+%\sifitem{Use Original Coordinates}{Logical}
+%This keyword applies only to cases where the solver is called repeatedly. 
+%With this keyword being true the mesh transformation is always applied to the 
+%original coordinates. Otherwise the mesh transformation is performed recursively.
+
+\sifitem{Mesh Rotation Axis Order(dim)}{Integer}
+The user may specify the order in which the mesh is rotated around the axes with this keyword. 
+By default first rotation is around $x$-axis, then around $y$, and finally around $z$.
+Different order will give a different end result. 
+
+\sifitem{Translate Before Rotate}{Logical}
+If this keyword is given value \texttt{True}, then the translation is carried out before rotations. 
+The default is vice versa. 
+
+\sifitem{Cumulative Displacements}{Logical}
+The displacement resulting from this solver may be either absolute or cumulative. 
+For example, for rotating problems if the mode is cumulative only the incremental angle is given. 
+If the cumulative mode is not enforced, then the full angle from the start of the simulation should be given.
+The default is \texttt{False}.
+
+\sifitem{Calculate Mesh Velocity}{Logical}
+If this keyword is enforced, then the solver will compute the mesh velocity resulting from
+rigid body deformation in a transient case. The name of the resulting vector field will be \texttt{Mesh Velocity}. 
+
+\sifitem{Mesh Relax Normalize}{Found}
+Normalize the mesh relaxation field such that the maximum value is one. 
+
+
+\sifend
+
+\sifitem{Body Force}{bf id}
+The mesh transformations are defined in this section. 
+\sifbegin
+\sifitem{Mesh Translate}{Real [$t_x t_y t_z$]}
+The translational vector which may also be given individually for each component, $i=1,2,3$.
+\sifitem{Mesh Rotate}{Real [$\alpha_x \alpha_y \alpha_z$]}
+The rotation around main coordinate directions. This may also be given individually for each component, $i=1,2,3$.
+When given for each component, they may also be variables of time, for example. 
+\sifitem{Mesh Scale}{Real [$s_x s_y s_z$]}
+The scaling around of main directions. This may also be given individually for each component, $i=1,2,3$.
+\sifitem{Mesh Origin}{Real [$o_x o_y o_z$]}
+The origin used in rotation and scaling.
+\sifitem{Mesh Matrix(dim,dim)}{Real}
+Give the mesh transformation matrix. This overrides all other rigid mesh mapping keywords. 
+%
+\sifitem{Mesh Displace i}{Real}
+An alternative for giving the mesh deformation in rigid body motion. 
+Give separately for each component, $i=1,2,3$. This is a local field that may vary between the nodes
+while the rigid body motion may only depend on global variables such as time. 
+%
+\sifitem{Mesh Relax}{Real}
+The relaxation factor determining which amount of the coordinate transformation
+is taken into account. This is a local field which may depend on coordinate values
+whereas the other above keywords must be constant for each body force.
+
+\sifitem{Mesh Relax Source}{Real}
+An optional source term for the mesh relaxation field.
+\sifend
+
+\sifitem{Boundary Condition}{bc id}
+The boundary conditions that define the moving and fixed 
+walls. 
+\sifbegin
+\sifitem{Moving Boundary}{Logical} Gets relaxation field multiplied by one.
+\sifitem{Fixed Boundary}{Logical} Gets relaxation field multiplied by zero.
+\sifend
+
+\sifend
+

@@ -1,0 +1,205 @@
+\Chapter{Static Current Conduction}\label{chap:statcurr}
+
+\modinfo{Module name}{\Idx{StatCurrentSolve}}
+\modinfo{Module subroutines}{\Idx{StatCurrentSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Leila Puska, Antti Pursula, Peter R{\aa}back}
+\modinfo{Document authors}{Antti Pursula}
+%\modindo{Document edited}{May 27th 2013}
+
+
+\section{Note}
+
+There is a vectorized and multithreaded version of the solver with almost the same
+functionality (some more, some less)
+as module \texttt{StatCurrentSolveVec}. 
+
+
+\section{Introduction}
+
+The macroscopic electromagnetic theory is governed by Maxwell's
+equations. This module solves the electrostatic potential in
+a conducting medium allowing volume currents and electric power loss
+(the Joule heating) to be derived.
+
+
+\section{Theory}
+
+In the electro-quasistatic approximation Maxwell's equations are written as
+\begin{eqnarray}
+\nabla\cdot \Vec{D} & = & \rho \label{max1} \\
+%\nabla\cdot \Vec{B} & = & 0 \\
+\nabla\times \Vec{E} & \simeq & 0 \\
+\nabla\times \Vec{H} & = & \Vec{J} + \frac{\partial\Vec{D}}{\partial t}
+\label{max4}
+\end{eqnarray}
+so that the electric field may be expressed in terms of
+an electric scalar potential $\phi$ as 
+\begin{equation}
+\Vec{E} = -\nabla \phi. 
+\label{elpot}
+\end{equation}
+In addition,
+the continuity equation for electric charges is
+easily obtained from (\ref{max1}) and~(\ref{max4}):
+\begin{equation}
+\frac{\partial \rho}{\partial t} + \nabla\cdot \Vec{J} = 0.
+\label{elcontinuity}
+\end{equation}
+
+\Idx{Ohm's law} for conducting material gives
+the relationship between the \Idx{current density} and 
+the electric field,
+\begin{equation}
+\Vec{J} = \sigma \Vec{E}
+\label{ohm}
+\end{equation}
+where $\sigma$ is the electric conductivity. 
+Starting from the continuity equation~(\ref{elcontinuity}) and using
+the equations~(\ref{ohm}) and~(\ref{elpot}), we get
+\begin{equation}
+  -\nabla\cdot\sigma\nabla\phi  = -\rho_t.
+\end{equation}
+%\begin{equation}
+%\nabla\cdot\sigma\nabla\phi = \frac{\partial\rho}{\partial t}.
+%\end{equation}
+This Poisson equation is used to solve the electric potential. The
+source term is often zero, but in some cases it might be necessary.
+The vectorized and multithreaded version of the solver can also be used 
+to handle a generalized equation
+\begin{equation}
+- \nabla\cdot \Vec{J} - \nabla\cdot (\varepsilon\frac{\partial\vec{E}}{\partial t}) = 0,
+\end{equation}
+where $\varepsilon$ is the permittivity. This version is a consequence of (\ref{max4}).
+
+
+
+The volume current density in a conductor is now calculated by
+\begin{equation}
+\vec{J} = -\sigma\nabla\phi,
+\end{equation}
+and the density of electric power loss, which is turned into heat, by
+\begin{equation}
+h = \nabla\phi\cdot\sigma\nabla\phi.
+\end{equation}
+The latter is often called the \Idx{Joule heating}. The total heating power
+is found by integrating the above equation over the conducting
+volume.
+
+The user may also compute the nodal heating which is just the integral of the heating
+sampled at nodes.
+
+\subsection{Boundary Conditions}
+
+For the electric potential either a Dirichlet or Neumann boundary condition
+can be used. The Dirichlet boundary condition gives the value of the
+potential on specified boundaries. The Neumann boundary condition is
+used to give a current $J_b$ on specified boundaries
+\begin{equation}
+J_b = \sigma\nabla\phi\cdot\vec{n}.
+\end{equation}
+
+
+\subsection{Power and current control}
+
+Sometimes the desired power or current of the system is known a priori.
+An additional control may then be applied to guide the system.
+When the electric potential has been computed, the heating power may be estimated from
+\begin{equation}
+ P = \int_\Omega \nabla \phi \cdot \sigma\nabla\phi \, d\Omega .
+\end{equation}
+If there is a potential difference $U$ in the system, the effective resistance may also be
+computed from $R=U^2/P$ and the effective current from $I=P/U$. 
+
+The control is achieved by multiplying the potential and all derived fields by a suitable coefficient.
+For power control the coefficient is 
+\begin{equation}
+  C_P = \sqrt{ P_0 / P },
+\end{equation}
+where $P_0$ is the desired power. For current control the coefficient is 
+\begin{equation}
+  C_I = I_0 / I,
+\end{equation}
+where $I_0$ is the desired total current.
+
+
+
+
+\section{Note on output control}
+
+The user can control which of the derived quantities ({\em i.e.}, the volume
+current and the Joule heating) are calculated and additionally specify if
+the electric conductivity is also output. The latter is
+useful when the conductivity depends for example on temperature. This
+feature is available only for cases with isotropic (scalar) conductivities.
+
+Two ways to visualize the
+derived quantities are available. The node values can be calculated by taking the
+average of the derived values over a collection of neighbouring elements (constant
+weights). This often results in visually good images. The other
+possibility is to weight the average with the size of the
+elements, which is more accurate and should be used when some other
+variable depends on these derived values. The latter choice is also
+the default.
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Stat Current Solver}
+\sifitem{Variable}{String Potential}
+This may be any name as far as it is also used consistently elsewhere.
+\sifitem{Variable DOFs}{Integer 1}
+Degrees of freedom for the potential.
+\sifitem{Procedure}{File "StatCurrentSolve"\ "StatCurrentSolver"}
+\sifend
+The following two keywords control the calculation of derived fields.
+\sifbegin
+\sifitemnt{Calculate Volume Current}{Logical [True]}
+\sifitemnt{Calculate Joule Heating}{Logical [True]}
+\sifitem{Constant Weights}{Logical [True]}
+Used to turn constant weighting on for the results.
+\sifitem{Calculate Nodal Heating}{Logical [True]}
+Calculate nodal heating that may be used to couple the heat equation
+optimally when using conforming finite element meshes. 
+\sifitem{Power Control}{Real} 
+Apply power control with the desired heating power being $P_0$.
+\sifitem{Current Control}{Real} 
+Apply current control with the desired current being $I_0$.
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitemnt{Electric Conductivity}{Real}
+\sifend
+
+\sifitemnt{Body Force}{bodyforce id}
+\sifbegin
+\sifitem{Current Source}{Real}
+This enables a scalar-valued source, not used often though.
+\sifitem{Joule Heat}{Logical}
+If this flag is active, the heat equation solver will automatically compute the 
+quantity $\nabla \phi \cdot \sigma\nabla\phi$ as heat source.
+Then it is assumed that $\phi$ is named \texttt{Potential}.
+If there is no heat equation, this flag has no effect.
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Potential}{Real}
+Dirichlet BC for the potential.
+\sifitem{Current Density BC}{Logical}
+Must be set to {\tt True} if Neumann BC is used.
+\sifitem{Current Density}{Real}
+Neumann boundary condition for the current.
+\sifend
+\sifend
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

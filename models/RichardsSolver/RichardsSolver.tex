@@ -1,0 +1,222 @@
+\Chapter{Richards equation for variably saturated porous flow}
+
+\modinfo{Module name}{\Idx{RichardsSolver}}
+\modinfo{Module subroutines}{RichardsSolver, \Idx{RichardsFlux}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Serge-{\'E}tienne Parent and Peter R{\aa}back}
+%\modindo{Document created}{22.12.2010}
+%\modindo{Document edited}{22.12.2010}
+
+
+\section{Introduction}
+
+\Idx{Richards equation} is a non-linear partial differential equation that represents the movement of fluids through porous media.
+
+The current implementation of the Richards equation uses normal Lagrange elements and therefore the conservation of flux
+cannot be guaranteed. Dense meshes are required if the variations in the permeability are high.
+
+This version should not yet be considered a production version. However, it provides a suitable starting case for more
+serious testing and further development.
+
+\section{Theory}
+
+The transient, incompressible, variably saturated, isotropic flow of water in non-swelling porous 
+media is expressed by the combination of Darcy's law and the continuity equation, i.e. Richards equation.
+The modern form of Darcy's law can be written as
+\begin{equation}
+\Vec{q}=-k_w \nabla H
+\end{equation}
+where $\Vec{q}$ is the unit flux, or Darcy velocity (L/T),
+	$k_w$ is the fluid hydraulic conductivity of water (L/T), and 
+	$H$ is the total head (L). 
+Since the velocity component of total head can be treated as negligible in porous media, 
+and air pressure can be considered as constant, total head can be expressed as
+$H=p+z$
+where	$p$ is pressure (F/L$^2$) (note that $p = -\psi = u_a-u_w$),
+$\psi$ is matric suction (F/L$^2$),
+	$u_w$ is the water pressure in pores (F/L$^2$),
+$u_a$ is the air pressure in pores (F/L$^2$),
+	$z$ is elevation from a datum (depth coordinate of the geometry).
+
+	The continuity equation is expressed as
+\begin{equation}
+\frac{\partial \theta}{\partial t} = -\nabla \cdot \Vec{q} + S_w,
+\end{equation}
+where $\theta$ is the volumetric water content (L/L),
+	$t$ is time (T),
+	$S_w$ is a source/sink term (L/T).
+Richards equation may now be written as,
+\begin{equation}
+\frac{\partial \theta}{\partial t} = -\nabla \cdot ( k_w \nabla H  ) + S_w,
+\end{equation}
+since $\theta=f(\psi)$ and $k_w=f(\psi)$
+the latter equation can be expressed using a pressure form,
+\begin{equation}
+\frac{\partial \theta}{\partial \psi} \frac{\partial \psi}{\partial t}= -\nabla \cdot ( k_w \nabla H  ) + S_w,
+\end{equation}
+Or, developing total head,
+\begin{equation}
+\frac{\partial \theta}{\partial \psi} \frac{\partial \psi}{\partial t}= -\nabla \cdot ( k_w \nabla (-\psi + z)  ) + S_w,
+\end{equation}
+
+The volumetric water content and the hydraulic conductivity are non-linear functions related to pressure head. Both are commonly expressed by van Genuchten (1980)'s equations.
+Volumetric water content function yields
+\begin{equation}
+\theta(\psi) = \left \{ \begin{array}{ll} 
+\theta_s + \frac{\theta_s - \theta_r}{(1+\alpha_{vG}^{n_{vG}})^{m_{vG}}}, \quad & \mbox{if  }\psi  > 0 \\
+\theta_s, \quad & \mbox{if  }\psi < 0 .
+\end{array}
+\right.
+\end{equation}
+And the hydraulic conductivity function is
+\begin{equation}
+k_w(\psi) = \left \{ \begin{array}{ll}
+k_{w,sat} \frac{(1-(\alpha_{vG}\psi)^{n_{vG}m_{vG}}(1+ (\alpha_{vG}\psi)^{n_{vG}})^{m_{vG}})^2}{(1+\alpha_{vG}^{n_{vG}})^{-m_{vG}/2}}, \quad & \mbox{if  }\psi  > 0 \\
+k_{w,sat}, \quad & \mbox{if  }\psi < 0 .
+\end{array}
+\right.
+\end{equation}
+where $\theta$ is the volumetric water content (L/L), 
+$\theta_r$ is the residual volumetric water content (L/L),
+$\theta_s$ is the saturated volumetric water content, equal to the porosity (L/L),
+$\alpha_{vG}$, $n_{vG}$, $m_{vG}$ are fitting parameters without any units.
+
+
+\section{Implementation issues}
+
+The current implementation is carried out for the total head, $H$. This results to a weak form where the 
+fluxes occur naturally. The total head is intuitive since it gives directly the ground water level. 
+Since the time derivative of the elevation is zero, we may use the following equation to solve the total head,
+\begin{equation}
+\theta_\psi \frac{\partial H}{\partial t} + \nabla \cdot ( k_w \nabla H  ) = S_w.
+\end{equation}
+From the total head the matrix suction will be automatically computed, $\psi=z-H$. This makes it possible to have material laws that depend on it.
+
+For transient problems the first term requires special attention. 
+In the current version the sensitivity of $\theta$ to $\psi$ is computed from
+\begin{equation}
+ \theta_\psi = \left \{ \begin{array}{ll} 
+\frac{\theta(\psi(t_i)) - \theta(\psi(t_{i-1}))}{\psi(t_i) - \psi(t_{i-1})}  \quad & \mbox{if  } |\psi(t_i) - \psi(t_{i-1})| > \epsilon \\
+\frac{\theta(\psi(t_i)) - \theta(\psi(t_i)-\epsilon)}{\epsilon}  \quad & \mbox{otherwise} .
+\end{array}
+\right.
+\end{equation}
+This way the effective sensitivity is smeared over the whole timestep, $dt=t_i-t_{i-1}$.
+
+The values of the material parameters in the Richards equation vary a great deal depending on the saturation level and 
+type of medium. Therefore it is important to evaluate the water content and hydraulic conductivity at the Gaussian integration
+points using the relevant formulas, rather than computing them at nodal points and thereafter evaluating the values at the 
+Gaussian integration points using a weighted sum over the nodal values. 
+
+
+
+
+\section{Keywords}
+
+The module includes two different solvers. \texttt{RichardsSolver} solves the primary differential 
+equation while \texttt{RichardsFlux} solves the resulting flux from the computed solution.
+The second solver only makes sense when the pressure field has already been 
+computed with the first one. The second solver uses the same material parameters as the first one. 
+
+\end{versiona}
+
+
+\subsection*{Keywords for RichardsSolver}
+
+\sifbegin
+%
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String RichardsSolver}
+A describing name for the solver. This can be changes as long as it is 
+used consistently.
+\sifitem{Procedure}{File "RichardsSolver"\ "RichardsSolver"}
+Name of the solver subroutine.
+\sifitem{Variable}{String TotalHead}
+The name of the variable may be freely chosen as far as it 
+is used consistently also elsewhere. 
+\sifitem{Variable DOFs}{Integer 1}
+Degrees of freedom for the pressure. This should be 1 which is also the default value.
+%
+\sifitem{Saturated Initial Guess}{Logical}
+Use saturated material parameters when computing the first equation for the total head.
+\sifitem{Active Coordinate}{Integer}
+The coordinate corresponding to the depth $z$ in the Richards equation. By default the last 
+coordinate is the active one.
+\sifitem{Calculate Matrix Suction}{Logical}
+Whether to compute the matrix suction from the total head.
+\sifitem{Bubbles}{Logical}
+Use stabilization by residual free bubbles.
+%
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+The Richards equation is always nonlinear and hence keywords related to the nonlinear system control are needed.
+The iteration of the nonlinear system is continued till 
+the relative change in the norm falls under the value given by this keyword.
+\sifitem{Nonlinear System Max Iterations}{Integer}
+This parameter gives the maximum number of nonlinear iterations required in the solution.
+This may be set higher than the typical number of iterations required as the 
+iteration procedure should rather be controlled by the convergence tolerance.
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Keyword related to the relaxation of the nonlinear system.
+%
+\sifend
+%
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Porosity Model}{String}
+Currently the choices are \texttt{van Genuchten} and \texttt{Default}. The latter does not estimate the functional forms
+on gaussian points and hence may have inferior accuracy. Also, currently the computation of water content derivative is not supported for it
+limiting its usability to steady state problems.
+\sifitemnt{Saturated Hydraulic Conductivity}{Real} 
+\sifitemnt{Saturated Water Content}{Real}
+\sifitemnt{Residual Water Content}{Real}
+\sifitemnt{van Genuchten Alpha}{Real}
+\sifitemnt{van Genuchten N}{Real}
+\sifitem{van Genuchten M}{Real}
+The parameters above are the material parameters of the van Genuchten material law that are used to compute the hydraulic conductivity and 
+water content. 
+\sifitemnt{Hydraulic Conductivity}{Real} 
+\sifitem{Water Content}{Real} 
+In case the porosity model is \texttt{constant} then the hydraulic conductivity and water content are given with this keyword.
+\sifend	
+%
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Richards Source}{Real}
+The source term, $S_w$, of the equation. 
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Richards Flux}{Real}
+The given flux at the boundary.
+\sifend
+\sifend
+
+\subsection*{Keywords for RichardsPostprocess}
+
+This solver uses largely the same keywords that are already defined above. Only the Solver
+section has its own keyword settings. This solvers should be active in the same bodies than the 
+\texttt{RichardsSolver}. 
+
+\sifbegin
+%
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String RichardsPostprocess}
+A describing name for the solver. This can be changes as long as it is 
+used consistently.
+%
+\sifitem{Procedure}{File "RichardsSolver"\ "RichardsPostprocess"}
+Name of the solver subroutine.
+\sifitem{Target Variable}{String}
+The name of the total head field solved by the Richards equation. The default name is \texttt{Total head}.
+%
+\sifend
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

@@ -1,0 +1,673 @@
+\Chapter{Vectorial Helmholtz for Electromagnetic Waves}
+
+\noindent
+\modinfo{Module name}{\Idx{VectorHelmholtz}}
+\modinfo{Module subroutines}{\Idx{VectorHelmholtzSolver},\Idx{VectorHelmholtzCalcFields}}
+\modinfo{Module authors}{Juhani Kataja, Juha Ruokolainen and Mika Malinen}
+%%\modinfo{Module status}{Tentative}
+\modinfo{Document authors}{Juhani Kataja, Roman Szewczyk and Mika Malinen}
+%\modindo{Document created}{Nov 6, 2014}
+%\modindo{Document edited}{Dec 16, 2019}
+
+%numbers
+\newcommand\reals{\mathbb{R}}
+\newcommand\cplxs{\mathbb{C}}
+
+%
+\newcommand\Jcurr{\tensor{J}}
+\newcommand\Mcurr{\tensor{M}}
+\newcommand\jcurr{\tensor{j}}
+\newcommand\mcurr{\tensor{m}}
+\newcommand\Uu{U}
+\newcommand\Vv{V}
+\newcommand\HH{\tensor{H}}
+\newcommand\EE{\tensor{E}}
+\newcommand\tpoosi{^\intercal}
+\newcommand\hermitate{^H}
+\newcommand\inv{^{-1}}
+\newcommand\conj[1]{\overline{#1}}
+\newcommand\xx{\textbf{r}}
+\newcommand\yy{\textbf{r}'}
+\newcommand\knum{\kappa} \newcommand\rt{\boldsymbol{\psi}}
+\newcommand\nor{\tensor{n}}
+%\renewcommand\curl{\nabla\times}
+\newcommand\muinv{\mu^{-1}}
+\newcommand\muinvr{\mu_r^{-1}}
+\newcommand\eperm\varepsilon
+%\newcommand\ds{d\sigma}
+\newcommand\ds{d\mathrm{S}}
+%\newcommand\divgs[1]{\nabla_{#1}\cdot}
+\newcommand\Hcurl[1]{\mathbf H(\curl, #1)}
+
+\newcommand\uu{\tensor u}
+\newcommand\vv{\tensor v}
+
+\section{Introduction}
+
+This module is aimed to solve the time-harmonic Maxwell equations in
+high-frequency regime so that the curl-curl equation is valid. As an alternate method
+the electric field may be decomposed by using the $\tensor{A}$-$V$ representation.
+Then Gauss's law serves as an additional equation to determine $V$. In addition to
+taking into account all Maxwell's equations in the derivation,
+this version offers more flexibility in prescribing boundary conditions.
+
+
+\section{Theory}
+
+The time-harmonic Maxwell equations (in the case of a time factor $e^{-i\omega t}$, $\omega = 2\pi f$) give
+\begin{align}
+  \mu^{-1} \curl\EE & =  i\omega\HH, \label{eq:faradayVH} \\
+  \curl\HH & = -i\omega\eperm\EE + \Jcurr \label{eq:ampereVH},
+\end{align}
+where complex scalars $\mu = \mu_0\mu_r$ and $\eperm = \eperm_0\eperm_r$ are the permeability
+and permittivity parameters of the model, while $\EE$, $\HH$ and
+$\Jcurr$ are electric field, magnetic field strength and impressed current
+distribution, respectively.  The quantities $\mu_0,\eperm_0$ are the permeability and
+permittivity of vacuum, and $\mu_r$ and $\eperm_r$ are the relative permeability and
+permittivity.  
+
+The elimination of $\HH$ from the equations \eqref{eq:faradayVH} and \eqref{eq:ampereVH} gives
+\begin{equation}
+  \curl \muinv \curl \EE - \omega^2 \eperm \EE = i\omega \Jcurr \label{eq:curlcurlVH}
+\end{equation}
+over a computational domain $\Omega$. The Dirichlet and Robin boundary conditions for \eqref{eq:curlcurlVH} are
+of the form
+\begin{align}
+  \EE\times\nor = &\, \tensor{f}\times\nor \quad\text{on }\Gamma_E \label{eq:dirichletVH}, \\
+  \nor\times(\muinv\curl \EE) -  \nor\times(i\omega Y \nor\times \EE)
+  = &\, \nor\times i\omega \tensor{h}\times\nor\quad\text{on }\Gamma_Z, \label{eq:robinVH}
+\end{align}
+where the subsets $\Gamma_E$ and $\Gamma_Z$ cover the boundary $\partial \Omega$ of $\Omega$, i.e., 
+$\partial \Omega = \Gamma_E\cup\Gamma_Z$.
+%Note that the Neumann boundary condition is achieved by setting $\alpha=0$.
+
+
+
+The variational form of \eqref{eq:curlcurlVH} is as follows:
+\begin{align}
+  &\text{Find } \EE\in\mathbf H_{f,E}(\curl,\Omega) \text{ such that} \nonumber\\
+  &\int_\Omega (\muinv \curl\EE\cdot \curl \vv^\ast - \omega^2 \eperm \EE\cdot
+  \vv^\ast) d\Omega - i\omega \int_{\Gamma_Z} Y (\EE\times \nor) \cdot (\vv^\ast\times\nor) \ds \nonumber \\
+  &\phantom{...}= -i\omega \int_{\Gamma_Z}(\tensor{h}\times\nor)\cdot (\vv^\ast\times\nor) \ds + \int_\Omega i\omega
+  \Jcurr\cdot\vv^\ast d\Omega \quad \forall\vv\in
+  \mathbf H_{0,E}(\curl,\Omega). \label{eq:variationalVH}
+\end{align}
+Here $\vv^\ast$ is the complex conjugate of $\vv$.
+
+\subsection{Boundary condition models}
+
+\paragraph{Leontovich impedance boundary.}
+The special case of the Robin boundary condition \eqref{eq:robinVH} with $\tensor{h}=\tensor{0}$ gives
+\begin{equation}
+\nor\times \HH = \nor\times(Y \nor\times \EE),
+\end{equation}
+so that $Y$ is then the admittance which equals the reciprocal of a surface impedance $Z_p$.
+For example a boundary effect of well conducting medium may be approximated by choosing
+%The Robin boundary condition \eqref{eq:robinVH} can be utilized to approximate
+%a boundary effect of well conducting medium by choosing
+%\begin{equation}\label{LeontovichBC}
+%  Y = Z_p^{-1}\quad\text{and}\quad \tensor{g}=\tensor{0},
+%\end{equation}
+%where $Z_p$ is the surface impedance. For example $Z_p$ can be given as 
+\begin{equation}\label{GoodConductorBC}
+  Y^{-1} = Z_p = (1-i)\sqrt{\frac{\mu_c\omega}{2\sigma_c}},
+\end{equation}
+where $\sigma_c$ and $\mu_c$ are the bulk conductivity and permeability of the
+wall \cite{jackson99}.
+
+\paragraph{First-order absorbing boundary condition.}
+Now let the computational domain $\Omega$ be $B_R\setminus D$, where
+$B_R\subset\reals^3$ is an open ball of radius $R$ and $D\subset B_R$.
+Furthermore, suppose that $\Gamma_E\cup\Gamma_Z$ covers only $\partial D$, while
+the first-order absorbing boundary condition on $\partial B_R$ is given by
+\cite{peterson-abc-1988}
+\begin{equation}
+  \nor\times\curl \EE = i\omega\sqrt{\eperm_0\mu_0} \nor\times(\nor\times \EE).
+\end{equation}
+This can be recovered as a Robin boundary on $\partial B_R$, with 
+\begin{equation}\label{AbsorbingBCAlpha}
+  Y = \sqrt{\eperm_0 / \mu_0}\quad \text{and}\quad \tensor{h}=\tensor{0}.
+\end{equation}
+
+\paragraph{Surface current.}
+The tangential component of the magnetic field strength is continuous across
+an interface unless there is a surface current $\tensor{K}$. If the interface is made
+oriented, we therefore have
+\begin{equation}\label{surface_current}
+\tensor{K} = \nor\times (\HH_0 -  \HH),  
+\end{equation}
+where $\HH_0$ is the magnetic field strength of the outside medium and $\nor$ points towards it.
+If a source of electromagnetic waves is placed on the boundary, both the surface current and the magnetic field
+$\HH_0$ outside the body have to modelled.
+
+The boundary term of the weak formulation can now be expressed as
+\begin{equation}\label{surface_current_source}
+i\omega \int_{\Gamma_Z} \HH \cdot (\vv^\ast \times \nor) \ds =
+i\omega \int_{\Gamma_Z} (\HH_0 - \tensor{K}\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{equation}
+%First, if we know the admittance for the wave emitted from the source into
+%the outside medium, we may write
+%\begin{equation}
+%i\omega \int_{\Gamma_Z} \HH_0 \cdot (\vv^\ast \times \nor) \ds =
+%i\omega \int_{\Gamma_Z} Y_S (\EE_0 \times \nor)\cdot (\vv^\ast \times \nor)  \ds.
+%\end{equation}
+If we consider a special case where the interface is
+contained in a $(x,y)$-plane, with $\nor=\tensor{e}_z$, and where one TE wave is emitted on each side of
+the source, we have
+\begin{equation}\label{surface_current_derived}
+  i\omega \tensor{K} \times \nor = -\frac{i\beta_0}{\mu} \EE_0\times\nor -
+  \frac{i\beta}{\mu} \EE\times\nor,
+\end{equation}
+where $i\beta$ and $i\beta_0$ give the propagation constants for the two waves propagating in opposite directions.
+In addition, if $\nor \times \HH_0 = H\tensor{u}$ and
+$\nor \times \HH = -H\tensor{u}$ for some tangential unit vector, we obtain $H\tensor{u} = \tensor{K}/2$, so that
+\begin{equation}\label{H0_term}
+i\omega \int_{\Gamma_Z} \HH_0 \cdot (\vv^\ast \times \nor) \ds =
+\frac{1}{2} \int_{\Gamma_Z} (-\frac{i\beta_0}{\mu} \EE_0\times\nor -
+  \frac{i\beta}{\mu} \EE\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{equation}
+
+We can then use (\ref{surface_current_derived}) and (\ref{H0_term}) to express the boundary
+term (\ref{surface_current_source}) as
+\begin{equation}
+\begin{split}
+i\omega \int_{\Gamma_Z} \HH \cdot (\vv^\ast \times \nor) \ds =
+-\frac{1}{2} &\int_{\Gamma_Z} (\frac{i\beta_0}{\mu} \EE_0\times\nor +
+\frac{i\beta}{\mu} \EE\times\nor) \cdot (\vv^\ast \times \nor) \ds\ + \\
+&\int_{\Gamma_Z} (\frac{i\beta_0}{\mu} \EE_0\times\nor +
+\frac{i\beta}{\mu} \EE\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{split}
+\end{equation}
+Finally, since the tangential component of the electric field has to be continuous
+across the interface, we may obtain an alternative expression for the boundary
+term by setting $\EE=\EE_0$ in chosen places. If we did this in the equation
+(\ref{surface_current_derived}), we would obtain
+\begin{equation}\label{iwH_on_boundary}
+\begin{split}
+i\omega \int_{\Gamma_Z} \HH \cdot (\vv^\ast \times \nor) \ds =
+-\frac{1}{2} &\int_{\Gamma_Z} (
+\frac{i\beta}{\mu} \EE\times\nor) \cdot (\vv^\ast \times \nor) \ds\ + \\
+&\int_{\Gamma_Z} (\frac{i\beta_0}{2\mu} \EE_0\times\nor +
+\frac{i\beta}{\mu} \EE_0\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{split}
+\end{equation}
+On the other hand, if we also expressed (\ref{H0_term}) solely in terms of $\EE$,
+we would get
+\begin{equation}\label{iwH_on_boundary2}
+\begin{split}
+i\omega \int_{\Gamma_Z} \HH \cdot (\vv^\ast \times \nor) \ds =
+-\frac{1}{2} &\int_{\Gamma_Z} (\frac{i\beta_0}{\mu} \EE\times\nor +
+\frac{i\beta}{\mu} \EE\times\nor) \cdot (\vv^\ast \times \nor) \ds\ + \\
+&\int_{\Gamma_Z} (\frac{i\beta_0}{\mu} \EE_0\times\nor +
+\frac{i\beta}{\mu} \EE_0\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{split}
+\end{equation}
+
+%This boundary condition can be given by choosing
+%\begin{equation}
+%  Y = \frac{1}{2}Y_S\quad \text{and} \quad \tensor{h} = -\frac{1}{2}Y_S \EE_0.
+%\end{equation}
+
+\paragraph{Port feed.} In the case of a waveguide we may apply the equation
+(\ref{iwH_on_boundary2}) by taking $\beta_0 = \beta$ to get
+\begin{equation}\label{iwH_waveguide}
+\begin{split}
+i\omega \int_{\Gamma_Z} \HH \cdot (\vv^\ast \times \nor) \ds =
+-&\int_{\Gamma_Z} \frac{i\beta}{\mu} (\EE\times\nor) \cdot (\vv^\ast \times \nor) \ds\ + \\
+&\int_{\Gamma_Z} \frac{2i\beta}{\mu} (\EE_0\times\nor) \cdot (\vv^\ast \times \nor) \ds.
+\end{split}
+\end{equation}
+%Suppose a guided wave $\EE_p$ propagates 
+% along the positive $z$-axis 
+%with a propagation constant $\beta$. Furthermore, suppose that $\EE_p$
+%is the only propagating mode at the chosen frequency.
+The port feed model can thus be implemented with the Robin boundary condition by choosing
+\begin{equation}
+  Y = \frac{\beta}{\omega\mu}\quad \text{and} \quad \tensor{h} = \frac{2\beta}{\omega\mu}\EE_0.
+  %  \alpha = i\beta\quad \text{and} \quad \tensor{g} = 2i \beta \EE_p.
+\end{equation}
+
+\paragraph{The Neumann boundary condition.}
+If we set $Y=0$, the constraint (\ref{eq:robinVH}) gives the Neumann boundary condition.
+If there is no surface current, it can be used to specify directly 
+the magnetic field on the boundary by selecting $\tensor{h}$ as
+\begin{equation}
+\tensor{h} = \nor \times \HH_0.
+\end{equation}
+
+
+\paragraph{Surface potential.} The differential of a scalar potential $\phi$ defined on a boundary can be 
+used to generate $\tensor{h}$ as
+\begin{equation}\label{surface_potential}
+\tensor{h} = \frac{1}{i\omega\mu}(\partial_\alpha \phi)\tensor{a}^\alpha
+\end{equation}
+where $\tensor{a}^\alpha$ give the dual basis of coordinate basis vectors $\tensor{a}_\alpha$ on the surface,
+so that
+\[
+i\omega\int_{\Gamma_Z} (\tensor{h}\times\nor)\cdot (\vv^\ast \times \nor) \ds =
+\frac{1}{\mu}\int_{\Gamma_Z} ((\partial_\alpha \phi)\tensor{a}^\alpha \times \nor) \cdot (\vv^\ast \times \nor) \ds.
+\]
+
+\section{Formulations involving an additional scalar variable}
+
+The entire set of the time-harmonic Maxwell equations is given by
+\begin{align}
+  \curl (\mu^{-1} \tensor{B}) & = -i\omega\eperm\EE + \Jcurr \label{eq:ampereVH-v2}, \\
+  \divs(\eperm\EE) &= \rho, \label{eq:GaussLawVH}\\
+  \curl\EE & =  i\omega\tensor{B}, \label{eq:faradayVH-v2} \\
+  \divs \tensor{B} &= 0 \label{eq:B-constraintVH},
+\end{align}
+where $\tensor{B} = \mu\HH$ and $\rho$ is the charge density.
+From a mathematical point of view, the equations (\ref{eq:faradayVH-v2}) and (\ref{eq:B-constraintVH})
+may be considered constraints which restrict the possible forms of the fields $\EE$ and $\tensor{B}$.
+If we choose to write
+\begin{equation}\label{vector_potential_VH}
+  \tensor{B} = \frac{1}{i\omega}\curl\tensor{A},
+\end{equation}
+we get the decomposition
+\begin{equation}\label{wavedecomposition} 
+\EE = \tensor{A} - \nabla V
+\end{equation}
+in order to satisfy the constraints (\ref{eq:faradayVH-v2}) and (\ref{eq:B-constraintVH}).
+We note that the variables of the standard $\tensor{A}$-$V$ formulation can be obtained from
+the given decomposition (\ref{wavedecomposition})
+by redefining $\tensor{A} := 1/(i\omega) \tensor{A}$. 
+
+The elimination of $\tensor{B}$ from (\ref{eq:ampereVH-v2}) again gives (\ref{eq:curlcurlVH}),
+so we may now insert (\ref{wavedecomposition}) into (\ref{eq:curlcurlVH}) to obtain
+\begin{equation}\label{A-V-wave} 
+\curl \muinv \curl \tensor{A} - \omega^2 \eperm \tensor{A} + \omega^2 \eperm \nabla V = i\omega \Jcurr.   
+\end{equation}
+In addition, Gauss's law (\ref{eq:GaussLawVH}) gives (note that this does not determine $V$ uniquely)
+\begin{equation}\label{A-V-Gauss}
+\divs(\eperm \tensor{A} - \eperm\nabla V) = \rho. 
+\end{equation}
+It is noted that (\ref{A-V-wave}) and (\ref{A-V-Gauss}) imply a version of the law of conservation of charge
+\begin{equation}\label{charge_conservation_volume}
+  \omega^2 \rho + i\omega\divs\Jcurr = 0.
+\end{equation}
+In practice, we may usually take $\rho = 0$. Hence the impressed current should be divergence-free. 
+
+Now a major difference as compared with the simple formulation in terms of $\EE$ is that incorporating Gauss's law
+enables us to give boundary conditions in the normal direction of the boundary. This additional
+boundary condition involves the surface charge density $q$ on the boundary. 
+The basic constraint, which can be deduced from Gauss's law by applying divergence theorem,
+says that the jump of the displacement current $\tensor{D} = \eperm\EE$ gives the
+surface charge density at the interface, i.e.,
+\begin{equation}\label{jump_of_D}
+[\tensor{D}]\cdot\nor = q,
+\end{equation}
+where $[\tensor{D}] \equiv -\tensor{D}+\tensor{D}_0$ gives the difference of its argument field at an interface,
+with $\tensor{D}_0$ assumed to be the field outside the body considered, and with
+$\nor$ the outward normal. Similarly,
+we may apply divergence theorem by starting from (\ref{eq:ampereVH-v2}) 
+to obtain the interface condition
+\begin{equation}\label{charge_conservation_surface}
+[\tensor{J}]\cdot\nor = i\omega [\tensor{D}]\cdot\nor = i\omega q,
+\end{equation}
+where the second equality follows from (\ref{jump_of_D}). 
+If we finally assume that
+\begin{equation}
+  i\omega q = \frac{V-V_0}{Z_0},
+%[\tensor{J}]\cdot\nor = \frac{V-V_0}{Z_0}
+\end{equation}
+we can express a boundary condition for Gauss's law in terms of the source voltage $V_0$ and
+the impedance $Z_0$ of the voltage source as
+\begin{equation}\label{source_with_impedance}
+[\tensor{D}]\cdot\nor = \frac{V-V_0}{i\omega Z_0}.
+\end{equation}
+We note that in the limit as $Z_0 \rightarrow 0$ the Dirichlet condition $V = V_0$ is enforced, whereas
+$[\tensor{D}]\cdot\nor = 0$ is obtained in the limit as $Z_0 \rightarrow \infty$. 
+
+The variational form can be put into the following form:
+\begin{align}
+  &\text{Find } \tensor{A}\in\mathbf H_{0,A}(\curl,\Omega) \text{ and } V\in H_{v,D}^1 \text{ such that} \nonumber\\
+  &\int_\Omega [\muinv \curl\tensor{A}\cdot \curl \vv^\ast - \omega^2 \eperm (\tensor{A}-\nabla V)\cdot
+  \vv^\ast] d\Omega + i \omega \int_{\Gamma_Z} (\tensor{H}_0 - \tensor{K}\times \nor) \cdot (\vv^\ast\times\nor) \ds \nonumber \\
+  &\phantom{...}=  \int_\Omega i\omega
+  \Jcurr\cdot\vv^\ast d\Omega \quad \forall\vv\in
+  \mathbf H_{0,A}(\curl,\Omega), \label{weak:variationalAV} \\
+  & \int_\Omega \omega^2\eperm(\tensor{A} - \nabla V)\cdot \nabla w^\ast d\Omega +
+  \int_{\Gamma_q} \omega^2[\tensor{D}]\cdot\nor w^\ast  \ds \nonumber \\
+  &\phantom{...}=\int_{\Gamma_q} \omega^2\tensor{D}_0\cdot\nor w^\ast  \ds
+  -\int_\Omega \omega^2\rho w^\ast d\Omega  \quad \forall w \in H_{0,D}^1. \nonumber
+\end{align}
+We recall that $\tensor{K}$ is the surface current which is related to the jump of the tangential trace of
+$\tensor{H}$ as given by (\ref{surface_current}).
+%\begin{equation}
+%\tensor{K} = \nor \times [\tensor{H}] = \nor \times (-\tensor{H}+\tensor{H}_0).
+%\end{equation}  
+If the surface impedance $Z_p$ is specified (cf.\ (\ref{GoodConductorBC})),
+we may use the relations
+\begin{equation}\label{surface_impedance_VH}
+ \nor\times\tensor{H}_0 -\tensor{K}  = -\frac{1}{Z_p} \nor\times\EE \times \nor  =
+  -\frac{1}{Z_p} \nor\times(\tensor{A} - \nabla V) \times \nor
+\end{equation} 
+in order to replace the boundary term in the first equality of (\ref{weak:variationalAV}) by the expression given
+in terms of $\tensor{A}$ and $V$. A generalized version analogous to (\ref{eq:robinVH}) can also be
+written as
+\begin{equation}
+i\omega \nor\times\tensor{H}_0 - i \omega \tensor{K} = -i \omega Y \nor\times \EE \times \nor  + i \omega \nor\times \tensor{h}\times\nor.
+\end{equation}
+
+An additional condition to express the law of conservation of surface charge
+on the boundary $\Gamma_Z$ where the surface current is specified can be derived from
+(\ref{weak:variationalAV}). To this end, let $\hat w \in H_{0,D}^1$  be a test function associated with
+the boundary $\Gamma_Z$ and assume that $\Gamma_D \cap \Gamma_Z = \emptyset$.
+In addition, the variational form (\ref{weak:variationalAV}) allows us to choose
+$\vv = \nabla \hat w$ provided that $\tensor{A}$ is not constrained to vanish on $\Gamma_Z$,
+so that by taking a linear combination of the two variational equations in (\ref{weak:variationalAV}),
+by enforcing the law of conservation of charge (\ref{charge_conservation_volume}), and
+by assuming that the surface charge density on $\Gamma_Z$ is defined by (\ref{source_with_impedance}), we obtain
+\begin{equation}\label{surface_impedance_Gauss}
+%  \begin{split}
+  i \omega \int\limits_{\Gamma_Z} (\tensor{H}_0 - \tensor{K} \times\nor) \cdot (\nabla \hat{w}^\ast\times\nor) \ds -
+  i\omega \int\limits_{\Gamma_Z} (\frac{V-V_0}{Z_0}) \hat{w}^\ast \ds 
+  = \int\limits_{\Gamma_Z} i\omega(\Jcurr\cdot\nor)\hat{w}^\ast \ds.
+%  \end{split}
+\end{equation}
+The equation (\ref{surface_impedance_Gauss}) is a direct corollary of (\ref{weak:variationalAV})
+and in principle expresses only information that is already present in (\ref{weak:variationalAV}).
+In practice an additional assembly of the equation (\ref{surface_impedance_Gauss}) has nevertheless been 
+seen to be beneficial for the iterative solution of discrete equations.
+%The contribution (\ref{surface_impedance_Gauss}) is automatically assembled into the discrete model when
+%the surface impedance condition is activated.
+
+One way to give the surface impedance $Z_p$ is to specify
+the admittance parameter $Y$ as in (\ref{GoodConductorBC}). Another option is to set
+\begin{equation}\label{LayerBC_VH}
+\tensor{K}\times \nor = \sigma_L \delta (\EE \times \nor)
+\end{equation}
+by giving the complex-valued conductivity parameter $\sigma_L$ and the layer thickness $\delta$.
+We note that the variational form (\ref{weak:variationalAV}) does not give a direct
+way to specify the tangential trace of $\EE$. Suitable simultaneous Dirichlet conditions
+for both $\tensor{A} \times \nor$ and $V$ may be used to enforce this constraint,
+but we note that $Z_p \rightarrow 0$ enforces $\tensor{E} \times \nor = \tensor{0}$ as the limit condition,
+whereas $Z_p \rightarrow \infty$ leads to the limit condition $\nor \times \tensor{H} = \tensor{0}$.
+On the other hand, 
+the constraint $\tensor{A} \times \nor = \tensor{0}$ gives a way to set $\tensor{B}\cdot\nor = 0$
+on a boundary. Then we have $\tensor{E} \times \nor = -\nabla V \times \nor$, which is the expected
+condition for TEM waves. To fully describe the case of TEM waves, the homogeneous Neumann boundary
+condition for Gauss's law is also needed.
+
+It should be noted that the equations (\ref{A-V-wave}) and (\ref{A-V-Gauss}) without
+an additional constraint for the part $\tensor{A}$
+do not make the decomposition (\ref{wavedecomposition}) unique.
+Therefore only $\EE$ then has a unique interpretation.
+\begin{comment}
+\paragraph{A commentary.} In order to define an additional constraint,
+standard alternatives are given by the Coulomb gauge
+\begin{equation}\label{wave_Coulomb}
+\divs\tensor{A} = 0
+\end{equation}
+and the Lorenz gauge
+\begin{equation}\label{Lorenz_gauge}
+  \divs\tensor{A} + \omega^2  \eperm \mu V = 0. 
+\end{equation}
+If the Coulomb gauge is used, (\ref{wavedecomposition}) can be considered to represent the Helmholtz decomposition of
+$\EE$, so that
+we could then introduce another field $\tensor{T}$ such that
+\[ \tensor{A} = \curl{\tensor{T}} \]
+and hence
+\[ \tensor{E} = \curl{\tensor{T}} - \nabla V. \]
+However, the Lorenz gauge is better suited for time-dependent problems. We note that (\ref{Lorenz_gauge})
+can be shown to be equivalent to the more familiar version
+\begin{equation}\label{standard_Lorenz_gauge}
+  \divs\tensor{A} - i \omega  \eperm \mu V = 0, 
+\end{equation}
+where the standard $\tensor{A}$-$V$ variables are used.
+
+The standard way to impose the gauge constraint is to use the method of Lagrange multipliers, 
+so that in the case of (\ref{wave_Coulomb}) the variational formulation corresponding to
+the equations (\ref{A-V-wave}) and 
+(\ref{A-V-Gauss}) is augmented by adding a term
+\[ \int_\Omega (\divs\tensor{A}) U d\Omega \]
+where $U$ is the Lagrange multiplier. 
+In practice, we need to integrate by parts so as to obtain the augmentation terms
+\[ -\int_\Omega \tensor{A} \cdot \nabla U d\Omega + \int_{\partial\Omega} (\tensor{A} \cdot \nor) U \ds \]
+or, when either $U=0$ on the boundary $\partial\Omega$ or the constraint $\tensor{A} \cdot \nor=0$ is imposed
+in a weak manner, only the term
+\[ -\int_\Omega \tensor{A} \cdot \nabla U d\Omega. \]
+
+The complete set of field equations is then given by
+\begin{equation}\label{A-V-U} 
+\begin{split}
+\curl \muinv \curl \tensor{A} - \omega^2 \eperm \tensor{A} + \omega^2 \eperm \nabla V - \nabla U &= i\omega \Jcurr, \\
+\divs(\eperm \tensor{A} - \eperm\nabla V) &= \rho,\\
+\divs\tensor{A} &= 0.
+\end{split}
+\end{equation}
+Now the law of conservation of charge takes a generalized form
+\[ \omega^2 \rho + i\omega\divs\Jcurr = -\Delta U. \]
+That is, when $\rho = 0$ and the impressed current is divergence-free as expected,
+$U=0$ can be expected to be the solution. On the other hand, the system remains solvable even
+for (unphysical) source terms for which $\divs\Jcurr \ne 0$. However, in order to obtain $V$ characterized
+by the wave equation a different gauge condition has to be applied.
+
+If the Lorenz gauge (\ref{Lorenz_gauge}) is used, the method of Lagrange multipliers gives the strong
+form of field equations
+\begin{equation}\label{Lorenz-A-V-U} 
+\begin{split}
+  \curl \muinv \curl \tensor{A} - \omega^2 \eperm \tensor{A} + \omega^2 \eperm \nabla V -
+  \nabla(\muinv U) &= i\omega \Jcurr, \\
+\divs(\eperm \tensor{A} - \eperm\nabla V) - \omega^2  \eperm U &= \rho,\\
+\muinv\divs\tensor{A} + \omega^2  \eperm V &= 0.
+\end{split}
+\end{equation}
+If we assume that the material parameters are constants and define the wave number $k$ by
+\[ k^2 \equiv (\omega/c)^2 = \omega^2  \eperm \mu, \] 
+this system can also be written as
+\begin{equation}
+\begin{split}
+-(\boldsymbol{\Delta}\tensor{A} + k^2 \tensor{A}) - \nabla U &= i\omega \mu \Jcurr, \\
+-(\Delta V + k^2 V) - \omega^2 U &= \rho/\eperm,\\
+\divs\tensor{A} + k^2  V &= 0,
+\end{split}
+\end{equation}
+so that both $\tensor{A}$ and $V$ are seen to satisfy wave equations.
+
+Finally, we note that the simplest formulation that allows both $\tensor{A}$ and $V$ to satisfy the wave equations
+is given by the system
+\begin{equation}\label{Lorenz-A-V} 
+\begin{split}
+\curl \muinv \curl \tensor{A} - \omega^2 \eperm \tensor{A} + \omega^2 \eperm \nabla V &= i\omega \Jcurr, \\
+%\divs(\eperm \tensor{A} - \eperm\nabla V) - \omega^2  \eperm U &= \rho,\\
+\muinv\divs\tensor{A} + \omega^2  \eperm V &= 0,
+\end{split}
+\end{equation}
+which does not directly include the Gauss law as a field equation.
+
+\end{comment}
+
+
+\section{Keywords}
+\sifbegin
+  \sifitem{Constants}{} The keywords of this section are used to change the values of
+  natural constants. 
+  \sifbegin
+    \sifitem{Permittivity of Vacuum}{Real} The permittivity of vacuum $\eperm_0$,
+    defaulting to $8.854187817\cdot10^{-12}~ \frac{\mathrm{C}}{\mathrm{Vm}}$.
+    \sifitem{Permeability of Vacuum}{Real} The permeability of vacuum $\mu_0$,
+    defaulting to $4\pi\cdot10^{-7}~ \frac{\mathrm{Vs}}{\mathrm{Am}}.$
+  \sifend
+
+  \sifitem{Material}{material id} The material parameters $\eperm_r$ and
+  $\muinvr$ are defined in this section.
+  \sifbegin
+    \sifitem{Relative Permittivity}{Real} The real part of relative permittivity $\eperm_r$.
+    \sifitem{Relative Permittivity im}{Real} The imaginary part of relative permittivity $\eperm_r$.
+%    \sifitem{Inverse Relative Permeability}{Real} The real part of $\mu_r^{-1}$.
+%    \sifitem{Inverse Relative Permeability im}{Real} The imaginary part of $\mu_r^{-1}$.
+%    \sifitem{Inverse Permeability}{Real} The real part of $\mu^{-1}$.
+%    \sifitem{Inverse Permeability im}{Real} The imaginary part of $\mu^{-1}$.
+%    \sifitem{Reluctivity}{Real} The real part of $\mu^{-1}$.
+%    \sifitem{Reluctivity im}{Real} The imaginary part of $\mu^{-1}$.
+    \sifitem{Relative Reluctivity}{Real} The real part of $\mu_r^{-1}$.
+    \sifitem{Relative Reluctivity im}{Real} The imaginary part of $\mu_r^{-1}$.
+    \sifitem{Electric Conductivity}{Real} If the electric conductivity $\sigma$ is given,
+    then $\Jcurr$ is replaced by $\Jcurr \equiv \sigma \EE + \tensor{J}_0$
+    where the part $\tensor{J}_0$ is now the impressed current density.
+    \sifitem{Electric Conductivity Im}{Real} The imaginary part of $\sigma$.
+  \sifend
+%  Note that reluctivity and inverse permeability are equivalent quantities here.
+\sifend
+
+\subsection*{Keywords for VectorHelmholtzSolver}
+\sifbegin
+  \sifitem{Solver}{solver id}
+  The solver section defines control parameters for solving the equation. Most of the possible
+  keywords -- related to linear algebra (starting with {\tt Linear System}), for
+  example  -- are common for all the solvers and are explained elsewhere.
+  \sifbegin
+
+    \sifitem{Equation}{String} A string identifying the solver. This can be changed
+    but it must be given; for example\\
+    {\tt VectorHelmholtzSolver}
+
+    \sifitem{Procedure}{File "VectorHelmholtz" "VectorHelmholtzSolver"} The name of the
+    solver subroutine.
+
+    \sifitem{Variable}{String} The identifier for the field variable to be solved.
+    Real and imaginary parts must be provided, cf.\ the default value {\tt E[E re:1 E im:1]} or
+    {\tt AV[AV re:1 AV im:1]} (when Gauss's law (\ref{A-V-Gauss}) is also employed).
+
+    \sifitem{Angular Frequency}{Real} The angular frequency $\omega$.
+
+    \sifitem{Use Piola Transform}{Logical} Utilize modern Piola transformed edge finite
+    elements. This increases the number of DOFs on meshes containing quadrilateral element faces.
+    If the mesh contains elements that are not affine images of
+    the reference element, then this option should be enabled to maintain accuracy.
+
+    \sifitem{Quadratic Approximation}{Logical}
+    This keyword is needed when the simulation is done with the edge finite elements of second degree.
+
+    \sifitem{Use Gauss Law}{Logical}
+    This keyword can be used to activate the use of the $\tensor{A}$-$V$ representation,
+    so that Gauss's law (\ref{A-V-Gauss}) is also employed.
+    
+    \sifitem{Linear System Preconditioning Damp Coefficient}{Real}
+    If present, the preconditioner is constructed from a damped system matrix
+    $A+\kappa(S-M+B)$, where $A$ is the original total system matrix, $S$ is
+    the stiffness matrix containing the $\curl$ terms, $M$ is the scaled mass matrix
+    corresponding to the discretization of the operator $-\omega^2\eperm\tensor{I}$, 
+    $B$ is the matrix arising from boundary integrals and $\kappa$ is the
+    damping coefficient. 
+
+    \sifitem{Linear System Preconditioning Damp Coefficient im}{Real} The imaginary
+    part of the damping coefficient $\kappa$.
+
+    \sifitem{Mass-proportional Damping}{Logical}
+    If this option is activated, the preconditioner is constructed from a damped system matrix
+    $A-\kappa M$, where $A$ and $M$ are as above.
+
+  \sifend
+  Lossless cavity models usually benefit from shifted preconditioning with $\kappa \ne 0$.
+  Utilizing BiCGStab($l$) with the ILU(0) or Vanka preconditioner and choosing
+  damping coefficient $\kappa=i$ is likely to result in a convergent iteration. It is noted
+  that if the mass-proportional perturbation is used, giving $\kappa = -|\eta|i$ creates the same 
+  perturbation which would result from introducing the electric conductivity $\sigma = |\eta|\omega\eperm$.
+
+  \sifitem{Body Force}{bf id}
+  The impressed current $\Jcurr$ is specified in the {\tt Body Force} section.
+  \sifbegin
+    \sifitem{Current Density $i$}{Real}
+    The $i$:th component of the real part of the current density $\Jcurr$. % given by $\tilde \Jcurr = i\omega \Jcurr$.
+    \sifitem{Current Density im $i$}{Real}
+    The $i$:th component of the imaginary part of the current density $\Jcurr$. % given by $\tilde \Jcurr = i\omega \Jcurr$.
+  \sifend
+  \sifitemnt{Boundary Condition}{bc id} 
+  \sifbegin
+    \sifitem{E re \{e\} i}{Real} The real part of the component data $f_i$ to evaluate DOFs corresponding to the edge basis
+      functions.
+    \sifitem{E im \{e\} i}{Real} The imaginary part of the component data $f_i$ to evaluate DOFs corresponding to 
+      the edge basis functions.
+      \sifitem{Electric Robin Coefficient}{Real} The real part of $\alpha$ such that the admittance parameter
+      satisfies $Y = \alpha/(i\omega \mu)$.
+      \sifitem{Electric Robin Coefficient im}{Real} The imaginary part of $\alpha$ such that the admittance parameter
+      satisfies $Y = \alpha/(i\omega \mu)$.
+    \sifitem{Absorbing BC}{Logical} This can be used to set $Y$ as given by (\ref{AbsorbingBCAlpha}). 
+    \sifitem{Magnetic Boundary Load $i$}{Real} The $i$:th component of the real part of $\tensor{g}$ such that
+    $\tensor{h} = 1/(i\omega\mu)\tensor{g}$.
+%    If $\alpha = 0$, then this can be used to set the surface current via
+%    \begin{equation}
+%      i\omega\nor\times[\HH] = -\muinv \nor\times\tensor{g}\times\nor,
+%    \end{equation}
+%    so that a given surface current $\tensor{K}$ is set by defining $\tensor{g} = -i\omega\mu\tensor{K}$.
+    \sifitem{Magnetic Boundary Load Im $i$}{Real} The $i$:th component of the imaginary part of $\tensor{g}$ such that
+    $\tensor{h} = 1/(i\omega\mu)\tensor{g}$.
+    \sifitem{TEM Potential}{Real} This can be used to define the real part of the scalar potential $\phi$ 
+      so that $\tensor{h}$ is given by (\ref{surface_potential}).
+    \sifitem{TEM Potential im}{Real} This can be used to define the imaginary part of the scalar potential $\phi$ 
+      so that $\tensor{h}$ is given by (\ref{surface_potential}).
+    \sifitem{Electric Current Density}{Real} This can be used to give the normal component of the current density
+    so that a boundary condition for the Gauss law can be set by using (\ref{charge_conservation_surface}).
+    The sign convention is chosen such that if we take $\tensor{D}_0 = \tensor{0}$ as the outside field,
+    we have
+    \[ -i \omega [\tensor{D}] \cdot \nor = j_n \]
+    where $j_n$ is specified by this keyword. If the keyword {\tt Layer Thickness} is given in the same
+    boundary condition section, this constraint can also be given over a one-dimensional line of a three-dimensional
+    model to produce current density per unit length.
+    \sifitem{Electric Current Density Im}{Real} The imaginary part of the normal component of the current density.
+    \sifitem{Electric Transfer Coefficient}{Real} This parameter can be given to create a boundary condition of
+    the form
+    \begin{equation}
+      -i\omega [\tensor{D}]\cdot\nor + i\omega\tensor{D}_0\cdot\nor = -\beta_q V + j_n,
+    \end{equation}
+    where $\beta_q$ is specified by this keyword. The keyword {\tt Electric Current Density} may be used
+    to create $j_n$. In particular, the condition (\ref{source_with_impedance}) can be specified by setting
+    $\beta_q = 1/Z_0$ and $j_n = V_0/Z_0 + i\omega\tensor{D}_0\cdot\nor$. In addition,
+    if the keyword {\tt Layer Thickness} is given in the same
+    boundary condition section, this constraint can also be given over a one-dimensional line of a three-dimensional
+    model.
+    \sifitem{Electric Transfer Coefficient Im}{Real} The imaginary part of $\beta_q$.
+    \sifitem{Layer Electric Conductivity}{Real} This defines the real part of $\sigma_L$ in (\ref{LayerBC_VH}).
+    \sifitem{Layer Electric Conductivity Im}{Real} The imaginary part of $\sigma_L$.
+    \sifitem{Layer Thickness}{Real} This defines the value of $\delta$ in (\ref{LayerBC_VH}).
+    \sifitem{Good Conductor BC}{Logical} This can be used to automate the computation of $Y$ so that
+    (\ref{GoodConductorBC}) is obtained. In this case the keyword {\tt Layer Electric Conductivity} can be
+    used to give $\sigma_c$, while the keyword {\tt Layer Relative Reluctivity} should be specified
+    to define $(\mu_{r,c})^{-1}$ so that $\mu_c = \mu_0/(\mu_{r,c})^{-1}$. 
+    \sifitem{Layer Relative Reluctivity}{Real} The reluctivity of the material bounding the body.
+    \sifitem{Layer Relative Reluctivity Im}{Real} The imaginary part of reluctivity related to
+    the material bounding the body.
+    \sifitem{Apply Conservation of Charge}{Logical} This can be used to activate the assembly of
+    the supplementary terms in (\ref{surface_impedance_Gauss}). The current implementation
+    handles only the first term of the left-hand side of (\ref{surface_impedance_Gauss}), i.e., the other
+    terms are assumed to vanish.
+  \sifend
+\sifend
+\subsection*{Keywords for VectorHelmholtzCalcFields}
+\sifbegin
+  \sifitem{Solver}{solver id}
+  Unique id for the post-processing solver.
+  \sifbegin
+    \sifitem{Equation}{String} A string identifying the solver.
+    
+    \sifitem{Procedure}{File "VectorHelmholtz" "VectorHelmholtzCalcFields"} The
+    name of the postprocessing subroutine.
+
+    \sifitem{Angular Frequency}{Real} The angular frequency $\omega$. 
+
+    \sifitem{Calculate Elemental Fields}{Logical} Calculate elementwise
+      constant approximations of the fields. Useful for discontinuous material
+      parameters.
+
+      \sifitem{Calculate Magnetic Flux Density}{Logical} Output the magnetic flux density $\tensor B = -i/\omega\curl \EE$.
+      \sifitem{Calculate Magnetic Field Strength}{Logical} Output the magnetic field strength $\HH = \muinv \tensor B$.
+      \sifitem{Calculate Electric field}{Logical} Output the electric field $\EE$.
+
+      \sifitem{Calculate Poynting Vector}{Logical} Output the Poynting vector $\frac 1 2 \tensor E\times{\tensor H}^*$.
+      \sifitem{Calculate Div of Poynting Vector}{Logical} Output the divergence of Poynting vector
+        \[\nabla\cdot \frac 1 2 \tensor E \times{\tensor H}^* = \frac 1 2 i\omega \left( \mu
+        \HH \cdot \HH^* + \EE\cdot(\eperm\EE)^*\right) - \frac 1 2 \EE\cdot\Jcurr^*\]
+        and also generate the result variable {\tt Joule Heating} corresponding to the
+        term $1/2\EE\cdot\Jcurr^*$ above.
+      \sifitem {Calculate Energy Functional}{Logical} Evaluate the value of the linear functional
+      corresponding to the weak formulation by using the discrete solution. 
+  \sifend
+\sifend
+
+%\paragraph{Volume integrals}
+\bibliographystyle{plain}
+\bibliography{elmerbib}
+%\end{versiona}

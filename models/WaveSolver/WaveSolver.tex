@@ -1,0 +1,141 @@
+\Chapter{Wave Equation}
+
+\modinfo{Module name}{WaveSolver}
+\modinfo{Module subroutines}{\Idx{WaveSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter R{\aa}back, Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document created}{April 19, 2018}
+%\modindo{Document edited}{April 19, 2018}
+
+\section{Introduction}
+
+This module can be used to solve a generalized version of the wave equation in time domain.
+It provides an alternative to the Helmholtz equation which follows from the wave equation 
+by transforming to the frequency domain.
+
+\section{Theory}
+
+This solver can be used to handle the following generalized version of the wave equation:
+\begin{equation}\label{GeneralizedWaveEq}
+-\frac{1}{c^2}\frac{\partial^2 p}{\partial t^2} + \Delta p  + 
+\frac{\eta}{c^2}\Delta(\frac{\partial p}{\partial t}) - 
+\frac{\alpha}{c^2}\frac{\partial p}{\partial t} = f,
+\end{equation}
+with $c$ and $f$ being the sound speed and a source function, respectively. In addition,
+$\eta$ and $\alpha$ are model parameters, which can also be set to be zero to obtain the
+standard wave equation.
+
+In the case of sound waves the equation (\ref{GeneralizedWaveEq}) can be obtained
+from the equation of motion and the continuity equation by linearization.
+By assuming an isentropic fluid and irrotational flow, we then come to considering the 
+velocity-pressure system
+\begin{equation}
+\begin{split}
+\rho_0\frac{\partial\tensor{v}}{\partial t} - \hat\eta\nabla(\nabla\cdot\tensor{v}) + 
+\hat\alpha\tensor{v} + \nabla P &= \rho_0\tensor{b}, \\
+\frac{1}{\rho_0 c^2}\frac{\partial P}{\partial t} + \nabla\cdot\tensor{v} = 0,
+\end{split}
+\end{equation}
+where $\rho_0$ is the density of the fluid at the equilibrium state, $\hat\eta$ 
+is a parameter related to the fluid viscosity and $\hat\alpha$ is a reaction parameter. 
+If we use the continuity equation to
+eliminate the divergence term from the equation of motion and set $\eta = \hat\eta/\rho_0$,
+$\alpha = \hat\alpha/\rho_0$ and $p = P/\rho_0$, the velocity-pressure system
+can also be expressed as
+\begin{equation}
+\begin{split}
+\frac{\partial\tensor{v}}{\partial t} + \frac{\eta}{c^2}\nabla(\frac{\partial p}{\partial t}) + 
+\alpha\tensor{v} + \nabla p &= \tensor{b}, \\
+\frac{1}{c^2}\frac{\partial p}{\partial t} + \nabla\cdot\tensor{v} = 0.
+\end{split}
+\end{equation}
+The elimination of the velocity from the time-differentiated continuity equation
+\begin{equation}
+-\frac{1}{c^2}\frac{\partial^2 p}{\partial t^2} - \nabla\cdot(\frac{\partial\tensor{v}}{\partial t}) = 0
+\end{equation}
+then yields (\ref{GeneralizedWaveEq}), with $f \equiv \nabla\cdot\tensor{b}$.
+
+
+{\bf Boundary conditions.} Basically boundary conditions of three types can be given. In addition
+to a basic Dirichlet constraint, one can specify the Neumann constraint
+\begin{equation}
+-\nabla p \cdot \tensor{n} - \frac{\eta}{c^2}\nabla(\frac{\partial p}{\partial t})\cdot \tensor{n} = g.
+\end{equation}
+In the absence of body forces and reaction terms ($\tensor{b}=\tensor{0}$ and $\alpha=0$), 
+the value of $g$ is related to the normal component of the acceleration via
+\[ g =  -\frac{\partial\tensor{v}}{\partial t}\cdot \tensor{n}. \]
+The final option is to set
+\begin{equation}\label{AcousticOutflowBC}
+-\nabla p \cdot \tensor{n} - \frac{\eta}{c^2}\nabla(\frac{\partial p}{\partial t})\cdot \tensor{n} = 
+\frac{1}{c}\frac{\partial p}{\partial t}
+\end{equation}
+in order to approximate outgoing waves, especially when $\eta$ is small.
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitem{Solver}{solver id} 
+The following keywords are especially related to the wave equation solver.
+\sifbegin
+\sifitem{Equation}{String} 
+This keyword can be used to give a name for the equation handled by the solver.
+\sifitem{Procedure}{File "WaveSolver"\ "WaveSolver"}
+This specifies the name of the solver subroutine.
+\sifitem{Variable}{String "Excess Pressure"}
+The name of the solver variable can be chosen freely.
+\sifitem{Variable DOFs}{Integer}
+The value of this keyword must be 1.
+\sifitem{Time Derivative Order}{Integer}
+There is no need for using this keyword as the only possible value is 2 and it is given automatically
+by the solver.
+\sifend
+
+
+\sifitem{Initial Condition}{ic-id} 
+The initial condition section may be used to set initial values for the field
+variable. The form of the commands depends on the name given for the solver variable.
+%\sifbegin
+%\sifitem{Pressure i}{Real} 
+%For each the real and imaginary parts of the solved field {\tt i}$=1,2$.
+%\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the values of the material parameters. 
+\sifbegin
+\sifitem{Sound Speed}{Real} 
+This keyword is used to give the value of the sound speed $c$.
+\sifitem{Sound Damping}{Real} 
+This keyword is used to give the value of the parameter $\eta$.
+\sifitem{Sound Reaction Damping}{Real} 
+This keyword is used to give the value of the parameter $\alpha$.
+\sifend
+
+\sifitem{Body Force}{bf id}
+Although volumetric sources may be rare, there is an option to specify such a source.
+\sifbegin
+\sifitem{Sound Source}{Real}
+This keyword can be used to specify the source function $f \equiv \nabla\cdot\tensor{b}$. 
+\sifend
+
+\sifitem{Boundary Condition}{bc id}
+Special keywords are used to specify Neumann and outflow constraints, while a Dirichlet
+constraint can be given in a standard manner.
+\sifbegin
+\sifitem{Excess Pressure}{Real} 
+The form of the command to specify a Dirichlet constraint naturally depends on the name
+given for the solver variable. 
+\sifitem{Source Acceleration}{Real}
+This keyword can be used to specify the source function $g$.
+\sifitem{Outflow Boundary}{Logical}
+This keyword can be used to activate the use of the constraint (\ref{AcousticOutflowBC}).
+An alternate keyword for the same purpose is {\tt Plane Wave BC}.
+\sifend
+
+\sifend
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}

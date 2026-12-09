@@ -20,7 +20,7 @@
 # texlive-science, texlive-fonts-recommended), plus tar/gzip/zip for packaging.
 
 SCRIPT=${BASH_SOURCE:-$0}   # $0 would be the shell itself when sourced
-ALL_MODULES="elmergui tutorials-CL tutorials-GUI elmer-getstart tex-start tex-template elmergrid matc elmersolver overview"
+ALL_MODULES="elmergui tutorials-CL tutorials-GUI elmer-getstart tex-start tex-template elmergrid matc elmersolver models overview"
 
 main() {
 OPTIND=1

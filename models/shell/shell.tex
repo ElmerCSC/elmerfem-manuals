@@ -1,0 +1,809 @@
+\newcommand{\covder}[3]{{#1}_{{#2} \vert {#3}}}
+
+\Chapter{Shell Equations of Classical Elasticity}
+
+\modinfo{Module name}{\Idx{ShellSolver}}
+\modinfo{Module subroutines}{\Idx{ShellSolver}}
+%\begin{versiona}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Oct 9, 2020}
+
+\section{Introduction}
+
+This chapter is concerned with the equations which describe 
+deformations of thin elastic shells. Here a shell refers to a curved three-dimensional body
+which can be described in terms of its mid-surface and thickness (the extent of the shell in the direction
+of normal to the mid-surface). When the placement
+of the shell in its reference configuration is described by using a system of normal coordinates
+(that is, two coordinate curves on the mid-surface are perpendicular to the third coordinate curve),
+simplifications to solving 3-D elasticity equations can be sought via the process of
+dimensional reduction, so that unknowns that depend only on the two curvilinear coordinates associated with the shell 
+mid-surface can be employed. Classical shell theory \cite{Na63} is dedicated to the study of such models
+by assuming that the exact parametrization of the shell mid-surface is known in advance.
+
+However, classical shell theory cannot often be applied in a straightforward manner in connection with finite element modelling,
+since in practice the mapping giving the mid-surface is not usually available in an explicit form.
+To offer generality,
+the shell solver described here is also able to create a computational surface model by assuming that information about 
+the surface position and the director vector (the unit normal to the exact mid-surface) are given 
+at the nodes of a background mesh. Elementwise approximations of the mid-surface are
+then created such that the surface position and the normal to the approximate surface agree with 
+the data given at the nodes. It should be noted that the approximate mid-surface obtained in this
+way generally gives a more accurate description of the surface position than what would be
+obtained by using the standard strategy where straightforward Lagrange interpolation merely based on the 
+nodal position data is employed. Here the approximation of the director field is then derived
+via straightforward differentiation of the mapping giving the approximate surface (it should be noted that
+this approximation is consistent with the given data at the nodes). As an alternate to the internal
+surface reconstruction, a higher-order nodal mesh can be used to derive the necessary geometric data
+without expecting director data. 
+
+In the first place each (physical) element $S$ of the approximate mid-surface
+is originally parametrized in terms of the rectangular Cartesian coordinates of points of a usual reference element 
+(a square or an equilateral triangle). However, the solver considered performs additional
+computation in order to find a convenient elementwise reparameterization by lines of
+curvature coordinates, so that we may write $S=\tensor{\varphi}_K(K)$ where
+$\tensor{\varphi}_K:K \subset \mathbb{R}^2 \rightarrow \point{E}^3$ and the rectangular Cartesian coordinates $y^\alpha$
+of a point $\point{y}$ in $K$ correspond to lines of curvature coordinates on $S$ (for
+the basic concepts related to lines of curvature, see \cite{Ciarlet05}). 
+Then each point on the surface can naturally be associated with
+an orthogonal system of basis vectors which offer a convenient starting point
+for representing vector-valued fields over the surface. Since the basis is orthogonal,
+the components of a vector field have intuitive physical significance and tensor
+calculations related to the shell equations are greatly simplified in comparison with the case of 
+general curvilinear coordinates.
+
+It is mentioned that this solver can also be adapted to handle special cases where the exact parametrization of 
+the shell mid-surface by lines of curvature coordinates can be given globally. In this case, 
+the approach of classical shell theory is followed, so the mathematical formulation is done over
+a two-dimensional (planar) reference domain.
+
+
+\section{Discrete shell model}
+
+The shell models we consider employ kinematic assumptions that enable 
+the approximation of 3-D elasticity equations without additional assumptions about the state of stress.
+The simplest assumption conforms with using solid finite elements which have nodes located on the upper and lower surfaces of the shell, 
+together with auxiliary degrees of freedom to enable a normal strain field that depends linearly on the normal coordinate. 
+Conventional 2-D shell models can then be derived by imposing the condition of vanishing 
+normal stress, but use of a refined shell model can also be considered in this setting. 
+
+\subsection{Preliminaries}
+
+We may now think of a physical surface element $S=\pointfm{\varphi}_K(K)$ to be associated with
+%We may now consider that associated with the physical surface element $S=\pointfm{\varphi}_K(K)$ is 
+the physical solid element $\Omega_S \subset \point{E}^3$ which is the image of the set $S \times [-d/2,d/2]$ under a mapping
+of normal coordinates
+\begin{equation}\label{surface_normal_coordinates}
+(\point{p},y^3) \mapsto \point{p} + y^3(\tensor{a}_3 \circ \pointfm{\varphi}_K^{-1})(\point{p}), 
+\end{equation}
+with $d$ being the shell thickness and the surface function $\point{p} \mapsto (\tensor{a}_3 \circ \pointfm{\varphi}_K^{-1})(\point{p})$
+giving the unit normal to the mid-surface at a point $\point{p} \in S$ in terms of the vector field
+$\tensor{a}_3: K \rightarrow \mathbb{R}^3$.
+Since the normal coordinates $(\point{p},y^3) \in S \times [-d/2,d/2]$ thus identify a point in the physical element $\Omega_S$, 
+it is natural to approximate the elementwise restriction of the displacement vector field of the shell
+\begin{equation} 
+\tensor{u}: S \times [-d/2,d/2] \rightarrow \mathbb{R}^3, \quad (\point{p},y^3) \mapsto \tensor{u}(\point{p},y^3),  
+\end{equation}
+in a systematic manner such that
+\begin{equation}\label{expansion_in_y3}
+\tensor{u}(\tensor{\varphi}_K(\point{y}),y^3) \equiv \tensor{\hat{u}}(\point{y},y^3)
+\equiv \tensor{v}^{(0)}(\point{y}) - y^3\tensor{v}^{(1)}(\point{y}) - \frac{1}{2}(y^3)^2\tensor{v}^{(2)}(\point{y}),
+\end{equation} 
+with the vector fields $\tensor{v}^{(k)}: K \rightarrow \mathbb{R}^3$ in two variables being taken as unknowns.
+The mathematical domain of definition for three-dimensional shell variables will thus be the set $\Omega_K = K \times [-d/2,d/2]$
+whose points are mapped to the points of the physical space $\point{E}^3$ as
+\begin{equation}
+(\point{y},y^3) \mapsto \pointfm{\Theta}(\point{y},y^3) \equiv \pointfm{\varphi}_K(\point{y}) + y^3\tensor{a}_3(\point{y}).
+\end{equation}
+This representation of geometry follows by writing an alternate referential
+description of the normal coordinates representation defined by (\ref{surface_normal_coordinates}).
+
+Each physical point $\pointfm{\Theta}(\point{y},y^3)$ of the shell can be associated with three vectors 
+\begin{equation}
+\tensor{g}_k(\point{y},y^3)
+=D\tensor{\Theta}(\point{y},y^3)[\tensor{\hat{e}}_k]=\partial_k\tensor{\Theta}(\point{y},y^3),
+\end{equation}
+with $\tensor{\hat{e}}_{k}$ being the orthonormal basis vectors associated with the mathematical domain of definition,
+to give a covariant basis for the translation space $\mathbb{R}^3$ of $\point{E}^3$.
+Similarly, by restricting to the mid-surface, we define a set of surface basis vectors 
+$\tensor{a}_i: K \rightarrow \mathbb{R}^3$, which give the covariant basis at $\point{p} = \pointfm{\varphi}_K(\point{y})$, via
+\begin{equation}
+\tensor{a}_\alpha(\point{y})
+=D\tensor{\varphi}_K(\point{y})[\tensor{\hat{e}}_{\alpha}]=\partial_\alpha\tensor{\varphi}_K(\point{y}), \quad
+\tensor{a}_3(\point{y})\cdot\tensor{a}_\alpha(\point{y})=0. \\ %\ |\tensor{a}_3(\point{y})|=1 \] 
+\end{equation}
+The covariant components of the metric surface tensor $\tensor{A}$ 
+(the first fundamental form) are now given by 
+\begin{equation}
+A_{\alpha\beta}(\point{y})=\tensor{a}_\alpha(\point{y})\cdot\tensor{a}_\beta(\point{y}).
+\end{equation}
+We also define
+$B_{\alpha\beta}:K \rightarrow \mathbb{R}$ by
+\begin{equation}
+B_{\alpha\beta}(\point{y})
+=\tensor{a}_3(\point{y})\cdot \partial_\alpha \tensor{a}_\beta(\point{y}) =
+-\tensor{a}_\alpha(\point{y})\cdot\partial_\beta \tensor{a}_3(\point{y}).
+\end{equation}
+They give the covariant components of the second 
+fundamental form $\tensor{B}$ of the surface at $\point{p}=\pointfm{\varphi}_K(\point{y})$.
+We shall also need %the Christoffel symbols which are defined by
+%\begin{equation}
+%\Gamma_{\alpha\beta}^\gamma(\point{y})
+%=\partial_\beta\tensor{a}_{\alpha}(\point{y})\cdot\tensor{a}^\gamma(\point{y})
+%\end{equation}
+%where 
+the contravariant basis vectors $\tensor{a}^i$ of the surface satisfying the orthogonality conditions
+\begin{equation}
+\tensor{a}_i(\point{y}) \cdot \tensor{a}^j(\point{y}) = \delta_i^j,
+\end{equation}
+with $\delta_i^j$ being the Kronecker's symbol.
+
+When lines of curvature coordinates are used, the two sets of basis vectors are related by
+\begin{equation}\label{surface2space}
+\tensor{g}_1(\point{y},y^3) = \mu_1^1(\point{y},y^3)\tensor{a}_1(\point{y}), \quad
+\tensor{g}_2(\point{y},y^3) = \mu_2^2(\point{y},y^3)\tensor{a}_2(\point{y}), \quad
+\tensor{g}_3(\point{y},y^3) = \tensor{a}_3(\point{y})
+\end{equation}
+where $\mu_\alpha^\beta$ are the mixed components of a diagonal (shifter) tensor. We then have 
+\begin{equation}
+\mu_1^1(\point{y},y^3) = 1 + y^3/R_1(\point{y}), \quad \mu_2^2(\point{y},y^3) = 1 + y^3/R_2(\point{y})
+\end{equation}
+with
+\begin{equation} 
+\frac{1}{R_1(\point{y})} = -\frac{B_{11}(\point{y})}{A_{11}(\point{y})} = -B_1^1(\point{y}) \quad\mathrm{and}\quad
+\frac{1}{R_2(\point{y})} = -\frac{B_{22}(\point{y})}{A_{22}(\point{y})} = -B_2^2(\point{y})
+\end{equation} being the principal curvatures. The sign convention is here
+chosen such that the principal radii of curvature $R_\alpha > 0$ if the normal vector is directed away from the centre of curvature.
+
+Two different kinematic assumptions in the form (\ref{expansion_in_y3}) can be chosen.
+The most general version of (\ref{expansion_in_y3}) leads to handling nine scalar fields as unknowns.
+The simplest kinematic assumption, which does not necessitate introducing an additional assumption
+about the state of stress, however corresponds to the choice where
+the part $\tensor{v}^{(2)}$ can be expressed simply as
+\begin{equation}\label{RRN_expansion_in_y3}
+\tensor{v}^{(2)}(\point{y}) = [\tensor{v}^{(2)}(\point{y})\cdot\tensor{a}_3(\point{y})]\tensor{a}^3(\point{y}),
+\end{equation}
+i.e.\ only one scalar field describes the second-order part with respect to $y^3$.
+The resulting kinematic assumption %of the type (\ref{expansion_in_y3}) 
+thus involves seven scalar fields %which are functions of the mid-surface coordinates 
+(for original contributions that use this restriction, see historical notes in \cite{Na63} and papers by Reissner and
+Naghdi mentioned there).
+%Writing all the unknowns in terms of the contravariant basis vectors of the surface then yields
+%(cf.\ the assumption (\ref{expansion_in_y3}))
+%\begin{equation}\label{classic_ansatz}
+%\tensor{\hat{u}}(\point{y},y^3)=\sum_{i=1}^3[v_i(\point{y})-y^3\beta_i(\point{y}) -
+%\frac{1}{2}(y^3)^2\psi_i(\point{y}) ]\tensor{a}^i(\point{y}),
+%\end{equation}
+%where $\psi_1(\point{y})=\psi_2(\point{y})=0$.
+The assumption that only one quadratic component in $y^3$ is included is motivated by having 
+the ability to expand all components of linearized strain tensor up to the first-order terms in $y^3$.
+In practice, especially in the context of linear theory, this choice allows the derivation of a variational formulation 
+which does not necessitate solving the part (\ref{RRN_expansion_in_y3}) as tightly coupled with the other unknowns, 
+i.e.\ its values can be found afterwards when $\tensor{v}^{(k)}$, $k=0,1$, have first been solved.
+
+
+\subsection{The measure of strain}
+
+The measure of three-dimensional strain we employ is based on the Green-St Venant strain tensor field
+$\tensor{E}(\tensor{\hat{u}}):\Omega_K \rightarrow \mathrm{Sym}$ associated with the elementwise restriction $\tensor{\hat{u}}$ of
+the displacement field. Its components measure the change of the metric tensor associated with the displacement field
+and are defined such that
+\begin{equation}
+ 2\bar{E}_{ij}(\tensor{\tensor{\hat{u}}})(\cdot) = \tensor{g}_i(\cdot) \cdot \partial_j\tensor{\tensor{\hat{u}}}(\cdot) + 
+\partial_i\tensor{\tensor{\hat{u}}}(\cdot)\cdot\tensor{g}_j(\cdot) + 
+[\partial_i\tensor{\tensor{\hat{u}}}(\cdot)]\cdot [\partial_j\tensor{\tensor{\hat{u}}}(\cdot)].
+\end{equation}
+In practice, we shall perform a change of basis in order to express the strain tensor field as
+\[ \tensor{E}(\tensor{\hat{u}})(\point{y},y^3) = 
+{E}_{ij}(\tensor{\hat{u}})(\point{y},y^3) \tensor{a}^i(\point{y}) \otimes\tensor{a}^j(\point{y}), \]
+so that the components are then expressed with respect to the surface basis vectors depending only on the two curvilinear coordinates
+of the mid-surface. Alternatively, the most basic representation of strain follows by switching to a local orthonormal basis 
+$\{ \tensor{e}_1(\point{y}), \tensor{e}_2(\point{y}), \tensor{e}_3(\point{y}) \} = 
+\{ \tensor{e}^1(\point{y}), \tensor{e}^2(\point{y}), \tensor{e}^3(\point{y}) \}$
+obtained as
+\begin{equation}
+\tensor{e}_\alpha(\point{y}) = \frac{\tensor{a}_\alpha(\point{y})}{A_\alpha(\point{y})}, \quad 
+\tensor{e}_3(\point{y}) = \tensor{a}_3(\point{y}),\quad
+\mathrm{with}\ A_\alpha(\point{y})=|\tensor{a}_\alpha(\point{y})|,
+\end{equation}
+and writing then
+\[ \tensor{E}(\tensor{\hat{u}})(\point{y},y^3) = 
+\hat{E}_{ij}(\tensor{\hat{u}})(\point{y},y^3) \tensor{e}^i(\point{y}) \otimes\tensor{e}^j(\point{y}). \]
+The components of these representations can be shown to obey the following transformation rules (here the summation
+convention is adopted so that a repeated index simultaneously appearing as a subscript and as a superscript in a term imply
+summation over all possible values, with a Greek index being however allowed to have values in $\{1,2\}$) 
+\begin{equation*}
+\begin{split}
+\hat{E}_{\alpha\beta}(\tensor{\hat{u}}) &= \frac{E_{\alpha\beta}(\tensor{\hat{u}})}{A_\alpha A_\beta} = 
+\frac{(\mu^{-1})_\alpha^\lambda(\mu^{-1})_\beta^\nu \bar{E}_{\lambda\nu}(\tensor{\hat{u}})}{A_\alpha A_\beta},\quad
+    \hat{E}_{\alpha 3}(\tensor{\hat{u}}) = \frac{E_{\alpha 3}(\tensor{\hat{u}})}{A_\alpha} = \frac{(\mu^{-1})_\alpha^\nu \bar{E}_{\nu 3}(\tensor{\hat{u}})}{A_\alpha}, \\
+\hat{E}_{33}(\tensor{\hat{u}}) &= E_{33}(\tensor{\hat{u}}) = \bar{E}_{33}(\tensor{\hat{u}}).
+\end{split}
+\end{equation*}  
+
+
+By letting $\point{U}=(v_1,v_2,\ldots)$ denote an $n$-tuple of 2-D scalar fields which determine $\tensor{\hat{u}}$,
+%\begin{equation*}
+%\point{U} & \mapsto \tensor{\hat u}(\point{U}), \\
+%\point{U}  \mapsto \tensor{\bar E}(\point{U}) \equiv \tensor{\bar E}(\tensor{\hat u}(\point{U}))
+%\end{equation*} 
+we next expand the components of the strain tensor in powers of the normal coordinate $y^3$ to 
+obtain the first-order approximation
+\begin{equation}\label{expansion_2Dstrains}
+%\begin{split}
+E_{ij}(\tensor{\hat u}(\point{U}))(\point{y},y^3) = \gamma_{ij}(\point{U})(\point{y}) + \epsilon_{ij}(\point{U})(\point{y}) - 
+y^3 \kappa_{ij}(\point{U})(\point{y}) - y^3 \chi_{ij}(\point{U})(\point{y})
+%2E_{\alpha 3}&=\gamma_{\alpha 3} - y^3 \rho_{\alpha 3}+O[(y^3)^2], \\
+%E_{33}&= -\beta_3 - y^3 \psi_3,
+%\end{split}
+\end{equation} 
+where the 2-D fields $\gamma_{ij}(\point{U}):K\rightarrow\mathbb{R}$ and $\kappa_{ij}(\point{U}):K\rightarrow\mathbb{R}$ 
+are linear with respect to $\point{U}$,
+while $\epsilon_{ij}(\point{U}):K\rightarrow\mathbb{R}$ and $\chi_{ij}(\point{U}):K\rightarrow\mathbb{R}$ are nonlinear.
+If the shell undergoes only small deflections, linearization can additionally be performed by omitting the nonlinear terms to write
+then
+\begin{equation*}
+E_{ij}(\tensor{\hat u}(\point{U})) = \gamma_{ij}(\point{U}) - y^3 \kappa_{ij}(\point{U}).
+\end{equation*} 
+We note that the tangent plane components $\gamma_{\alpha\beta}(\point{U})$ and $\kappa_{\alpha\beta}(\point{U})$ 
+constitute the so-called membrane strain and bending strain tensors, while 
+$\gamma_{\alpha 3}(\point{U})$ are the transverse shear strains.
+
+When we simplify the notation by setting
+\begin{equation}\label{shell_vector_unknowns}
+\tensor{v}^{(0)} \equiv \tensor{v}, \quad \tensor{v}^{(1)} \equiv \tensor{\beta}, \quad \tensor{v}^{(2)} \equiv \tensor{\psi},
+\end{equation} 
+the components of the linearized strain tensors have the following component-free representations
+(the component-freeness should be understood with respect to the displacements)
+\begin{equation}
+\begin{split}
+2\gamma_{\alpha\beta}(\point{U}) &= \tensor{a}_\alpha \cdot \partial_\beta\tensor{v} + \partial_\alpha\tensor{v} \cdot \tensor{a}_\beta, \\
+2\gamma_{\alpha 3}(\point{U}) &= \tensor{a}_3 \cdot \partial_\alpha \tensor{v} - \tensor{a}_\alpha \cdot \tensor{\beta}, \\
+\gamma_{33}(\point{U}) &= -\tensor{\beta}\cdot \tensor{a}_3, \\
+\kappa_{\alpha\alpha}(\point{U}) &= \tensor{a}_\alpha \cdot \partial_\alpha\tensor{\beta} - \kappa_\alpha \gamma_{\alpha\alpha}, \\
+2\kappa_{12}(\point{U}) &= \tensor{a}_1 \cdot \partial_2\tensor{\beta} + \partial_1\tensor{\beta} \cdot \tensor{a}_2 - 
+\kappa_2 \tensor{a}_1 \cdot \partial_2\tensor{v} - 
+\kappa_1 \partial_1\tensor{v} \cdot \tensor{a}_2, \\
+2\kappa_{\alpha 3}(\point{U}) &= \tensor{a}_3 \cdot \partial_\alpha \tensor{\beta} -
+   \kappa_\alpha \tensor{a}_3 \cdot \partial_\alpha \tensor{v} + \tensor{\psi} \cdot \tensor{a}_\alpha, \\
+\kappa_{33}(\point{U}) &= \tensor{\psi}\cdot \tensor{a}_3,
+\end{split}
+\end{equation}
+with $\kappa_1 \equiv B_1^1$ and $\kappa_2 \equiv B_2^2$.
+%By using the notion of the covariant derivatives (see, for example, \cite{Ciarlet05})
+%\begin{equation}
+%\covder{v}{\beta}{\alpha}  \equiv \partial_\alpha v_\beta - \Gamma_{\alpha\beta}^\nu v_\nu, \quad
+%\covder{v}{3}{\alpha}  \equiv \partial_\alpha v_3
+%\end{equation}
+%to have
+%\begin{equation*}
+%\partial_\alpha(v_i\tensor{a}^i) = (\covder{v}{\beta}{\alpha}-B_{\alpha\beta}v_3)\tensor{a}^\beta +
+%     (\covder{v}{3}{\alpha}+B_\alpha^\beta v_\beta)\tensor{a}^3,
+%\end{equation*}  
+%the components of the linearized membrane strain tensor are found to be
+%\begin{equation}\label{bar_membrane_strains}
+%\gamma_{\alpha\beta}(\point{U})=\frac{1}{2}(\covder{v}{\alpha}{\beta} + \covder{v}{\beta}{\alpha}) - B_{\alpha\beta}v_3, 
+%\end{equation}  
+%while the components of the linearized bending strain tensor and the transverse shear strain tensor are
+%\begin{equation}
+%\begin{split}
+%\kappa_{11}(\point{U})&=\covder{\beta}{1}{1} - B_{1}^{1}A_{11}\beta_3 - B_{1}^{1}\gamma_{11}(\point{U}), \\
+%\kappa_{22}(\point{U})&=\covder{\beta}{2}{2} - B_{2}^{2}A_{22}\beta_3 - B_{2}^{2}\gamma_{22}(\point{U}), \\
+%\kappa_{12}(\point{U})&=\frac{1}{2}(\covder{\beta}{1}{2} + \covder{\beta}{2}{1} - B_{1}^{1}\covder{v}{2}{1} - B_{2}^{2}\covder{v}{1}{2})
+%\end{split}
+%\end{equation}  
+%and
+%\begin{equation}
+%\begin{split}
+%2\gamma_{13}(\point{U}) &= \partial_1 v_3 + B_1^1 v_1 - \beta_1, \\
+%2\gamma_{23}(\point{U}) &= \partial_2 v_3 + B_2^2 v_2 - \beta_2.
+%\end{split}
+%\end{equation}  
+%The parts of the linearized transverse shear strains that depend linearly on $y^3$ are given by
+%\begin{equation}\label{first_order_transverse_shear}
+%\begin{split}
+%2\kappa_{13}(\point{U}) &= \partial_1 \beta_3 + \psi_1 - 2 B_1^1 \gamma_{13}(\point{U}), \\
+%2\kappa_{23}(\point{U}) &= \partial_2 \beta_3 + \psi_2 - 2 B_2^2 \gamma_{23}(\point{U}).
+%\end{split}
+%\end{equation}
+On the other hand, the nonlinear parts of the strain tensors can be expressed as
+\begin{equation}
+\begin{split}
+2 \epsilon_{\alpha\beta}(\point{U}) &= \partial_\alpha\tensor{v} \cdot \partial_\beta\tensor{v},\\
+2 \epsilon_{\alpha 3}(\point{U}) &= -\tensor{\beta} \cdot \partial_\alpha\tensor{v},\\
+\epsilon_{33}(\point{U}) &= 1/2\tensor{\beta} \cdot \tensor{\beta}, \\
+2 \chi_{\alpha \beta}(\point{U}) &= \partial_\alpha\tensor{v} \cdot \partial_\beta\tensor{\beta} + 
+ \partial_\alpha\tensor{\beta} \cdot \partial_\beta\tensor{v} - 
+(\kappa_1+\kappa_2)\partial_\alpha\tensor{v} \cdot \partial_\beta\tensor{v}, \\
+2 \chi_{\alpha 3}(\point{U}) &= -\tensor{\beta} \cdot \partial_\alpha\tensor{\beta} + \tensor{\psi} \cdot \partial_\alpha\tensor{v} +
+\kappa_\alpha \tensor{\beta} \cdot \partial_\alpha\tensor{v}, \\
+\chi_{33}(\point{U}) &= -\tensor{\beta} \cdot \tensor{\psi}.
+%2\epsilon_{11}(\point{U}) &= (\gamma_{11}(\point{U}))^2A^{11} + (\covder{v}{2}{1})^2 A^{22} +
+%(\covder{v}{3}{1}+B_{1}^1 v_1)^2, \\
+%2\epsilon_{22}(\point{U}) &= (\covder{v}{1}{2})^2 A^{11} +(\gamma_{22}(\point{U}))^2A^{22} + 
+%(\covder{v}{3}{2}+B_{2}^2 v_2)^2, \\
+%2\epsilon_{12}(\point{U}) &= \gamma_{11}(\point{U})\covder{v}{1}{2}A^{11} +
+%\gamma_{22}(\point{U})\covder{v}{2}{1}A^{22} + (\covder{v}{3}{1}+B_{1}^1 v_1)(\covder{v}{3}{2}+B_{2}^2 v_2), \\
+%2\epsilon_{1 3}(\point{U}) &= -\gamma_{11}(\point{U})\beta_1A^{11} - \covder{v}{2}{1}\beta_2A^{22} -
+%(\covder{v}{3}{1}+B_1^1 v_1)\beta_3,\\
+%2\epsilon_{2 3}(\point{U}) &= -\covder{v}{1}{2}\beta_1A^{11} - \gamma_{22}(\point{U})\beta_2A^{22} - 
+%(\covder{v}{3}{2}+B_2^2 v_2)\beta_3,\\
+%2\epsilon_{3 3}(\point{U}) &= \beta_1^2 A^{11} + \beta_2^2 A^{22} + \beta_3^2.
+\end{split}
+\end{equation} 
+  
+It should be noted that under our kinematic assumptions the expression for the linearized normal strain is precisely 
+\begin{equation}
+ \gamma_{33}(\point{U}) - y^3 \kappa_{33}(\point{U}) = -\beta_3 - y^3 \psi_3,
+\end{equation}
+so we cannot generally proceed beyond linear terms in $y^3$ in the expansions of strains. 
+This generally motivates our choice to truncate the expressions for strains as done in (\ref{expansion_2Dstrains}).
+In addition, the terms of type $B_\beta^\alpha\gamma_{\alpha k}(\point{U})$ in the expressions for $\kappa_{ij}(\point{U})$ 
+are expected to have little impact on the strain energy of a thin shell and could therefore be omitted to obtain simplified expressions.
+
+It is notable that %the components $\psi_i$ appear only in the expressions for $\kappa_{i3}$ and 
+the derivatives of $\tensor{\psi}$ do not occur in the expressions for strains when only the terms up to the first order
+with respect to $y^3$ are taken into account.
+When weak solutions of shell equations are sought, % under the linear expansion of strains in $y^3$, 
+the components of $\tensor{\psi}$ are thus seen to be exceptional in that less regularity 
+can be supposed. In addition, in the context of linear theory together with
+the restriction (\ref{RRN_expansion_in_y3}),
+$\tensor{\psi}$ enters only through its normal component $\psi_3$ in the expression for $\kappa_{33}(\point{U})$.
+In this case, a variational formulation of the shell problem may be obtained such that it
+does not necessitate solving $\psi_3$ as tightly coupled with the other unknowns, 
+i.e.\ its values can be found afterwards when $\tensor{v}^{(k)}$, $k=0,1$, have first been solved.
+In the context of nonlinear theory such simplification cannot be attained in a fully consistent 
+manner and using the nine-component shell model may be a more natural choice.
+If the nine-component model is not employed and nonlinearities are taken into account, 
+the shell solver neglects the incomplete part $\tensor{\psi} \cdot \partial_\alpha\tensor{v}$
+in the expression for $\chi_{\alpha 3}(\point{U})$, so that a formulation in terms of 
+$\tensor{v}^{(k)}$, $k=0,1$, can be obtained.
+
+
+
+\subsection{The principle of virtual work}
+
+To simplify the statement of the principle of virtual work, we now shorten the expressions for 
+the strain components by omitting the splitting into the linear and nonlinear parts, so that
+\begin{equation}\label{simplified_3d_strain}
+\tensor{E}(\tensor{\hat u}(\point{U})) = \tensor{\varepsilon}(\point{U}) - y^3 \tensor{\rho}(\point{U})
+\end{equation}
+with
+\begin{equation}
+\begin{split}
+\varepsilon_{ij}(\point{U}) &\equiv \gamma_{ij}(\point{U}) + \epsilon_{ij}(\point{U}), \\
+\rho_{ij}(\point{U}) &\equiv \kappa_{ij}(\point{U}) + \chi_{ij}(\point{U}).
+\end{split}
+\end{equation}
+Currently the shell solver can handle only a nonlinear extension of the standard constitutive law
+for an isotropic material characterized by Young's modulus $E$ and Poisson's ratio $\nu$. That is, we assume that
+\begin{equation}
+\hat\Sigma^{ij}(\cdot) = \frac{\nu E}{(1+\nu)(1-2\nu)}[\hat{E}_{11}(\tensor{\hat u})(\cdot) + 
+\hat{E}_{22}(\tensor{\hat u})(\cdot) + \hat{E}_{33}(\tensor{\hat u})(\cdot)]\delta_{ij} +
+ \frac{E}{1+\nu} \hat{E}_{ij}(\tensor{\hat u})(\cdot)
+\end{equation}
+where the scalar fields $\hat\Sigma^{ij}:\Omega_K \rightarrow\mathbb{R}$ are the components of the second Piola-Kirchhoff stress
+with respect to the orthonormal basis. This model is expected to be feasible when the stretches of the shell remain relatively small,
+while rigid body deformations of arbitrary magnitude are possible.
+
+The statement of the three-dimensional principle of virtual work can now be put into the form
+\[ D\mathcal{U}(\point{U})[\point{V}] = \mathcal{Q}(\point{U},\point{V}) \]
+where $D\mathcal{U}(\point{U})[\point{V}]$ gives the derivative of strain energy and $\mathcal{Q}(\point{U},\cdot)$
+is a linear functional determined by loads. We note that the linear functional does not always depend on 
+the solution $\point{U}$. In that case we could simplify the statement of the principle of virtual work as
+\[ D\mathcal{U}(\point{U})[\point{V}] = \mathcal{L}(\point{V}), \]
+with $\mathcal{L}(\cdot)$ being a linear functional independent of $\point{U}$. 
+%If the case is statical and $\mathcal{Q}$ does not depend on $\point{U}$,
+%the statement of the principle of virtual work follows formally from seeking a minimizer of the three-dimensional potential energy.
+The strain energy 
+% $\mathcal{U}(\point{U}) \equiv \mathcal{U}_{3D}(\tensor{\hat u}(\point{U}))$ 
+is expressed elementwise as
+\begin{equation}\label{NonlinearEnergyPrinciple}
+\mathcal{U}_K(\point{U}) = 
+\int\limits_{\Omega_K} W(\tensor{E}(\tensor{\hat u}(\point{U}))(\point{y},y^3))\,\sqrt{g(\point{y},y^3)}\mathrm{d}\point{y}\mathrm{d}y^3,  
+\end{equation}
+with $W:\mathrm{Sym}\rightarrow\mathbb{R}$ giving the strain-energy density and
+$g(\point{y},y^3)$ denoting the determinant of three-dimensional metric tensor.
+The contribution to the principle of virtual work can then be expressed as
+\begin{equation}\label{NonlinearVirtualWork}
+\int\limits_{\Omega_K} \tensor{\mathcal{R}}( \tensor{E}(\tensor{\hat u}(\point{U}))(\point{y},y^3) ) \cdot  
+D\tensor{E}(\tensor{\hat u}(\point{U}))[\point{V}](\point{y},y^3)\sqrt{g(\point{y},y^3)}\,\mathrm{d}\Omega_K = \mathcal{Q}_K(\point{U},\point{V}) 
+\end{equation}
+for all kinematically admissible $\point{V}$,
+with the second Piola-Kirchhoff stress field 
+$\tensor{\Sigma}(\cdot)= \tensor{\mathcal{R}}(\tensor{E}(\tensor{\hat u}(\point{U}))(\cdot))$ 
+being found as the derivative $\tensor{\mathcal{R}}(\tensor{E})\cdot\tensor{H} = DW(\tensor{E})[\tensor{H}]$.
+
+%The statement of the principle of virtual work follows
+%formally from seeking a minimizer of the three-dimensional potential energy
+%\[ J(\point{U}) = \mathcal{U}(\point{U}) - Q(\point{U}) \]
+%with $Q(\point{U}) \equiv Q_{3D}(\tensor{\hat u}(\point{U}))$ giving the work done by external forces as expressed over the undeformed configuration
+%in terms of the functional $Q_{3D}$ of the 3-D energy principle. 
+%Similarly, the strain energy $\mathcal{U}(\point{U}) \equiv \mathcal{U}_{3D}(\tensor{\hat u}(\point{U}))$ is expressed elementwise as
+%\begin{equation}\label{NonlinearEnergyPrinciple}
+%\mathcal{U}_K(\point{U}) = 
+%\int\limits_{\Omega_K} W(\tensor{E}(\tensor{\hat u}(\point{U}))(\point{y},y^3))\,\sqrt{g(\point{y},y^3)}\mathrm{d}\point{y}\mathrm{d}y^3,  
+%\end{equation}
+%with $W:\mathrm{Sym}\rightarrow\mathbb{R}$ giving the strain-energy density and
+%$g(\point{y},y^3)$ denoting the determinant of three-dimensional metric tensor. 
+%The contribution to the principle of virtual work can then be expressed as
+%\begin{equation}\label{NonlinearVirtualWork}
+%\int\limits_{\Omega_K} \tensor{\mathcal{R}}( \tensor{E}(\tensor{\hat u}(\point{U}))(\point{y},y^3) ) \cdot  
+%D\tensor{E}(\tensor{\hat u}(\point{U}))[\point{V}](\point{y},y^3)\sqrt{g(\point{y},y^3)}\,\mathrm{d}\Omega_K = DQ(\point{U})[\point{V}] 
+%\end{equation}
+%for all kinematically admissible $\point{V}$,
+%with the second Piola-Kirchhoff stress field 
+%$\tensor{\Sigma}(\cdot)= \tensor{\mathcal{R}}(\tensor{E}(\tensor{\hat u}(\point{U}))(\cdot))$ 
+%being found as the derivative $\tensor{\mathcal{R}}(\tensor{E})\cdot\tensor{H} = DW(\tensor{E})[\tensor{H}]$.
+
+A truly two-dimensional variational formulation follows by using (\ref{simplified_3d_strain}) in connection with 
+(\ref{NonlinearEnergyPrinciple}) and performing the integration over the thickness of the shell.
+In the integration, we have chosen to neglect terms of $O(d/R_\alpha)$ in order to simplify the final statement of 
+the 2-D version of the principle of virtual work. When the restriction (\ref{RRN_expansion_in_y3}) is employed,
+after some reduction the strain energy over $K$ may be expressed as 
+\begin{equation}\label{total_shell_energy}
+\begin{split}
+\mathcal{U}_K(\point{U}) = &\frac{E d}{2(1-\nu^2)}\int\limits_K \Big\{\nu[\varepsilon_{11}(\point{U})+\varepsilon_{22}(\point{U})]^2 + 
+(1-\nu)\sum_{\alpha,\beta=1}^2 [\varepsilon_{\alpha\beta}(\point{U})]^2\Big\}\sqrt{a}\, dK \\ 
+&+\frac{E d(1-\nu)}{2(1+\nu)(1-2\nu)}\int\limits_K \Big\{\varepsilon_{33}(\point{U})+
+\frac{\nu}{1-\nu}[\varepsilon_{11}(\point{U})+\varepsilon_{22}(\point{U})]\Big\}^2\sqrt{a}\, dK \\
+&+\frac{E d}{1+\nu}\int\limits_K  [(\varepsilon_{13}(\point{U}))^2 + (\varepsilon_{23}(\point{U}))^2]\sqrt{a}\, dK \\
+&+\frac{E d^3}{24(1-\nu^2)}\int\limits_K \Big\{\nu[\rho_{11}(\point{U})+\rho_{22}(\point{U})]^2 + 
+(1-\nu)\sum_{\alpha,\beta=1}^2 [\rho_{\alpha\beta}(\point{U})]^2\Big\}\sqrt{a}\, dK \\
+&+\frac{E d^3}{12(1+\nu)}\int\limits_K  [(\rho_{13}(\point{U}))^2 + (\rho_{23}(\point{U}))^2]\sqrt{a}\, dK
+\end{split}
+\end{equation}
+with $a$ being the determinant of the metric surface tensor.
+
+
+
+\subsection{Formulation in terms of the Cartesian components}
+%\subsection{Compatibility relations}
+
+The component-free expressions for strains (the component-freeness should be understood with respect to the displacements) 
+enable the approximation of shell equations directly in terms of the orthogonal Cartesian components of the vector 
+fields (\ref{shell_vector_unknowns}). The variables of the shell solver are therefore the Cartesian components 
+with respect to the global frame.
+
+If one considers rotation-like deformations caused by moment loads, it is seen that
+more intuitive rotation-like variables might follow by writing the displacement as (cf.\ (\ref{expansion_in_y3}) under
+the constraint (\ref{RRN_expansion_in_y3}))
+\begin{equation}
+\tensor{\hat{u}} %(\point{y},y^3)
+\equiv \tensor{v} - y^3[\tensor{a}_3\times\tensor{\theta}+(\tensor{\theta}\cdot\tensor{a}_3) \tensor{a}^3]
+- \frac{1}{2}(y^3)^2(\tensor{\psi}\cdot\tensor{a}_3)\tensor{a}^3,
+\end{equation}
+so that the parts of first order in $y^3$ are related by
+\[ \tensor{\beta}\times\tensor{a}_3 = \tensor{a}_3\times\tensor{\theta}\times\tensor{a}_3, \quad
+\tensor{\beta}\cdot\tensor{a}_3 = \tensor{\theta}\cdot\tensor{a}_3.    \]
+If this option is chosen, in addition to the global components of the mid-surface displacement, 
+the global variables of the model are the component fields
+\[ \theta_k = \tensor{\theta} \cdot \tensor{i}_k,  \]
+%\[ [\tensor{a}_3\times\tensor{\theta}+(\tensor{\theta}\cdot\tensor{a}_3) \tensor{a}^3] \cdot \tensor{i}_k, \]
+where $\tensor{i}_k$ are the basis vectors of the global frame.
+
+
+
+%While finite element approximation of 2-D shell equations is usually considered in a circumstance
+%where the entire shell is described by using a single chart $\tensor{\varphi}:\overline\omega \rightarrow \point{E}^3$,
+%with $\overline\omega \subset\mathbb{R}^2$ partitioned into finite elements, 
+%here we however have a situation where each element is associated with an independent chart. Thus, 
+%in order to make this approach practical, we need to
+%define appropriate compatibility relations between local finite element approximations, which are constructed to be
+%functions of the elementwise coordinates $y^\alpha$ of the sets $K$. To this end,
+%it is convenient to assume a set of global degrees of freedom which correspond to the components of a spatial displacement 
+%field and its directional derivatives in the normal direction with respect to the constant basis vectors associated with 
+%the global coordinate frame. The set of global degrees of freedom is thus selected such that they determine 
+%the nodal values of $\tensor{v}^{(k)}$ as being 
+%the following vectors and directional derivatives associated with the spatial displacement field
+%\begin{equation}\label{vector_dofs}
+%\begin{split}
+%\tensor{v}^{(0)}(\point{y}_k) &= \tensor{u}(\point{p}_k,0), \quad \\ 
+%\tensor{v}^{(1)}(\point{y}_k) &= -D\tensor{u}(\point{p}_k,0)[\tensor{d}_k], \quad \\
+%\tensor{v}^{(2)}(\point{y}_k) &= -D^2\tensor{u}(\point{p}_k,0)[\tensor{d}_k,\tensor{d}_k],
+%\end{split}
+%\end{equation}
+%where $\point{y}_k$ denotes a node on $K$, with $\point{p}_k = \pointfm{\varphi}_K(\point{y}_k)$ the corresponding point
+%in the physical space, and $\tensor{d}_k = \tensor{a}_3(\point{y}_k)$
+%gives the unit normal to the mid-surface at point $\point{p}_k$. 
+
+
+\subsection{Strain reduction operators vs.\ high-order approximations}
+
+Efficient and reliable finite element discretization of shell equations is a challenging task
+and unsettled questions still remain. Shell problems can exhibit different types of asymptotic
+behaviour when the shell thickness tends to zero \cite{CB11}. A great challenge for a finite element designer
+is to work out a formulation which works for all possible asymptotic scenarios. 
+An ultimate challenge would be to accompany the method with a mathematical error analysis
+covering the full versatility of shell problems. 
+
+For the above reasons
+applying standard finite elements is not an option unless basis functions of high degree 
+(the $p$-version of FEM) are used,
+as standard low-order methods are not suitable for approximating fields with negligible
+membrane and transverse shear strains (such case corresponds a bending-dominated asymptotic behaviour).
+This relates to a computational trouble known as finite element locking.
+To obtain better low-order methods, the shell solver of Elmer employs strain reduction operators 
+which are applied to the membrane and transverse shear strains and designed, in the first place, to relax 
+constraints that arise in the case of bending-dominated problems. 
+Currently the strain reduction operators have been worked out only for the lowest-order
+approximation (a 3-node triangle or 4-node quadrilateral) under the restriction 
+(\ref{RRN_expansion_in_y3}).
+
+Approximation with hierarchic $p$-elements can also be applied, but also in this case
+the computational surface model is based on the surface reconstruction
+derived from information about the surface position and the director vector
+at the nodes of a background mesh. At the moment the internal surface
+reconstruction is based on mapped polynomials of degree 3, so the accuracy is
+not expected to be optimal for all element orders, since geometric errors
+eventually dominate the error. Numerical over-stiffness due to locking can
+however be treated effectively by using finite elements of a sufficiently high
+order, so even a non-optimal approximation combination might improve the solution
+if the dominating error is caused by locking. Note that the high-order version
+does not apply any strain reduction operators to alleviate locking, so with this
+approach increasing the polynomial order is the only way to handle locking.
+The $p$-approximation does not necessitate using the restriction 
+(\ref{RRN_expansion_in_y3}).
+
+
+
+\section{Specifying surface data}
+
+In order to improve the approximation of the shell mid-surface,
+the shell solver needs information about the director vector. As alternatives the nodal director data
+can be read from a file, or it can be associated with an ordinary Elmer variable {\tt ''Director''}
+that has been solved before executing the shell solver. It should be noted that parallel versions of 
+file formats used in connection with reading from files do not exist yet,
+so at the moment parallel computation is possible only when the director field is made available as the Elmer
+variable {\tt ''Director''}. 
+
+The nodal director data can be formatted into special data files in
+two ways. The first option is to write a file {\tt mesh.director} which
+lists the director at the nodes in a similar way as nodes are defined in the file {\tt mesh.nodes}.
+That is, the contents of the file {\tt mesh.director} should be organized as
+\begin{verbatim}
+n1 dx dy dz
+n2 dx dy dz
+ ...
+nn dx dy dz
+\end{verbatim}
+The first integer is the identification number for the node followed by three real numbers
+which are the components of the director with respect to the global coordinate frame.
+The file should be located in the same place as the standard mesh files.
+
+The second option is to provide a file {\tt mesh.elements.data} which should define the nodal 
+director in elementwise manner and associate the name {\tt 'director'} with this data.
+Thus, if just the director data is given,
+the contents of the file should be arranged as
+\begin{verbatim}
+element: element_id_1
+director: dx_1 dy_1 dz_1 ... dx_n dy_n dz_n
+end
+element: ...
+...
+end
+\end{verbatim}
+Here the nodewise ordering of the director data on lines starting with {\tt director:} must correspond to 
+that of the {\tt mesh.elements} file. Also this file should be located in the same place as the standard mesh files.
+It is noted that 
+a file {\tt mesh.elements.data} is considered first in priority. Optionally, given a file
+{\tt mesh.director}, the solver can write the director data as elementwise property to a file whose format conforms 
+with a file {\tt mesh.elements.data}. The elementwise data contained in {\tt mesh.elements.data} may generally be
+discontinuous over adjacent finite elements. 
+
+One way to create the Elmer variable {\tt ''Director''} is to utilize the solver {\tt NormalSolver}
+that uses the background mesh for the computation of the normal vector. This approach can compromise the accuracy
+of the geometry model but allows parallel computation. For special cases where the dependency
+of the director on the global coordinates is known, a slight modification of the {\tt NormalSolver}
+module might be enough for obtaining both an accurate approximation of the director and having
+the option to run the shell solver in parallel. 
+
+
+\section{Combined analysis with beam sections}
+
+If the mesh contains also one-dimensional elements, these lower-dimensional elements
+can be used to define additional stiffeners by treating them as elastic beams.
+The combined model can be assembled in the case of both linear and nonlinear analysis, but
+the deformation of beam sections is always computed according to the linear theory as
+described in the Model~\ref{BeamModelChapter} chapter of this manual. 
+
+The model parameters of the beam model are named as described in the Model~\ref{BeamModelChapter} 
+chapter and their values are read from material sections, so elementwise organized data cannot yet be given. 
+In particular one of the principal directions of the beam cross section (the $y_3$-axis) can be given by 
+specifying the value of the keyword {\tt Director}.
+
+The shell model does not inherently recognize a moment around the shell director (normal) of the mid-surface, 
+while the beam formulation which is used employs the full resultant couple (moment) 
+vector with three components. To cope with this discrepancy, the beam stiffness matrix is manipulated before
+assembling into the global stiffness matrix in such a way that the resultant couple vector cannot have a component 
+with respect to the director vector of the beam. The beam and shell directors are now defined independently, 
+but it is natural to construct the combined model so that the shell and beam directors agree in places where 
+the domains of the two models intersect.
+
+
+\section{A formulation with drilling degrees of freedom}\label{drilling_degrees_of_freedom_sec}
+
+If the shell mid-surface is not smooth, the modelling of normal strain via the equation
+\[ \gamma_{33}(\point{U}) = -\tensor{\beta}\cdot \tensor{a}_3  \]
+is not straightforward, since the director cannot be defined uniquely at a joint where the ambiguity occurs.
+In this case, additional constraint equations would be needed
+in order to handle the discontinuity. It appears that an alternate formulation based on
+using drilling degrees of freedom has a relative merit that such problems may be treated
+more easily without introducing new constraint equations.
+
+The energy expression for the formulation with drilling degrees of freedom is similar to
+(\ref{total_shell_energy}), but now the second term in the right-hand side of (\ref{total_shell_energy})
+is replaced by
+\begin{equation}
+  \frac{\xi_D E d}{1+\nu}\int\limits_K \Big [\theta_3 - \frac{1}{2} \partial_1 v_2 +
+  \frac{1}{2} \partial_2 v_1 \Big ]^2 \sqrt{a}\, dK
+\end{equation}
+so that the sixth unknown $\theta_3$ may be related to an angular momentum balance condition~\cite{IA92},
+with $\xi_D$ an adjustable parameter.
+It is noted that in this formulation the approximation of the displacement is reduced to the traditional form
+\begin{equation}
+\tensor{\hat{u}}
+\equiv \tensor{v} - y^3 \tensor{a}_3\times\tensor{\theta}
+\end{equation}
+by using a simplified treatment of transverse deformations. The formulation with drilling degrees of freedom
+have been implemented only in the case of linear shell theory.
+
+
+
+
+\section{Keywords} 
+
+\sifbegin
+
+\sifitemnt{Simulation}{}
+  \sifbegin
+  \sifitem{Coordinate System}{String Cartesian 3D}
+  The coordinate system should be selected to be three-dimensional, although 
+  basis functions for computation correspond to 2-D finite elements.
+  \sifend
+
+\sifitem{Material}{mat id}
+The following keywords relate to specifying the shell thickness and material parameters.
+  \sifbegin
+  \sifitem{Shell Thickness}{Real}
+  The thickness $d$ of the shell is specified with this keyword.
+  \sifitem{Poisson Ratio}{Real} 
+  Poisson's ratio is given by using this keyword.
+  \sifitem{Youngs Modulus}{Real} 
+  This keyword specifies the value of Young's modulus.
+  \sifitem{Density}{Real} 
+  This keyword is used for defining the density of the material.
+  \sifitem{Rayleigh Damping Alpha}{Real}
+  This specifies a coefficient to activate mass-proportional damping. 
+  \sifend
+
+
+\sifitemnt{Solver}{solver id}
+  \sifbegin
+  \sifitem{Equation}{String} 
+  A describing name for the solver. 
+  \sifitem{Procedure}{File "ShellSolver"\ "ShellSolver"}
+  The name of the solver subroutine.
+  \sifitem{Variable}{String Deflection[U:3 DNU:3]}
+  The name of the solver variable can be chosen freely (but it must be used consistently elsewhere).
+  The default variable is {\tt Deflection[U:3 DNU:3]} which is thus suitable for the model
+  derived under the restriction (\ref{RRN_expansion_in_y3}). Then the first three components of 
+  the solver variable define the mid-surface displacement field
+  $\tensor{v}^{(0)}$ (the default variable name {\tt U}), while the rest are related to the vector $\tensor{v}^{(1)}$
+  (the default variable name {\tt DNU}). The variables always correspond to the orthogonal Cartesian components
+  with respect to the global coordinate frame.
+  \sifitem{Variable DOFs}{Integer}
+  The value of this can be either 6 or 9. The value 9 can be used only when $p$-elements are applied.
+  The value 6 is given by default.
+  \sifitem{Rotate DOFs}{Logical}
+  If the six-component model is used, this keyword can be given in order to employ
+  the Cartesian components of the vector field $\tensor{\theta}$ as model variables.
+  \sifitem{Drilling DOFs}{Logical}
+  In the case of linear shell theory, this can be be used to activate the formulation with
+  drilling degrees of freedom described in Section~\ref{drilling_degrees_of_freedom_sec}.
+  \sifitem{Large Deflection}{Logical}
+  By default the nonlinear equations are solved.
+  With the value being {\tt False}, the linearized strain tensor is employed.
+  \sifitem{Eigen Analysis}{Logical}
+  Eigenanalysis based on the linearized model can be done if this keyword is given the value {\tt True}.
+  \sifitem{Displace Mesh}{Logical}
+  If this keyword is given the value {\tt True}, the mesh is mapped to represent the deformed configuration.
+  The formulation of the total Lagrangian type is nevertheless used, so the shell problem is posed over
+  the undeformed configuration. In the case of eigenanalysis this keyword is not supported.
+  \sifitem{Nonlinear System Convergence Tolerance}{Real}
+  The ratio of the 2-norm of the nonlinear system residual to the 2-norm of the initial right-hand side vector
+  is always used as the stopping criterion for the nonlinear iteration. This keyword specifies the stopping
+  tolerance for the Newton iteration to solve the nonlinear system.
+  \sifitem{Linear System Convergence Tolerance}{Real}
+  It should be noted that each linearized problem solved during the nonlinear iteration gives an increment
+  $\Bfm{\delta}\point{U}^{k+1}=\point{U}^{k+1}-\point{U}^{k}$ to the previous iterate. Therefore, except for
+  the case of solving the linear shell model ({\tt Large Deflection = False}), a rather mild stopping tolerance 
+  may often be used for the linear systems without affecting the progress of the nonlinear iteration.
+  \sifitem{Mesh Reparameterization}{Logical}
+  If the value {\tt True} is given, the solver does not apply the internal surface reconstruction
+  which depends on given director data, but it expects a third-order nodal mesh of the physical 
+  mid-surface. In this case, all geometric information is derived directly from the mesh, so no
+  user-supplied information about the shell director is needed. At the moment 
+  no numerical tricks are then applied to handle numerical over-stiffness (locking),
+  but the basic third-order approximation may give reasonable results if the 
+  shell is not very thin. 
+  \sifitem{Skip Surface Reconstruction}{Logical}
+  If the value {\tt True} is given, the solution of some special cases can be performed 
+  such that the mathematical formulation is given over a two-dimensional (planar) reference domain which
+  is utilized to give a global parametrization of the mid-surface by lines of curvature coordinates.
+  In this case, the approximation should be done by using $p$-elements.
+  \sifitem{Strain Reduction Operator}{Integer}
+  This keyword specifies the choice of strain reduction operators. If this keyword is not given,
+  the solver switches to a method which has been found to give the best results for 
+  benchmark cases considered during the development.
+  \sifitem{Drilling Stabilization Parameter}{Real}
+  This keyword may be used to define the value of $\xi_D$ for the formulation with
+  drilling degrees of freedom.
+  \sifend
+
+
+\sifitemnt{Body Force}{bf id}
+  \sifbegin
+  \sifitem{Normal Pressure}{Real}
+  The value of this keyword should give the sum of normal tractions applied to the upper and 
+  lower faces of the shell at $y^3=\pm d$. If the shell model is nonlinear, 
+  this is the normal surface force per unit area of the deformed surface. In this case the normal
+  to the deformed mid-surface and the area are computed by using the previous iterate.
+  \sifend
+
+\sifitem{Boundary Condition}{bc id}
+The Dirichlet conditions for the components of $\tensor{v}^{(0)}$ and $\tensor{v}^{(1)}$ can be given 
+in the standard manner. In addition, the resultant force vector $\tensor{N}$ and the resultant couple 
+vector $\tensor{M}$ can be specified to give a mechanical load on a curve c which
+lies on the mid-surface in its reference configuration and may be represented as $c=\point{f}(I)$, with $I \subset \mathbb{R}$.
+This gives rise to a contribution 
+  \[ \int\limits_I \tensor{N}(\point{f}(s)) \cdot \tensor{v}^{(0)}(\point{f}(s))\, \mathrm{dc}(\point{f}(s)) +
+     \int\limits_I \tensor{M}(\point{f}(s)) \cdot \tensor{v}^{(1)}(\point{f}(s))\, \mathrm{dc}(\point{f}(s)) \]   
+to the linear functional of the shell problem.
+Note that by default the components of all data vectors are defined with respect to the global 
+coordinate frame. 
+  \sifbegin
+  \sifitem{U i}{Real}
+  If the default variable name is used, then, with {\tt i=1,2,3}, Dirichlet BCs for the components of 
+  the mid-surface displacement $\tensor{v}^{(0)}$ can be given.
+
+  \sifitem{DNU i}{Real}
+  If the default variable name is used, then, with {\tt i=1,2,3}, Dirichlet BCs for the components of 
+  $\tensor{v}^{(1)}$ can be given.
+
+  \sifitem{Resultant Force i}{Real}
+  This keyword may be used to give the components of the resultant force $\tensor{N}$ measured per 
+  unit length of a curve $c$ on the mid-surface. 
+
+  \sifitem{Resultant Couple i}{Real}
+  This keyword may be used to give the components of the resultant couple $\tensor{M}$ measured per 
+  unit length of a curve $c$ on the mid-surface. 
+
+  \sifitem{Dead Loads}{Logical}
+  By default giving constant values for $\tensor{N}$ or $\tensor{M}$ creates ``dead loads'' 
+  whose orientation is fixed with respect to the global frame.
+  Giving the value {\tt False} for this keyword alters the meaning of the resultant force and couple loads
+  such that their orientation follows the deformation of lines of curvature, with the direction of the first
+  component following the deformation of the coordinate curve corresponding to the smallest curvature in 
+  the undeformed configuration. Then {\tt Resultant Force 3} generally gives an edge-load in the direction of
+  normal to the deformed mid-surface.
+
+  \sifitem{Spring i}{Real}
+  With {\tt i=1,2,3}, this keyword may be used to create a resultant force which is proportional
+  to the displacement along the {\tt i}{\it th} coordinate direction. With {\tt i=4,5,6}, 
+  one may generate a resultant couple which is proportional
+  to the ({\tt i-3}){\it th} component of $\tensor{v}^{(1)}$ with respect to the global frame.
+
+  \sifitem{Mass i}{Real}
+  This keyword, with {\tt i=1,2,...,6}, may be used to assemble an additional mass or a moment of inertia.
+  The first three components are related to translational DOFs, while the remaining components
+  are related to the DOFs which determine $\tensor{v}^{(1)}$; cf.\ the indexing convention 
+  used in connection with {\tt Spring i}.
+ 
+  \sifend
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
