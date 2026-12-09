@@ -4,8 +4,10 @@ ElmerFEM Documentation
 Note: Full documentation compiled from this repository is available in: \
 https://elmercsc.github.io/elmerfem-manuals/
 
-* This repository includes the source files for building the complete Elmer documentation.
-  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual, Elmer Tutorials and Get Started manual are provided.
+* This repository includes the source files for building the Elmer manuals and tutorials listed below.
+  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, MATC Manual, ElmerGUI Manual, Elmer Overview,
+  Elmer Tutorials and Get Started manual are provided, together with the TeX Start and TeX Template guides.
+  The TeX sources for ElmerParamManual and ElmerProgrammersTutorial are not part of this repository.
 * The documentation here is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), see the file LICENSE.
 * Elmer Models Manual and ElmerSolver Manual were held in a closed repository until Dec 2026. They
   are provided here under the same license, but CSC additionally withholds the copyright so that the documentation
