@@ -2,14 +2,17 @@ ElmerGUI manual and tutorials
 =============================
 
 * This repository includes the source files for building most of the Elmer documentation.
-* ElmerSolver Manual, ElmerGrid Manual, ElmerGUI Manual and Elmer Tutorials are provided.
-* Elmer Models Manual is still not in open repository.
+  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual and Elmer Tutorials are provided.
 * The documentation here is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), see the file LICENSE.
+* Elmer Models Manuals and ElmerSolver manuals have been held in a closed repository till Dec 2026. They
+  are also provided under the same license but additionally CSC witholds the copyright such that the documentation
+  may be provided under different licences in the future. 
 
 Content of the directories
 --------------------------
 
 * elmersolver - latex input files to build ElmerSolver manual
+* models - latex input files to build Elmer Models Manual
 * elmer-getstart - Get Started with Elmer document
 * elmergui - latex input files to build ElmerGUI manual
 * tex-start - getting started with TeXworks and editing manuals

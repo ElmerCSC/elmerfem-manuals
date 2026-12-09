@@ -1,7 +1,7 @@
 #!/bin/sh 
 # make the documentation ready to be included in directory "doc" in nic.
 
-modules="elmersolver elmergui tutorials-CL tutorials-GUI elmer-getstart tex-start tex-template elmergrid matc overview"
+modules="elmersolver models elmergui tutorials-CL tutorials-GUI elmer-getstart tex-start tex-template elmergrid matc overview"
 for m in $modules; do
   cd $m && make manual && make install && make clean && cd ..
 done
