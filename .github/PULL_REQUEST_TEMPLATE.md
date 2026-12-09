@@ -18,12 +18,13 @@
 
 ## License, authorship and credits
 - [ ] I am the author of this contribution, or have the right to submit it, and agree that it is licensed under the same terms as the files it modifies or adds (CC BY-SA 4.0, see `LICENSE.md`)
+- [ ] **ElmerSolver manual only.** This contribution adds to or changes the ElmerSolver manual (`elmersolver/`). In that case I additionally assign the copyright of my contribution to CSC - IT Center for Science Ltd. (CSC), which may license, publish and relicense it, together with the rest of the ElmerSolver manual, under terms of its choice. If the assignment is not possible under the law that applies to me, I instead grant CSC an exclusive, irrevocable, perpetual, worldwide, royalty-free license with the right to sublicense and relicense, and I keep the right to be credited. I am entitled to make this assignment (for example, my employer has no claim to the contribution). <!-- Leave unchecked if the PR does not touch elmersolver/. -->
 - [ ] I would like to be listed in `CREDITS` as: <!-- Name, role/modules, optional affiliation. Leave empty to be listed in AUTHORS only by commit history. -->
 
 ## AI assistance
 <!-- Using AI tools is welcome. Please be open about it; the human submitter remains responsible for the contribution. -->
 - [ ] No AI tools were used
-- [ ] AI tools were used (tool/model and extent, e.g. "Claude Code, drafted the module and test; I reviewed and ran all tests"):
+- [ ] AI tools were used (tool/model and extent, e.g. "<assistant/model>, drafted the text; I reviewed and checked all of it"):
 - [ ] I have read and understood all documentation
 
 ## Related issues / forum threads
