@@ -104,6 +104,7 @@ The initialization file for ElmerGUI is located in {\tt ELMERGUI\_HOME/edf} (or,
 You may change the default behavior of ElmerGUI by editing this file. For example, to turn off the splash screen at start up, change the value of the tag {\tt <splashscreen>} from 1 to 0. To change the background image, enter a picture file name in the {\tt <bgimagefile>} tag. The {\tt <autoview>} and {\tt <automesh>} tags control whether the geometry is shown and meshed automatically after opening an input file, and {\tt <deflection>} sets the deflection used in surface triangulation. The {\tt max\_*} tags are deprecated and no longer limit the number of model objects.
 
 \chapter{ElmerGUI material database}
+\label{app:materials}
 
 The file {\tt ELMERGUI\_HOME/edf/egmaterials.xml} defines the material database for ElmerGUI. The
 format of this file is the following:
@@ -156,10 +157,11 @@ and extrapolated in the tangent direction outside the domain. The number of poin
 the interpolant may be arbitrary. 
 
 \chapter{ElmerGUI definition files}
+\label{app:edf}
 
-The directory {\tt ELMERGUI\_HOME} contains a subdirectory called ``edf''. This is the place where all ElmerGUI definition files (ed-files) reside. Additional definition files supplied with ElmerGUI are stored in the {\tt edf-extra} subdirectory and may be loaded from there. The definition files are XML-formatted text files which define the contents and appearance of the Model menu.
+The directory {\tt ELMERGUI\_HOME} contains a subdirectory called ``edf''. This is the place where all ElmerGUI definition files (ed-files) reside. Additional definition files supplied with ElmerGUI are stored in the {\tt edf-extra} subdirectory and may be loaded from there. The definition files are XML-formatted text files which define the contents and appearance of the Model menu. The mechanisms for loading extra files are described in Section~\ref{sec:edflist-intro}.
 
-The ed-files are loaded iteratively from the edf-directory once and for all when ElmerGUI starts. Later, it is possible to view and edit their contents by choosing
+The ed-files are loaded iteratively from the edf-directory when ElmerGUI starts. Files in {\tt edf-extra} are not loaded automatically, except when a project that uses them is opened. Later, it is possible to view and edit the contents of the active definitions by choosing
 \menu{File}{Definitions...}
 
 An ed-file has the following structure:
@@ -222,19 +224,24 @@ The basic structure of a [Widget block] is the following:
 <Parameter Widget="Edit"> 
    <Name> My edit box </Name>
    <Type> Integer </Type>
+   <DefaultValue> 1 </DefaultValue>
+   <SifName> My sif keyword </SifName>
    <Whatis> Meaning of my edit box </Whatis>
+   <StatusTip> Short status bar help </StatusTip>
 </Parameter>
 ...
 <Parameter Widget="CheckBox">
    <Name> My check box </Name>
    <Type> Logical </Type>
+   <DefaultValue> True </DefaultValue>
    <Whatis> Meaning of my check box </Whatis>
+   <Activate> /My equation/Solver/Some edit </Activate>
 </Parameter>
 ...
 <Parameter Widget="Combo"> 
    <Name> My combo box </Name> 
    <Type> String </Type>
-   <Item> <Name> My 1st item </Name> </Item>
+   <Item Type="Active"> <Name> My 1st item </Name> </Item>
    <Item> <Name> My 2nd item </Name> </Item>
    <Item> <Name> My 3rd item </Name> </Item>
    <Whatis> Meaning of my combo box </Whatis>
@@ -242,15 +249,42 @@ The basic structure of a [Widget block] is the following:
 \end{verbatim}
 \end{footnotesize}
 
-There are five types of widgets available:
+Besides the tags shown above, the following are recognized:
 \begin{itemize}
- \item Label (informative text)
- \item CheckBox (switches)
- \item ComboBox (selection from list)
- \item LineEdit (generic variables)
- \item TextEdit (multi-line text)
+ \item {\tt SifName} gives the keyword name that is written to the solver input
+       file when it differs from the label shown in the GUI.
+ \item {\tt DefaultValue} gives the initial value of an edit box or the initial
+       state of a check box.
+ \item {\tt StatusTip} is the short help text shown in the status bar, while
+       {\tt Whatis} is the longer text shown by the What's This help.
+ \item {\tt Activate} names a widget that becomes enabled (or visible) when the
+       current widget is set, and {\tt Deactivate} names one that is disabled.
+       The path is the full definition path of the other widget.
+ \item The attributes {\tt Enabled="False"} and {\tt Visible="False"} can be
+       used to start a widget disabled or hidden.
+ \item A combo box item with {\tt Type="Active"} is selected by default.
 \end{itemize}
-Each widget must be given a name and a variable type: logical, integer, real, or  string. It is also a good practice to equip the widgets with tooltips explaining their purpose and meaning as clearly as possible.
+
+An optional top-level {\tt <ALL>} block may precede the {\tt <PDE>} blocks. Its
+{\tt Equation}, {\tt Material} and other sections are added to every equation,
+which is how the common \textbf{Active} and \textbf{Priority} fields are
+defined. The name of the PDE itself is stored both in the {\tt Name} attribute
+of the {\tt <PDE>} element and in its own {\tt <Name>} element.
+
+There are five types of widgets available; the names in parentheses are the
+values of the {\tt Widget} attribute used in the XML file:
+\begin{itemize}
+ \item Label (informative text, {\tt Label})
+ \item CheckBox (switches, {\tt CheckBox})
+ \item ComboBox (selection from list, {\tt Combo})
+ \item LineEdit (generic variables, {\tt Edit}; this is also the default if the
+       attribute is omitted)
+ \item TextEdit (multi-line text, {\tt TextEdit})
+\end{itemize}
+Each widget must be given a name and a variable type: {\tt Logical}, {\tt
+Integer}, {\tt Real}, or {\tt String}. It is also a good practice to equip the
+widgets with tooltips explaining their purpose and meaning as clearly as
+possible.
 
 Below is a working example of a minimal ElmerGUI definition file. It will add ``My equation'' to the equation tabs in the Model menu, see Figure~\ref{fig_equations}. The file is called ``sample.edf'' and it should be placed in {\tt ELMERGUI\_HOME/edf}.
 
@@ -298,6 +332,69 @@ Below is a working example of a minimal ElmerGUI definition file. It will add ``
 \end{figure}
 
 More sophisticated examples with different tags and attributes can be found from the XML-files in  {\tt ELMERGUI\_HOME/edf}.
+
+\section{Definition files shipped with ElmerGUI}
+\label{sec:edflist}
+
+The following definition files are loaded automatically from the {\tt edf}
+directory. The table gives the equation names (the names shown on the tabs of
+the Equation and Material windows) defined by each file.
+
+\begin{center}
+\begin{footnotesize}
+\begin{tabular}{|l|p{0.58\textwidth}|}
+\hline
+File & Equation names \\
+\hline
+{\tt edf.xml} & General (common parameters and the {\tt <ALL>} block) \\
+{\tt electrostatics.xml} & Electrostatics \\
+{\tt heatequation.xml} & Heat Equation \\
+{\tt helmholtz.xml} & Helmholtz Equation \\
+{\tt linearelasticity.xml} & Linear Elasticity \\
+{\tt meshdeform.xml} & Mesh Deformation \\
+{\tt navier-stokes.xml} & Navier-Stokes \\
+{\tt resultoutput.xml} & Result Output \\
+\hline
+\end{tabular}
+\end{footnotesize}
+\end{center}
+
+The files in the {\tt edf-extra} directory are not loaded automatically. They
+define the following additional equations:
+
+\begin{center}
+\begin{footnotesize}
+\begin{tabular}{|l|p{0.58\textwidth}|}
+\hline
+File & Equation names \\
+\hline
+{\tt advection-diffusion.xml} & Advection Diffusion Equation \\
+{\tt advection-reaction.xml} & AdvReact \\
+{\tt coilsolver.xml} & CoilSolver \\
+{\tt divergencesolver.xml} & DivergenceSolver \\
+{\tt elasticplate.xml} & Elastic Plates \\
+{\tt fluxsolver.xml} & FluxSolver \\
+{\tt freesurface.xml} & Free Surface \\
+{\tt k-epsilon.xml} & K-Epsilon \\
+{\tt magnetodynamics.xml} & MgDyn, MgHarm, MgDynPost \\
+{\tt magnetodynamics2d.xml} & MgDyn2D, MgDyn2DHarmonic, MgDyn2DPost \\
+{\tt model-pde.xml} & Model PDE \\
+{\tt nonlinearelasticity.xml} & Nonlinear Elasticity \\
+{\tt poissonboltzmann.xml} & PoissonBoltzmann \\
+{\tt reynolds.xml} & Reynolds Equation \\
+{\tt richards.xml} & Richards Equation \\
+{\tt saveline.xml} & Save Line \\
+{\tt savematerials.xml} & Save Materials \\
+{\tt savescalars.xml} & Save Scalars \\
+{\tt shellsolver.xml} & Shell Equations \\
+{\tt sst-k-omega.xml} & SST-K-Omega \\
+{\tt statcurrent.xml} & StatCurrent \\
+{\tt vectorhelmholtz.xml} & VecHelm, VecHelmPost \\
+{\tt vorticitysolver.xml} & VorticitySolver \\
+\hline
+\end{tabular}
+\end{footnotesize}
+\end{center}
 
 \newpage
 

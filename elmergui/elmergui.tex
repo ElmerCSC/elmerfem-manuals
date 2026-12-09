@@ -101,6 +101,9 @@ Once the build process has finished, the program is installed in {\tt <prefix>/b
 definition files in {\tt <prefix>/share/ElmerGUI/edf}. ElmerGUI finds the definition files
 relative to the executable, but if needed their location can be given with the environment
 variable {\tt ELMERGUI\_HOME}, which should point to the directory containing {\tt edf}.
+Sample geometry files are installed in {\tt <prefix>/share/ElmerGUI/samples}, grouped in
+subdirectories named after the input format ({\tt grd}, {\tt gmsh}, {\tt step}, {\tt in2d},
+{\tt stl}, \ldots).
 Add the binary directory to {\tt PATH}:
 \begin{verbatim}
 $ export ELMERGUI_HOME=/usr/local/share/ElmerGUI
@@ -110,6 +113,58 @@ The program is launched by the command
 \begin{verbatim}
 $ ElmerGUI
 \end{verbatim}
+
+\section{Command-line options}
+\label{sec:cmdline}
+
+When started from a terminal, ElmerGUI accepts the following options (the same
+list is printed by {\tt ElmerGUI -h} or {\tt ElmerGUI --help}):
+\begin{center}
+\begin{tabular}{lp{0.62\textwidth}}
+{\tt -h}, {\tt --help} & Print the usage text and exit. \\
+{\tt -i} {\it file} & Read the geometry input file {\it file} and start meshing
+immediately, as if the file had been opened from the File menu. \\
+{\tt -o} {\it dir} & After meshing, save the Elmer mesh files in directory
+{\it dir}. \\
+{\tt -nogui} & Do not show the main window. Meshing still runs, and the program
+exits when meshing has finished. \\
+{\tt -e} & Exit when meshing has finished. \\
+{\tt -tq} {\it value} & Use {\it value} as the Tetgen quality metric (default
+1.414). Only affects the tetlib generator. \\
+\end{tabular}
+\end{center}
+
+The options {\tt -o}, {\tt -e} and {\tt -nogui} are acted upon when the mesh
+generator finishes, so they are normally used together with {\tt -i}. A typical
+batch run that only generates a mesh is
+\begin{verbatim}
+$ ElmerGUI -nogui -i geometry.grd -o mesh -e
+\end{verbatim}
+Note that this mode does not create an ElmerGUI project file and does not
+generate a solver input file from the model definitions: the {\tt .sif} file
+that is written together with the mesh is simply the current contents of the
+Solver Input File window, which is empty in a fresh batch run. Use the graphical
+user interface (or {\tt Sif}$\rightarrow${\tt Generate}) when a complete project
+is needed.
+
+\section{Auxiliary programs}
+
+Two optional helper programs are built from the top level of the source tree
+when the corresponding CMake options are enabled:
+\begin{itemize}
+ \item {\tt ElmerGUIlogger} ({\tt -DWITH\_ELMERGUILOGGER=TRUE}) is a small
+       launcher that starts ElmerGUI as a child process and collects its
+       standard output and standard error in an ``ElmerGUI log window''. The
+       log can be saved with \textbf{File}$\rightarrow$\textbf{Save as...} or
+       printed, which is useful when reporting a crash or a meshing problem.
+ \item {\tt ElmerGUItester} ({\tt -DWITH\_ELMERGUITESTER=TRUE}) is an
+       ``ElmerGUI installation tester''. It checks the environment variables
+       {\tt ELMER\_HOME}, {\tt ELMERGUI\_HOME}, {\tt ELMER\_POST\_HOME},
+       {\tt PATH} and {\tt LD\_LIBRARY\_PATH}, verifies that the expected
+       executables are present, and can start ElmerSolver, ElmerPost,
+       ElmerGrid and Tetgen to check that they work.
+\end{itemize}
+Both are standalone Qt programs and are installed in {\tt <prefix>/bin}.
 
 %Later, it is possible to update ElmerGUI by the following commands within the build directory:
 %\begin{verbatim}
@@ -171,9 +226,16 @@ boundaries. It is possible to use one of the following mesh generators:
  \item Tetgen (optional)
  \item Netgen (built-in)
 \end{itemize}
-The default import filter and mesh generator is ElmerGrid. Tetgen is an optional
-module, which may or may not be available depending on the installation (installation and
-compilation instructions can be found from Elmer's source tree in {\tt misc/tetgen\_plugin})
+ElmerGrid is used automatically for its native formats ({\tt .grd}, {\tt .FDNEUT},
+{\tt .inp}, {\tt .msh}, {\tt .mphtxt}, {\tt .plt} and {\tt .unv}). Tetgen (the
+``tetlib'' generator) is an optional module, which may or may not be available
+depending on the installation (installation and compilation instructions can be
+found from Elmer's source tree in {\tt misc/tetgen\_plugin}). Netgen (``nglib'')
+is built in. In the default configuration the preferred generator is Netgen; the
+preference is consulted when both Tetgen and Netgen can handle the same file
+format, which in practice means {\tt .stl} files. Files with the suffixes
+{\tt .off}, {\tt .ply}, {\tt .poly}, {\tt .smesh} and {\tt .mesh} are always
+meshed with Tetgen, and {\tt .in2d} files always with Netgen.
 
 An import filter or a mesh generator is selected automatically by ElmerGUI when a geometry
 input file is opened:
@@ -190,6 +252,21 @@ Once the input file has been opened, it is possible to modify the mesh parameter
 and remesh the geometry for better accuracy or computational efficiency. The mesh parameters
 can be found from $Mesh \rightarrow Configure...$. The control string for Tetgen
 has been discussed and explained in detail in Tetgen's user guide \cite{TetgenHome}.
+
+The Configure dialog has one group for each generator. The \textbf{Preferred
+generator} radio buttons choose between {\tt tetlib}, {\tt nglib} and {\tt elmergrid};
+this choice is mainly significant for {\tt .stl} input, as described above. For
+{\tt tetlib} the \textbf{String} field holds the control string passed to Tetgen.
+Its default is {\tt nnJApVq1.414}, where the last number is the quality metric;
+the value can be changed with the command-line option {\tt -tq} (Section
+\ref{sec:cmdline}). For {\tt nglib} the fields are \textbf{Max H} (maximum
+element size in model units; the default 1000000 is in effect no limit),
+\textbf{Fineness} (default 0.5) and \textbf{Bgmesh} (an optional background mesh
+file that gives a local target mesh size). For {\tt elmergrid} the \textbf{String}
+field holds the command-line options, by default {\tt -autoclean -relh 1.0}. The
+\textbf{Defaults} button restores the built-in values. Note that a change in the
+Configure dialog only takes effect when the geometry is meshed again with
+\menu{Mesh}{Remesh}.
 
 \begin{table}
 	\caption{Input files and capabilities of the mesh generators.}
@@ -246,6 +323,12 @@ Elmer mesh files may be loaded and/or saved by opening the mesh directory from t
 \noindent and/or
 \menu{File}{Save as...}
 
+\noindent \menu{File}{Save...} writes the mesh files, the current solver input
+file and {\tt ELMERSOLVER\_STARTINFO} to the current output directory without
+asking for it again; \menu{File}{Save as...} asks for a new directory first.
+Closing the main window also saves to the current output directory (or asks for
+one if none has been set).
+
 \section{Project files}
 
 An ElmerGUI project consists of a project directory containing Elmer mesh files and an xml-formatted 
@@ -283,7 +366,51 @@ The contents of a typical project directory are the following:
 	\end{verbatim}
 \end{footnotesize}
 
+The geometry input file (and other files with the same base name) is copied into
+the project directory when the project is saved. Saving the project also writes
+the current contents of the Solver Input File window as {\tt case.sif} and
+creates {\tt ELMERSOLVER\_STARTINFO}, so the directory is immediately usable by
+ElmerSolver.
+
 \chapter{Model definitions}
+
+\section{Equation definition files}
+\label{sec:edflist-intro}
+
+The contents of the dynamic menus (Equations, Materials, Body forces, Initial
+and Boundary conditions) are generated from XML files called equation
+definition files, or ed-files. The format is described in Appendix~\ref{app:edf}.
+The files in {\tt ELMERGUI\_HOME/edf} are loaded automatically every time
+ElmerGUI starts; the files in {\tt ELMERGUI\_HOME/edf-extra} are not. The
+latter contain definitions that are less commonly needed, such as
+magnetodynamics, k-epsilon, shell and additional post-processing solvers. A
+complete list of the files shipped with ElmerGUI and the equation names they
+define is given in Section~\ref{sec:edflist}.
+
+An extra definition file can be taken into use in three ways:
+\begin{itemize}
+ \item append it for the current session with \menu{File}{Definitions...} and
+       the \textbf{Append} button in the definition editor;
+ \item copy or move it to the {\tt edf} directory so that it is loaded
+       automatically at the next start; or
+ \item add it to a new project in the \menu{File}{New project...} dialog,
+       which lists the files in {\tt edf-extra}.
+\end{itemize}
+An appended definition is only available to equation and material dialogs that
+are created after the append operation. Therefore extra definition files should
+be loaded before the equations are set up, as also noted in several of the GUI
+tutorials.
+
+The \menu{File}{Definitions...} entry opens the \emph{Elmer Definitions File
+editor}. It shows the active definitions as a tree and provides buttons for
+opening and appending files, adding and removing items, previewing the
+definitions, collapsing or expanding the tree, saving the combined definitions
+with \textbf{Save as}, and closing the editor. Changes made in the tree are kept
+in memory for the current session; use \textbf{Save as} if they should be
+written to a file. When an existing project is loaded, ElmerGUI scans the saved
+solver names and automatically appends the corresponding files from
+{\tt edf-extra}, so a project that uses an extra solver can be reopened without
+appending the file by hand.
 
 \section{Setup menu}
 
@@ -292,6 +419,31 @@ The general setup menu can be found from
 \noindent This menu defines the basic variables for the ``Header'', ``Simulation'',
 and ``Constants'' blocks for a solver input file. The contents of these blocks have
 been discussed in detail in the SolverManual of Elmer \cite{ElmerHome}.
+
+The \textbf{Header} page contains the keyword checking level, the mesh directory
+(by default the current directory), the include path, the results directory and a
+free-text field that is copied verbatim into the Header block.
+
+The \textbf{Simulation} page defines the simulation type (steady state,
+transient or scanning), the maximum output level, the coordinate system
+(Cartesian, axi-symmetric or cylindric symmetric), the time-stepping method and
+BDF order, the timestep intervals and sizes, the output intervals and the
+coordinate mapping. It also contains \textbf{Coordinate Scaling}, which may be
+used to scale the geometry (a single value scales all directions equally, e.g.\
+0.001 converts millimetres to metres), and \textbf{Angular Frequency}, which is
+used by harmonic solvers. The solver input file name (default {\tt case.sif})
+and the post-processing file name (default {\tt case.vtu}) are set here.
+If the post file ends in {\tt .vtu}, ElmerSolver automatically adds an internal
+ResultOutputSolver instance when it reads the file. The page also has controls
+for calculating the number of mesh pieces and for comparing it with a desired
+value; the result is printed in the solver log window. A free-text field is
+copied verbatim into the Simulation block.
+
+The \textbf{Constants} page sets the physical constants written to the Constants
+block: gravity vector, Stefan--Boltzmann constant, permittivity and permeability
+of vacuum, Boltzmann constant and unit charge. Each has a default value in SI
+units, and a free-text field is again copied verbatim.
+
 
 \begin{figure}[htb]
 \begin{center}
@@ -326,6 +478,13 @@ methods and parameters can be selected and tuned in Solver Settings Window (Figu
 The name of the PDE-system is defined in the line edit box with label ``Name''. After pressing
 the OK-button, the equation remains visible and editable under the Model menu. 
 It is also possible to show and edit the Equation Window by double clicking the name of the equation under ``Equation'' item in Object Browser.
+
+Every solver tab contains an \textbf{Active} check box, which includes the
+solver in the equation set, and a \textbf{Priority} field, which orders the
+generated {\tt Solver} blocks. A larger priority value places the solver earlier
+in the solver input file and therefore makes it execute earlier; the default
+priority is zero. This is used, for example, to compute a flow field before a
+coupled heat equation, or a primary field before its post-processing solver.
 
 \begin{figure}[htb]
 \begin{center}
@@ -374,6 +533,14 @@ SHIFT-key while double clicking one of its surfaces (or simply double clicking t
 A Body Property Editor will then appear,
 listing all possible attributes that can be apply to the selection. The Body Property Editor will show up also by double clicking the body name under ``Body'' item in the Object Browser. 
 
+The Material window also has a \textbf{Material library} button. It opens a
+browser of predefined materials from {\tt egmaterials.xml} (Appendix~\ref{app:materials}).
+Selecting a material and pressing \textbf{Ok}, or double clicking it, copies its
+parameter values into the current material definition. The library can load
+another library file with \textbf{Append}; additional material libraries placed
+in {\tt edf-extra} are listed in the file selector if they use the material
+library format.
+
 \vskip2mm
 
 {\bf Note}: The value of density should always be defined in the ``General'' tab. This
@@ -399,12 +566,13 @@ remains constant 20 above 373 degrees.
 	\end{center}
 \end{figure}
 
-If the user presses SHIFT and F1, a tooltip for the active widget will be displayed as shown in Figure \ref{fig:tooltip}.
+If the user presses SHIFT and F1, the What's This help text for the active
+widget will be displayed as shown in Figure \ref{fig:tooltip}.
 
 \begin{figure}[htb]
 	\begin{center}
 		\includegraphics[scale=0.5]{images/tooltip.png}
-		\caption{Tooltips are shown by holding down the SHIFT and F1 keys.}
+		\caption{What's This help is shown by holding down the SHIFT and F1 keys.}
 		\label{fig:tooltip}
 	\end{center}
 \end{figure}
@@ -478,6 +646,22 @@ clicking a surface.}
 \end{center}
 \end{figure}
 
+\section{Model summary and clearing}
+
+\menu{Model}{Summary...} opens a read-only window with information about the
+current mesh and model. It lists the mesh and leading element dimensions, the
+number of nodes, volume, surface, edge and point elements, the number of
+elements of each element code, the bounding box, and the number of equations,
+materials, boundary conditions and body properties that have been defined. It
+also reports how many volume bodies and boundary bodies have been assigned
+properties and how many are still undetermined. The summary is useful for
+checking that a mesh was imported as expected and that every body has been
+given an equation and a material.
+
+\menu{Model}{Clear all} removes all equations, materials, body forces, initial
+conditions, boundary conditions and body/boundary property assignments from the
+model. The mesh itself is not deleted.
+
 \chapter{Utility functions}
 
 \section{Boundary division and unification}
@@ -522,7 +706,79 @@ several picture file formats:
 \section{View menu}
 
 The View menu provides several utility functions for controlling the visual behavior
-of ElmerGUI. The function names should be more or less self explanatory.
+of ElmerGUI. The function names should be more or less self explanatory. The
+menu is organized as follows:
+\begin{itemize}
+ \item \textbf{Full screen} (Ctrl+L) toggles full-screen mode.
+ \item \textbf{Surface mesh}, \textbf{Volume mesh} and \textbf{Sharp edges}
+       show or hide the surface element outlines, the volume mesh edges and the
+       detected sharp edges.
+ \item \textbf{Compass} shows or hides the coordinate axis indicator.
+ \item \textbf{Select all surfaces} and \textbf{Select all edges} select all
+       entities of the given type; \textbf{Hide/show selected} hides or shows
+       the current selection.
+ \item \textbf{Shade model} chooses flat or smooth shading.
+ \item \textbf{Projection} chooses an orthogonal or a perspective projection.
+ \item \textbf{Numbering} shows or hides surface element, edge element and node
+       numbers, as well as boundary and body indices.
+ \item \textbf{Lights and colors} contains the GL lighting controls, the
+       background, surface, edge, surface mesh, sharp edge and selection
+       colors, and switches for coloring the model by boundary or by body.
+ \item \textbf{Show all} and \textbf{Reset model view} restore the default
+       view.
+ \item \textbf{Cad model...} opens the interactive CAD viewer (Section
+       \ref{sec:cadview}), when ElmerGUI has been compiled with Open CASCADE
+       support.
+ \item \textbf{2D modeler...} opens the experimental 2D geometry editor
+       (Section \ref{sec:twodmodeler}).
+ \item \textbf{Show Object Browser} shows or hides the Object Browser, from
+       which equations, materials, body forces, initial conditions, boundary
+       conditions and bodies can be selected and edited. The Object Browser is
+       normally visible at the left edge of the main window.
+\end{itemize}
+
+\subsection{2D modeler}
+\label{sec:twodmodeler}
+
+\menu{View}{2D modeler...} opens a separate window titled ``ElmerGUI 2D modeler
+(experimental)'' for drawing two-dimensional geometries. The geometry is built
+from points connected by spline curves. The File menu has \textbf{Open...} and
+\textbf{Save as...} for the native {\tt .in2d} format, and \textbf{Quit}. The
+Edit menu inserts and deletes points and curves. The View menu controls the
+visibility of points, splines, tangents, point and spline numbers and material
+numbers, and contains \textbf{Fit to window}. In the drawing area, the left
+mouse button moves points, the right mouse button pans and the mouse wheel
+zooms.
+
+The saved {\tt .in2d} file uses the spline curve format that the Netgen (nglib)
+mesh generator understands, so it can be opened in the main ElmerGUI window and
+meshed there. The modeler itself does not generate a mesh and is marked
+experimental.
+
+\subsection{CAD model viewer}
+\label{sec:cadview}
+
+When ElmerGUI has been compiled with Open CASCADE support ({\tt WITH\_OCC}), the
+CAD geometry files {\tt .brep}, {\tt .step}, {\tt .stp}, {\tt .iges} and
+{\tt .igs} can be opened. The CAD viewer is opened automatically after such a
+file has been read (unless {\tt autoview} is disabled in {\tt egini.xml}) and
+can also be opened at any time with \menu{View}{Cad model...}. It displays the
+triangulated surfaces of the model and lets the user inspect the geometry before
+meshing. Clicking a face toggles its colour and prints the face number to the
+terminal.
+
+The viewer has \menu{File}{Reload geometry} and \menu{File}{Quit}, and
+\menu{Model}{Preferences...} opens the geometry input preferences. The
+\textbf{Surface triangulation} group sets the \textbf{Deflection} (the largest
+allowed distance between the true surface and the triangulation, 0.0005 in the
+dialog by default, relative to the model size), the \textbf{Feature angle}
+(default 30 degrees) and whether vertex points are merged. The \textbf{Volume
+tetrahedralization} group sets the maximum and minimum element size ({\bf Max.
+h}, default 0.1, and {\bf Min. h}, default 0.005, relative to the model size)
+and whether the mesh size on the surfaces is restricted by the STL density. The
+same deflection can also be set with the {\tt <deflection>} tag in {\tt
+egini.xml}; the shipped file uses 0.00025. The triangulated surface is then handed to Netgen for volume
+meshing, so Open CASCADE support also implies that ElmerGUI is built with VTK.
 
 \chapter{Solver input files}
 
@@ -550,7 +806,7 @@ method is
 \noindent In this way, also the current mesh and project files get saved in the
 same directory, avoiding possible inconsistencies later on.
 \vspace{3mm}\\
-{\bf Note}: The previous versions of ElmerGUI automatically generated (i.e. overwrote) solver input file when saving or loading the project or mesh and it was inconvenient when manually modifying solver input file. Current version of ElmerGUI does not generate solver input file automatically when saving/loading project or mesh.
+{\bf Note}: Older versions of ElmerGUI automatically regenerated (i.e.\ overwrote) the solver input file when the project or mesh was saved or loaded, which was inconvenient when the file had been edited manually. The current version does not regenerate the file from the model definitions in those situations; saving the project writes the current contents of the Solver Input File window, and loading a project reads the existing {\tt .sif} file back into that window. Use \menu{Sif}{Generate} whenever the model definitions have changed and the file should be regenerated.
 
 \chapter{Solution and post processing}
 
@@ -601,7 +857,27 @@ These buttons are shown in Figure \ref{fig:quickbuttons}.
 		\label{fig:quickbuttons}
 	\end{center}
 \end{figure}
+\section{Compiling user source code}
+
+\menu{Run}{Compiler...} compiles a user-written Elmer solver or user function
+source file ({\tt .f90}) into a shared library. It is currently implemented only
+on Windows, where it invokes the {\tt elmerf90} wrapper shipped with Elmer and
+writes a {\tt .dll} next to the source file; the compilation output is shown in
+the solver log window. On other platforms the menu entry is disabled and the
+action reports that it is not implemented. Elsewhere, use {\tt elmerf90}
+directly from a terminal.
+
 \section{Post processing}
+
+The entries in the Run menu depend on how ElmerGUI was compiled. \textbf{Start
+ParaView} is available when {\tt WITH\_PARAVIEW} is set and starts ParaView with
+the result file of the current project. \textbf{Start ElmerVTK} is available
+when {\tt WITH\_VTK} is set and starts the built-in VTK postprocessor; when
+Open CASCADE support is requested, VTK is enabled automatically, but a plain
+default build has {\tt WITH\_VTK} off and therefore no ElmerVTK entry.
+\textbf{Show convergence} is available when {\tt WITH\_QWT} is set (the default)
+and toggles the convergence monitor. The ElmerPost entries are present in all
+builds but only launch the discontinued ElmerPost program.
 
 If the path settings are set properly, and ElmerGUI has been compiled with
 {\tt WITH\_PARAVIEW}, it can call Paraview directly from
