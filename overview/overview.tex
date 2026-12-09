@@ -116,7 +116,7 @@ of degree $k \le 3$ (1D and 2D) or $k \le 2$ (3D).
   \item Adaptivity in 2D and 3D, including mesh adaptation with MMG and ParMMG and repartitioning with Zoltan
   \item Optimization, including parameter optimization and SIMP topology optimization
   \item Lua expressions and user-defined functions in the solver input file
-  \item Parallel I/O and coupling through ADIOS2/Fides, NetCDF, XIOS and OpenFOAM interfaces
+  \item Parallel I/O and coupling through ADIOS2/Fides, NetCDF, XIOS and OpenFOAM interfaces, plus an experimental parallel-only XDMF/HDF5 writer in \texttt{misc/xdmf}
   \item BEM solvers (without multipole acceleration)
 \end{itemize}
 
@@ -486,6 +486,20 @@ section of the command file, and it was read by ElmerPost.
 The file is used mainly for visualization purposes.
 ElmerPost has been discontinued and the file format is retained mainly for backward compatibility.
 Many people have written their own workflows using this simple ascii format. 
+
+\sifitem{Experimental XDMF/HDF5 result files}{*.xmf, *.h5}
+The directory \texttt{misc/xdmf} contains an experimental, parallel-only result writer module,
+\texttt{XdmfWriter.f90}, which is not compiled by the normal Elmer build. It is a user-compiled
+module: compile it with \texttt{elmerf90} and the HDF5 Fortran libraries (adapt
+\texttt{misc/xdmf/compile.sh} to the local HDF5 installation) and load it with
+\texttt{Procedure = "XdmfWriter" "XdmfWriter"}. The writer stores the data in
+\texttt{<base>.h5} and an XML description in \texttt{<base>.xmf}, where \texttt{<base>} is set with
+\texttt{Base File Name} (default \texttt{results}). Fields are selected with
+\texttt{Scalar Field n} and \texttt{Vector Field n}, and
+\texttt{Single Precision = Logical True} selects single-precision reals. Only
+\texttt{ElmerSolver\_mpi} is supported. ParaView can open the \texttt{.xmf} file, which references
+the \texttt{.h5} data. The directory also contains sample solver input files
+(\texttt{steadystate.sif}, \texttt{transient.sif} and \texttt{elasticity.sif}).
 
 \sifitem{ElmerGrid mesh definition file}{*.grd}
 This file is used to define 1D, 2D or 3D structured meshes. 
