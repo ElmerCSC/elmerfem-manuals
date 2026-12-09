@@ -185,8 +185,8 @@ be linked to the main program on request. These solver modules are installed in
 \texttt{share/elmersolver/lib}, while the \texttt{libelmersolver} library itself is
 installed in \texttt{lib/elmersolver}. ElmerSolver searches for a module in the current
 directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in
-\texttt{\$ELMER\_HOME/share/elmersolver/lib}), and additionally in
-\texttt{ELMER\_MODULES\_PATH}.
+\texttt{\$ELMER\_HOME/share/elmersolver/lib}, or in the compiled-in install location if
+\texttt{ELMER\_HOME} is unset), and additionally in \texttt{ELMER\_MODULES\_PATH}.
 When the solver is compiled with MPI support, the executable is called
 \texttt{ElmerSolver\_mpi}; on Unix the name \texttt{ElmerSolver} is a symbolic link to it,
 and on Windows it is installed as a copy under the generic name. A build without MPI
