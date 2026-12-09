@@ -14,13 +14,13 @@ associated with the independent program executable ElmerSolver.
 \section{Basic concepts}
 \label{SinglePhysics}
 
-The models handled by Elmer may generally be stationary or evolutionary, with nonlinearities possible in both the cases.
+The models handled by Elmer may generally be stationary or evolutionary, with nonlinearities possible in both cases.
 Starting from the weak formulation of the problem,
 finite element approximation and advancing in time with implicit methods are 
 typically applied 
 % in the context of the weak formulation of the problem 
 in order to obtain the computational version of the model. 
-In the simplest case of single-physics models we are then lead to solving equations
+In the simplest case of single-physics models we are then led to solving equations
 \begin{equation}\label{single_physics_model}
 F(u) = 0,
 \end{equation}
@@ -54,7 +54,7 @@ available. In addition, relaxation is conventionally offered as a way to enable 
 where the basic nonlinear iteration fails to produce convergence. Given the current nonlinear iterate
 $u^{(m)}$ and a computed correction $\delta u^{(m)}$ to the approximation, 
 the new nonlinear iterate is then defined by
-\[ u^{(m+1)} = u^{(m)} + \lambda^{(m)} \delta^{(m)},  \]
+\[ u^{(m+1)} = u^{(m)} + \lambda^{(m)} \delta u^{(m)},  \]
 where $\lambda^{(m)}$ is an adjustable parameter referred to as the relaxation parameter.
 
 
@@ -73,14 +73,14 @@ contained in $u_i$ are associated with the finite element expansion of either
 the stationary solution or the evolutionary solution at a time level $t=t_k$.
 
 The fully discrete version of the coupled model leads to handling a problem of the form
-\begin{eqnarray}\label{TemplateMultiphysicsProblem}
-%\begin{split}
-F_1(u_1,u_2,\ldots,u_N) &=& 0, \nonumber \\
-F_2(u_1,u_2,\ldots,u_N) &=& 0, \nonumber \\
-\cdots & \\ 
-F_N(u_1,u_2,\ldots,u_N) &=& 0. \nonumber
-%\end{split}
-\end{eqnarray}
+\begin{equation}\label{TemplateMultiphysicsProblem}
+\begin{split}
+F_1(u_1,u_2,\ldots,u_N) &= 0, \\
+F_2(u_1,u_2,\ldots,u_N) &= 0, \\
+&\vdots \\
+F_N(u_1,u_2,\ldots,u_N) &= 0.
+\end{split}
+\end{equation}
 If all the constituent models are linear, the problem (\ref{TemplateMultiphysicsProblem})
 corresponds to solving the linear system where the coefficient matrix is a $N \times N$
 block matrix. Otherwise (\ref{TemplateMultiphysicsProblem}) describes a nonlinear problem.
@@ -94,17 +94,15 @@ to handle new applications.
 To this end, the nonlinear Gauss-Seidel iteration is usually
 applied, so that the coupling of the models is resolved via generating new coupled system iterates
 $u^{(j)} = (u_1^{(j)},u_{2}^{(j)},\ldots, u_N^{(j)})$ as
-\begin{eqnarray}\label{NonlinearGS}
-%\begin{equation}
-%\begin{split}
-F_1(u_1^{(j)},u_2^{(j-1)}, u_3^{(j-1)},\ldots,u_N^{(j-1)}) &=& 0, \nonumber \\
-F_2(u_1^{(j)},u_2^{(j)}, u_3^{(j-1)}, \ldots,u_N^{(j-1)}) &=& 0, \nonumber \\
-\cdots & & \\ 
-F_N(u_1^{(j)},u_{2}^{(j)},\ldots, u_N^{(j)}) &=& 0. \nonumber
-%\end{split}
-%\end{equation}
-\end{eqnarray}
-It is noted that the $k$th discrete model description in (\ref{NonlinearGS}) depends implicitly only on 
+\begin{equation}\label{NonlinearGS}
+\begin{split}
+F_1(u_1^{(j)},u_2^{(j-1)}, u_3^{(j-1)},\ldots,u_N^{(j-1)}) &= 0, \\
+F_2(u_1^{(j)},u_2^{(j)}, u_3^{(j-1)}, \ldots,u_N^{(j-1)}) &= 0, \\
+&\vdots \\
+F_N(u_1^{(j)},u_{2}^{(j)},\ldots, u_N^{(j)}) &= 0.
+\end{split}
+\end{equation}
+It is noted that the $k$th discrete model description in (\ref{ComponentNGSUpdate}) depends implicitly only on 
 the coupled system iterate to its primary variable $u_k$, while the dependencies on the other constituent model variables
 are treated explicitly. This brings us to solving a nonlinear single-field problem
 \begin{equation}\label{ComponentNGSUpdate}
@@ -124,9 +122,7 @@ which would result from treating all constraints in
 iteration (\ref{NonlinearGS}) generally is case-dependent as convergence problems may occur in cases where
 a strong physical coupling is involved. Such problems are often best handled by methods which 
 treat all the constituent models in (\ref{TemplateMultiphysicsProblem}) simultaneously.
-Certain physical models available in Elmer indeed employ this alternate tightly coupled solution strategy. However, these models have
-initially been developed independently, as common Elmer utilities for creating tightly coupled iteration methods in a general
-manner are less developed. 
+Certain physical models available in Elmer indeed employ this alternate tightly coupled solution strategy. In addition, Elmer provides a generic block-matrix construct which enables the creation of tightly coupled solvers and block preconditioners; this is described in Chapter~\ref{GenericBlockMatrixConstruct}.
 
 To summarize, the following pseudo-code presentation describes the basic loosely coupled iteration scheme 
 employed by the solver of Elmer. This rough description may be helpful in summarizing what needs to be controlled 
@@ -217,8 +213,10 @@ finite elements have not been implemented yet which may limit the utility of the
 The way to define the high-degree approximation is based on the idea that
 a background mesh for representing the standard lowest-degree continuous finite element expansion 
 is first provided so that a specific element type definition in relation to elements present in the background mesh
-may then be given to enhance the approximation. 
-The same idea has been adapted to create other alternate finite element formulations.
+may then be given to enhance the approximation. Such a definition is given by the keyword
+\texttt{Element} in an equation or solver section, for example
+\texttt{Element = "p:2"} for a second-degree approximation or
+\texttt{Element = "p:1 b:1"} to add a bubble function. The same idea has been adapted to create other alternate finite element formulations.
 For example, finite element formulations which enhance the approximation defined on the 
 background mesh by a subscale approximation spanned by elementwise bubble basis functions
 can be obtained in this way. We note that this strategy is widely used in Elmer to
