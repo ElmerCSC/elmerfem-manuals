@@ -1,7 +1,7 @@
 ElmerFEM Documentation
 ======================
 
-Note: Full documentation compiled from this repository available in: \
+Note: Full documentation compiled from this repository is available in: \
 https://elmercsc.github.io/elmerfem-manuals/
 
 * This repository includes the source files for building the complete Elmer documentation.
