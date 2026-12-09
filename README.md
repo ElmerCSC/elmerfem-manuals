@@ -1,5 +1,9 @@
-ElmerGUI manual and tutorials
-=============================
+Documentation for ElmerFEM software suite
+=========================================
+
+Full documentation is available in pdf and zip formats in:
+https://elmercsc.github.io/elmerfem-manuals/
+
 
 * This repository includes the source files for building most of the Elmer documentation.
   ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual and Elmer Tutorials are provided.
