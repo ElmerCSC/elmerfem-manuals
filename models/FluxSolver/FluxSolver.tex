@@ -1,0 +1,143 @@
+\Chapter{Flux Computation}
+
+\modinfo{Module name}{\Idx{FluxSolver}}
+\modinfo{Module subroutines}{FluxSolver}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document edited}{Dec 15, 2020}
+
+
+\section{Introduction}
+
+This module is used to calculate the fluxes resulting usually from
+Poisson kind of equations. These include, for example, the heat equation,
+the electrostatic equation, and the pressure equation for Darcy's flow.
+There are also flux computation subroutines that are built in the solvers
+but this provides a generic approach that should be easy to combine with
+most solvers.
+
+\section{Theory}
+
+Given a potential $\phi$ it is often interesting to know its gradient or
+the resulting flux. The gradient may be computed from $\nabla \phi$.
+The flux resulting from a potential field is assumed to be
+proportional to the gradient. The
+proportionality coefficient $c$ may be conductivity, 
+permeability, diffusivity, etc., depending on the application field. 
+It may be a scalar or a tensor of second kind. 
+The flux may now be expressed as
+\begin{equation}
+  \vec{q} = -c \nabla \phi .
+  \label{eq:flux}
+\end{equation}
+For the heat equation the potential would thus be the temperature 
+and the conductivity would be the heat conductivity. 
+
+The magnitude of a flux (or gradient) may be defined as
+\begin{equation}
+  |q| = |\vec{q} \cdot \vec{q} | = | c \nabla \phi \cdot c \nabla \phi | 
+\end{equation}
+The computation of magnitude may be done before or after the numerical discretization
+giving slightly different results.
+
+
+\section{Implementation issues}
+
+The flux may be computed in many ways. Often for visualization purposes
+it suffices to take some nodal average of the element-wise computed
+fluxes. The most consistent method for flux computation is, however, 
+using the finite element method to solve the equation~(\ref{eq:flux}).
+The Galerkin method creates a diagonally dominated matrix equation
+that may be solved easily with iterative methods even with cheap
+preconditioners.
+
+The flux computation may be done component-wise so that each 
+component $q_i$, where $i=1\ldots\mbox{dim}$, is solved separately.
+This saves a significant amount of memory even though it slightly
+complicates the implementation. In the solver it is also possible to
+choose just one component as could be sometimes desirable.
+
+The main limitation of the current version is that it does not take 
+into account any boundary conditions. Therefore, if there is an internal 
+boundary over which the flux is not continuous, the calculated value does not 
+make sense.
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Flux Solver}
+\sifitemnt{Procedure}{File "FluxSolver"\ "FluxSolver"}
+\sifitem{Discontinuous Galerkin}{Logical}
+For discontinuous fields the standard Galerkin approximation enforces continuity which may be unphysical. 
+As a remedy for this, the user can enforce Discontinuous Galerkin (DG) formulation. Then the result may
+be discontinuous, and may even be visualized as such if the postprocessing format supports it.
+\sifitem{Average Within Materials}{Logical}
+This keyword enforces continuity within the same material in the DG discretization
+using the penalty terms of the DG formulation. 
+\sifitem{Calculate Flux}{Logical}
+This flag controls the computation of fluxes. The default is \texttt{False}.
+% ????  but its turned \texttt{True} if no other flag is not. 
+\sifitem{Calculate Flux Abs}{Logical}
+In conjunction with flux computation this flag may be used to compute the absolute 
+value of the flux vector. It requires that the previous flag is active.
+\sifitem{Calculate Flux Magnitude}{Logical}
+This flag can be used to compute the magnitude of the vector field. 
+Basically it is the same in continuous level
+as the previous but this requires less memory and solves the matrix equation only once. The
+downside is that even negative values may be introduced.
+\sifitem{Calculate Grad}{Logical}
+This flag turns on gradient computation. The default is \texttt{False}.
+\sifitem{Calculate Grad Abs}{Logical}
+In conjunction with gradient computation this flag may be used to compute the absolute 
+value of the gradient. It requires that the previous flag is active.
+\sifitem{Calculate Grad Magnitude}{Logical}
+This flag can be used to compute the magnitude of the gradient field. Basically it is the same in continuous level
+as the previous but this requires less memory and solves the matrix equation only once. The
+downside is that even negative values may be introduced.
+%
+\sifitem{Enforce Positive Magnitude}{Logical} 
+If this is active, then the negative values of the computed magnitude fields are a posteriori set to zero.
+%
+\sifitem{Target Variable}{String "Temperature"}
+This gives the name of the potential variable used to compute the gradient.
+By default the variable is \texttt{Temperature}.
+\sifitem{Flux Coefficient}{String "Heat Conductivity"}
+This gives the name of the proportionality coefficient to compute the flux.
+By default the coefficient is \texttt{Heat Conductivity}. 
+\sifend
+The resulting linear system is easily solved even without preconditioning. Fox example, the
+following linear system control may be applied. 
+\sifbegin
+\sifitemnt{Linear System Solver}{"Iterative"}
+\sifitemnt{Linear System Iterative Method}{"BiCGStab"}
+\sifitemnt{Linear System Preconditioning}{None}
+\sifitemnt{Linear System Max Iterations}{500}
+\sifitemnt{Linear System Convergence Tolerance}{1.0e-10}
+\sifend
+\sifend
+
+\section{Example}
+
+This example computes the diffusive heat flux in the whole domain after the whole
+solution has been performed. 
+\ttbegin
+Solver 3
+  Exec Solver = after all
+  Equation = "flux compute"
+  Procedure = "FluxSolver" "FluxSolver"
+  Calculate Flux = Logical True
+  Flux Variable = String Temperature
+  Flux Coefficient = String "Heat Conductivity"
+
+  Linear System Solver = "Iterative"
+  Linear System Iterative Method = "cg"
+  Linear System Preconditioning = ILU0
+  Linear System Residual Output = 10
+  Linear System Max Iterations = Integer 500
+  Linear System Convergence Tolerance = 1.0e-10
+End
+\ttend

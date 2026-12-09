@@ -1,0 +1,71 @@
+\Chapter{Isosurface extraction for reduced output}
+
+\noindent
+\modinfo{Module name}{\Idx{Isosurface}}
+\modinfo{Module subroutines}{IsosurfaceSolver}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{15.2.2011}
+%\modindo{Document edited}{15.2.2011}
+
+\section{Introduction}
+
+This subroutine extract isosurfaces from 3D meshes or isolines from 2D meshes. The intended use of the 
+routine is in heavy simulations where the standard output could result to an I/O bottle-neck. If the 
+desired isosurface is known in advance then this can be used to reduce the amount of data to be written. 
+The solver does not itself write the data. It is expected that there is some external strategy for writing the 
+data. It could, for example, be the \texttt{ResultOutputSolver} for VTK XML output.
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "Isosurface"}
+The name of the equation. This is actually not much needed 
+since there are no degrees of freedom associated with this solver.
+%
+\sifitem{Procedure}{File "Isosurface"\ "IsosurfaceSolver"}
+The name of the file and subroutine. 
+%
+\sifitem{Output Directory}{File}
+Specifies the name of the output directory. Output file name will be determined in the normal manner.  
+%
+\sifitem{Isosurface Variable}{String}
+The name of the variable for which the isosurface is determined. This must be a scalar variable.
+%
+\sifitem{Isosurface Values}{Real}
+The isosurface values used to extract the surfaces. If this is a vector then a number of isosurfaces will be defined.
+%
+\sifitem{Isosurface Values}{Real}
+The isosurface value used to extract the surfaces. For constant values this is the scalar variant of the previous keyword.
+However, this may also have a functional dependency on some scalar variable, such as time, for example. 
+%
+\sifitem{Variable i}{String}
+Name of the variable to be outputted on the isosurface (or isoline), \texttt{i}=$1,2,3,\ldots$
+\sifend
+\sifend
+
+\section{Example}
+
+This solver extracts the 1D isolines from 2D temperature field
+and stores them to a mesh called \texttt{isosurf} at the three given isosurface values. 
+If the original mesh would be 3D then the resulting isosurface mesh would be 2D.
+Note that if saving of results is desired then this solver should be performed prior to the saving of results.
+\ttbegin
+Solver 8
+  Exec Solver = after all
+  Equation = "isoline"
+  Procedure = "Isosurface" "IsosurfaceSolver"
+  IsoSurface Variable = Temperature
+  IsoSurface Values(3) = 0.25 0.5 0.75
+
+  Output Directory = isoline
+
+  Variable 1 = Temperature
+  Variable 2 = stream
+  Variable 3 = vorticity
+End
+\ttend

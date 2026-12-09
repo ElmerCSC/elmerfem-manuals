@@ -1,0 +1,342 @@
+\Chapter{FSI for FilmFlow}
+
+\modinfo{Module name}{\Idx{FilmCompressibility}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{16.2.2002}
+%\modindo{Document edited}{8.2.2006}
+
+%\section{Introduction}
+
+%When \Idx{fluid-structure interaction} (FSI) problems are 
+%solved with a loosely coupled
+%iteration strategy there is a risk of applying unphysical boundary 
+%conditions that lead to severe convergence problems.
+%The reason for this is that initially the 
+%fluid domain is unaware of the constraint of the structural
+%domain, and vice versa. If the iteration converges this 
+%discrepancy will be settled, but sometimes the initial 
+%phase is so ill posed 
+%that convergence is practically 
+%impossible to obtain~\cite{jarvinen01,formaggia00}.
+ 
+%The problem may be approached by applying the 
+%method of \Idx{artificial compressibility}
+%to the fluid-structure interaction.
+%Previously artificial compressibility has mainly been used as a trick 
+%to eliminate the pressure from the Navier-Stokes equations 
+%or to improve the convergence of the solution 
+%procedure~\cite{chorin97,rogers87,carter91}. 
+%Here the compressibility is defined so that it 
+%makes the fluid imitate the elastic response of 
+%the structure.
+
+%The method is best suited for cases where there is a direct
+%correspondence between the pressure and the volume. Inertial
+%forces and traction forces should be of lesser importance.
+%The method might, for example, boost up the modeling of
+%human arteries.
+
+
+\section{Theory}
+
+\subsection{Fluid-structure interaction}
+The theoretical model with some results is thoroughly presented in
+
+We look at the time-dependent fluid-structure interaction
+of elastic structures resting on a surface
+under the influence of gravity and incompressible fluid flowing under it. 
+The equations of momentum in the structural domain is
+\begin{equation}
+\rho\frac{\partial^2 \vec{u}}{\partial t^2} = \nabla\cdot \tau
++ \rho \vec{g} \, \, \mbox{in} \,\, \Omega_s,
+\end{equation}
+where $\rho$ is the density, 
+$\vec{u}$ is the displacement, $\vec{f}$ the applied 
+body force and $\tau=\tau(\vec{u})$ the stress tensor 
+that for elastic materials may 
+be locally linearized with $\vec{u}$.
+
+
+For the fluid fluid domain we use the reduced dimensional momentum equation
+\begin{equation}
+\gamma(\vec{v},p) \vec{v} = - \nabla p - \rho g \nabla h. \label{eq:filmflow1}
+\end{equation}
+where $\gamma$ depends on the type of the flow,
+and modified continuity equation for incompressible flow
+\begin{equation}
+  d \nabla\cdot\vec v + \vec{v} \cdot \nabla d +
+  \frac{c}{\Delta t} p^{(m)} = \frac{c}{\Delta t} p^{(m-1)},  \label{eq:filmflow2}
+\end{equation}
+where $\Delta t$ is timestep size, $m$ refers to the iteration count of the FSI iteration,
+and $c$ is the value of artificial compressibility.
+Equations (\ref{eq:filmflow1}) and (\ref{eq:filmflow2}) are solved from a monolithic system.
+At convergence the effect of the artificial compressibility $c$ vanishes.
+
+
+\subsection{Definition of artificial compressibility}
+
+Our goal is to define $c$ such that the convergence is robust and as fast as possible.
+For arterial flow simulations this has been succesfully been shown to be possible.
+There the analysis is based on either analytical or numerical ways to define an artificial compressibility
+from the following expression. 
+\begin{equation}
+  c = \frac{1}{V}\frac{dV}{dP}.
+\end{equation}
+
+The case under study is further complicated because
+\begin{itemize}
+\item The pressure can increase without any action on the elastic body until the gravity force is exceeded. Only then does the elastic body detach.
+  This means that the artificial compressibility cannot be linearized around zero pressure, but rather around the critical pressure
+  (or previous pressure). 
+\item Because the elastic body would fall due to gravity a contact model needs to be present at the FSI interface as well.
+\item The film flow is dramatically affected by the thickness of the cavity. Hence we don't have coupling of almost two
+  linear equations but coupling between extremely nonlinear equations.
+\item The body may have other material models that purely elastic one. This means that the optimal artificial compressibility
+  is not uniquely defined by just the displacement field, but may also depend on the history. We hope that this fact does
+  not destroy the convergence. 
+\end{itemize}
+  
+Starting from more simple problems we have demonstrated that if the elastic body with Youngs modulus $E$ and Poisson ratio $\nu$,
+is uniformly thick $h$, we can estimate $c$ from a simple beam theory with
+\begin{equation}
+  D = \frac{E h^3} {12(1-\nu^2)}
+\end{equation}
+and 
+\begin{equation}
+  k = D \frac{24 \cdot 16} {5 L^4}
+\end{equation}
+and
+\begin{equation}
+  c = \frac{1}{k} .
+\end{equation}
+Here the local spring constant $k$ depends on the elastic properties of a clamped beam but also on the imaginary width of the domain $L$.
+Some simple problems were succesfully solved with 
+this approach. This may have involved further add'hoc scaling of $c$.
+
+This simple approach has at least the following issues that make the constant value of artificial compressibility unsatisfactory
+\begin{itemize}
+\item We do not know $L$ before we have solved the problem. Using $L$ from field observations is not a satisfactory solution since
+  a different value could be optimal at different phases and locations of the simulation.
+\item If $c$ is present also where the cavity is in the initial small value the artificial compressibility dominates the continuity equation.
+  The pressure pulse will go very slowly requiring large number iterations and if not solved to extreme precision act as material drain.
+\end{itemize}
+When we design a non-constant field for $c$ we make the following assumptions and constraints to our model
+\begin{itemize}
+  \item We define $c$ using data from the current solution phase involving local displacement and pressure fields. 
+  \item Initial value of $c$ must be given since we do not any initial cavity solved which could be used in the approximation.
+  \item When the size of the cavity (in terms of area or volume) goes beyond critical value we use data from that and forget the initial guess.
+  \item We may introduce diffusion that smears the local data.
+  \item We may introduce inertia for $c$ such that abrupt changes are damped down.
+  \item Our ultimate criteria is convergence since at convergence effect of $c$ vanishes and all numerical crimes are forgiven.
+\end{itemize}
+    
+We start from the local input data for object separated by film layer of thickness $h$.
+If we could do linearization around zero, we could use the following
+\begin{equation}
+  c = \frac{1}{h}\frac{dh}{dp}.
+  \label{eq:artifcomp1}
+\end{equation}
+For the reduced dimensional continuity equation we integrate over the thickness and can thus remove  $h$ from the dominator. 
+We linearize the expression around the critical hydrostatic pressure $p_0 = \rho g h $ to be overcome and the initial cavity
+height at rest $h_0$.
+\begin{equation}
+  c = \frac{h-h_0}{p-p_0}.
+\end{equation}
+This could become singular so we have to eliminate division by zero. 
+\begin{equation}
+  c = \frac{h-h_0}{\max(p-p_0,p_{min})}.
+\end{equation}
+It probably makes sense that the minimum value for $p_{min}$ is some fraction of global maximum of $(p-p_0)$.
+We can also use two consecutivity timesteps to estimate $dh$ and $dp$ in equation ($\ref{eq:artifcomp1}$),
+\begin{equation}
+  c = \frac{h_i - h_{i-1}}{\max(p_i - p_{i-1},p_{min})} 
+\end{equation}
+but initial test were not encouriging. Also this would mean that the value of $c$ is lagging and we would need at least two
+converged timesteps to compute it. However, it is still an option. 
+
+An optimal way to compute estimate for $c$ would be to solve the actual elasticity equation with a variation $\delta p$ on the pressure
+load. Assuming that the matrix equation associated to the elasticity equation stays constant (very reasonable assumption)
+we could register the change in gap thickness $\delta h$ from teh solution. This would basically be just a variation of the previous
+case where instead of using consecutive timesteps we use variation on the pressure load. The challenge is that the state from which
+we compute the variation should be a converged one, and we also have to consider the type of additional load. Probably constant
+variation would be relatively ok. 
+
+
+
+Because we are solving distributed equations the local data may have variations that do not make sense.
+For example, we could have locally underpressure even though there is cavity, or we could have local overpressure without cavity.
+Hence we solve a smoother field $\tilde{c}$ from the following differential equation
+\begin{equation}
+ \left [ 1  -\nabla \cdot D \nabla \right ]   \tilde{c} = c
+\end{equation}
+The ideal value for diffusion coefficient $D$ here is so large that the $\tilde{c}$ field is relatively smooth but not so large that it would
+make $\tilde{c}$ extend too much to areas not yet opened. Without any diffusion we could just use local data and not need to solve a partial
+differential equation. (We continue calling both the initial and potentially smoothed field $c$).
+
+We do not introduce inertia in the equation above since we can do it afterwards using relaxation,
+\begin{equation}
+  c^{(m)} := (1-r) c^{(m-1)} + r(c^{(m)} - c^{(m-1)} )  
+\end{equation}
+As we do it a posteriori we can have different relaxation factor $r$ for values that are decreasing and values that are increasing.
+The motivation here is that an increasing value more likely to be newly introduced opening cavity.
+The relexation parameters are subject to testing. Ideally we would not need relaxation for this at all. 
+
+Note that the artifical compressibility field should be fixed during the timestep since if both $c$ and $p$ are changing then
+extra terms introduced in (\ref{eq:filmflow2}) do not vanish. It makes sense to resolve a new value at the end of a converged timestep and
+then use this refined value to solve the FSI problem on the next timestep. 
+
+
+\subsection{Approximation for initial guess}
+
+When we use the displacement and pressure fields to evaluate the artificial compressibility
+we are faced with a chicken-egg problem. Therefore we need some initial guess for the
+$c$ field. Let's assume we know the initial area of the cavity defined by a levelset
+function, $\phi$, where negative values indicate that we are within the cavity.
+
+We can compute the area of the cavity,
+\begin{equation}
+  A = \int (\phi < 0) \, dA  
+\end{equation}
+the effective thickness of the elastic object, 
+\begin{equation}
+  h_{eff} = \left [ \frac{1}{A} \int (\phi < 0) \, h^{-3} \, dA \right ]^{-1/3}
+\end{equation}
+and the effective maximum distance,
+\begin{equation}
+  R_{eff} = \sqrt{\frac{A}{\pi}}
+\end{equation}
+or
+\begin{equation}
+  \phi_{min} = \min{(\phi)}
+\end{equation}
+Flexural rigidity $D$ with Young's modulus $E$ and Poisson's ratio $\nu$ now yields,
+\begin{equation}
+D = \frac{E  h_{eff}^3}{12 (1-\nu^2)}.
+\end{equation}
+  Within the cavity we can now estimate the artificial compressibility assuming
+  circular plate with unit load, 
+\begin{equation}
+  c = \frac{R_{eff}^4}{64 D} \left [ 1 - \left ( \frac{\phi}{\phi_{min}} \right )^2 \right ]^2
+\end{equation}
+This estimate may be an improvement over simple constant value.   
+
+
+
+\subsection*{Keywords of FilmFlowSolver}
+
+The artificial compressibility $c$ would typically be computed together with \texttt{FilmFlowSolver} and
+some elasticity solver, both plate, shell solver and 3D elasticity are possible. 
+
+\sifbegin
+\sifitem{Material}{mat id}
+In the material section the compressibility model
+and the initial artificial compressibility field is given.
+\sifbegin
+\sifitem{Artificial Compressibility}{Equals "AC"}
+The value of artificial compressibility for filmflow solver. Here it is assumed to be a distributed 
+computed by the \texttt{FilmCompressibility} solver. 
+\sifend
+
+\sifend
+
+
+\subsection*{Keywords of FilmCompressibility}
+
+This solver implements the computation and updating of the $c$ field for artificial compressibility using
+the following keywords. Not all keywords have been very much used. 
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String FilmCompressibility}
+The name of the solver.
+\sifitem{Procedure}{File "FilmCompressibility" \\ "FilmCompressibility"}
+The subroutine for computing the compressibility field for the film solver.
+\sifitem{Variable}{String "AC inst"}
+The instantanous value of artificial compressibility field.
+By default the averaged field is called plain "AC".
+%
+\sifitem{Differential Mode}{Logical}
+By default we are linearizing artificial compressibility around the hydrostatic pressure and displacement. This keyword
+can be used to linearize the field using two consecutive timesteps and the associated differential.
+\sifitem{Pressure Variable Name}{String "Pressure"}
+We may give the name of the field that does the lifting. 
+Common value is also "FilmPressure".
+\sifitem{Height Variable Name}{String "Height"}
+We may give the name of the field that is associated to the height.
+Common value is also "Displacement 3".
+\sifitem{Use Gravity}{Logical} If we use gravity then the hydrostatic pressure is obtained using
+\texttt{Thickness}, \texttt{Ice Density} and \texttt{Gravity}. The plain \texttt{Density} would typically be associated with
+the fluid density!
+\sifitem{AC Diffusion}{Real} Diffusion coefficient $D$ associated to the solution of the $c$ field. If it is not
+given then the PDE will not be used at all. 
+\sifitem{AC Minimum Value}{Real} There can be a minimum value for the $c$ field that is used if we obtain too small values.
+\sifitem{AC Pressure Epsilon}{Real}
+When solving for the local estimate for $c$ we need a threshold to not divide by a small number.   
+This gives a absolute value for the pressure overhead. 
+\sifitem{AC Pressure Epsilon Relative}{Real}
+When solving for the local estimate for $c$ we need a threshold to not divide by a small number.   
+This gives it in relative terms related to the maximum pressure overhead. Default value is 0.01.
+\sifitem{AC Update Condition}{Real}
+If this is given and gets a negative value then the $c$ field is not updated. 
+\sifitem{AC Critical Area}{Real}
+If this is given and the lifted area is smaller than the critical area the $c$ field is not updated.
+\sifitem{AC Critical Volume}{Real}
+If this is given and the lifted volume is smaller than the critical area the $c$ field is not updated.
+\sifitem{AC Update Condition}{Real}
+If this is given and gets a positive value then the $c$ field is updated. 
+\sifitem{AC Relaxation Factor}{Real}
+If we are updating the $c$ field what relaxation factor to use. Default is 1. 
+\sifitem{AC Relaxation Factor Negative}{Real}
+If we are updating the $c$ field what relaxation factor to use when the field values get smaller. There is no proof that this
+would make any sense but just something to test if convergence problems arise. 
+\sifitem{AC Relaxation Factor Positive}{Real}
+If we are updating the $c$ field what relaxation factor to use when the field values get larger.
+\sifitem{AC Multiplier}{Real}
+When obtaining the suggested field for $c$ should we multiply it with some factor. Generally too small value of $c$ field
+leads to divergence and too large value to slower convergence. At optimum amplitude the number of FSI iterations is minimized. 
+It is to be expected that a value somewhat larger than one would improve the robustness. 
+\sifitem{Levelset Initialize}{Logical} Use a given levelset field to initialize the first $c$ field.
+This only works if we solve this equation before the elasticity and flow equations. 
+\sifend
+
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Gravity[4]}{Real}
+Direction and absolute value of gravity is needed if \texttt{Use Gravity} is on.
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Hydrostatic Pressure}{Real}
+We need hydrostatic pressure either given or computed internally when \texttt{Use Gravity} is set.
+This should be a local value on the interface associated with the thickness, density and gravity.
+Note that these should be the ones associated to the elastic body! If not given the following keywords
+should be availble. 
+\sifitem{Ice Density}{Real}
+Density used to compute the hydrostatic pressure of the solid. \texttt{Density} would typically be associated to the fluid. 
+\sifitem{Thickness}{Real}
+Thickness used to compute the hydrostatic pressure of the solid.
+\sifend
+
+\sifitemnt{Initial Condition}{ic id}
+\sifbegin
+\sifitem{AC}{Real}
+We should initialize the $c$ field value, for example, using elastic beam theory.
+\sifend
+
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{AC Inst}{Real}
+We may give Dirichlet condition to the $c$ field even though it is not required. No other
+types of BC's are possible to the $c$ field. 
+\sifend
+\sifend
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}
+\end{versiona}

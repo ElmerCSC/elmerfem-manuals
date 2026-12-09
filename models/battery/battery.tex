@@ -1,0 +1,454 @@
+\Chapter{Lithium-Ion Battery Model}\label{chap:battery}
+
+\modinfo{Module name}{\Idx{BatterySolver}}
+\modinfo{Module subroutines}{\Idx{SolidPhaseCons}, \Idx{ElectrolyteCons}, \Idx{SolidPhasePot}, \Idx{ElectrolytePot}, \Idx{BatteryPost}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back, Timo Uimonen}
+\modinfo{Document authors}{Timo Uimonen, Joel Songok, Peter R{\aa}back}
+\modinfo{Document edited}{March 2nd 2020}
+
+
+
+\section{Introduction}
+
+% few lines of general intro of the model
+This module can be used to solve a set of conservation equations that govern lithium-ion battery cycling behaviour.
+The macroscopic model follows multiphase porous electrode and concentrated solutions theories that describe the transfer
+of mass and charge between solid electrodes and liquid electrolyte \cite{osti_6108611} \cite{smith2007}.
+
+The current implementation provides perhaps a starting point for continued work.
+There is still some challenges in the robustness of the solver. It has been verified against
+literature but the number of coupled system iterations needed seems often excessive.
+
+If you're interested in continuing the work, please contact the authors for more details.
+In the partial differential equations we have followed closely the references while the
+numerical solution is very different, probably both in good and bad. 
+
+
+\section{Theory} 
+
+For the equations we mainly follow the Master's Thesis of A. Borakhadikar~\cite{ashwin2017}.
+For other relevant references see, for example, \cite{smith2007}. 
+
+The model for the battery includes two coupled equations for both electrostatic potential and
+concentration. These are closed by chemical kinetics described by the Butler-Volmer equation.
+The special feature of the equations is that the solid phase concentration is to be solved
+within each solid phase particle. The multiscale nature is captured by solving the 1D diffusion
+equation in spherical coordinates in each node of the distributed system. The other equations follow
+pretty much standard procedures. 
+
+\noindent
+
+Conservation of species in solid phase is written as
+\begin{equation}
+  \frac{\partial c_s}{\partial t} -
+  \frac{D_s}{r^2} \frac{\partial}{\partial r} \left ( r^2 \frac{\partial c_s}{\partial r} \right ) = 0 ,
+\end{equation}
+where $c_s(\vec{x},r,t)$ is the concentration, $D_s$ is solid phase $Li$ diffusion coefficient. At the boundary of each sphere
+the flux condition is given by 
+\begin{equation}
+  D_s \frac{\partial c_s}{\partial r} \big |_{r=r_0} = - \frac{1}{a_s F} J_{Li} , 
+\end{equation}
+where $a_s=3\varepsilon_s / R_s$ is the active interfacial surface area, $F$ is Faraday constant and $R_s$ is the radius of the solid particle. $J_{Li}$ is the lithium
+ion flux between the solid and electrolyte phases. The coupling to other
+fields takes place only at the surface where we define $C(\vec{x},t)=c_s(\vec{x},r_0,t)$.
+%
+
+Conservation of species in electrolyte phase leads to a diffusion equation 
+\begin{equation}
+  \frac{\partial}{\partial t}(\varepsilon_e C_e) -\nabla\cdot D_e^{eff} \nabla C_e =
+  \frac{1-t_+}{F} J_{Li},
+\end{equation}
+where $t_+$ is transference number of lithium ions and $D_e^{eff}$ is effective electrolyte phase $Li^+$ diffusion coefficient. The effective diffusivity depends on the electrode porosity which is described by Bruggeman relation $D_e^{eff}=D_e\varepsilon_e^p$ where $\varepsilon_e$ is electrolyte phase volume fraction. 
+At the current collectors, no-flux boundary conditions are imposed,
+\begin{equation}
+ \frac{\partial C_e}{\partial x} \big |_{x=0} = \frac{\partial C_e}{\partial x} \big |_{x=L}=0. 
+\end{equation}
+%
+
+Conservation of charge in solid phase defines the solid phase potential, 
+\begin{equation}
+  -\nabla \cdot \sigma^{eff} \nabla \varphi_s = - J_{Li},
+\end{equation}
+where the $\sigma^{eff}$ refers to effective conductivity of an electrode. It is defined as $\sigma^{eff}=\sigma\varepsilon_s$ where $\varepsilon_s$ is active particle volume fraction. The boundary condition for solid phase potential at the current collectors reads as
+\begin{equation}
+-\sigma^{eff}_- \frac{\partial \varphi_s}{\partial x} \big |_{x=0} = \sigma^{eff}_+\frac{\partial \varphi_s}{\partial x} \big |_{x=L} = \frac{I}{A},
+\end{equation}
+where $I(t)$ is applied current and $A$ is the plate area of an electrode. The boundary conditions at the electrode-electrolyte interface are defined as follows,
+\begin{equation}
+ \frac{\partial \varphi_s}{\partial x} \big |_{x=L_{Neg}} = \frac{\partial \varphi_s}{\partial x} \big |_{x=L_{Neg}+L_{Sep}}=0.
+\end{equation}
+%
+
+Conservation of charge in electrolyte phase defines the potential in the electrolyte phase, 
+\begin{equation}
+  -\nabla \cdot \kappa^{eff} \nabla \varphi_e - \nabla \cdot \kappa_d^{eff} \nabla (\log C_e)
+  = J_{Li},
+\end{equation}
+where $\kappa^{eff}$ is the effective ionic conductivity, which is calculated by using Bruggeman's relation $\kappa^{eff} = \kappa\varepsilon_e^p$. The electrolyte phase ionic conductivity $\kappa$ can respectively be defined as
+\begin{equation}
+\kappa=15.8e^{-4}C_e \exp(0.85(\frac{C_e}{1000})^{1.4}).
+\end{equation} 
+The second term of the equation gives rise to numerical challenges since
+it may be difficult to evaluate accurately. Here $\kappa_d^{eff}$ is effective diffusional conductivity which is evaluated as
+\begin{equation}
+\kappa_d^{eff}=\frac{2RT\kappa^{eff}}{F}(t_+-1),
+\end{equation}
+where $R$ is gas constant and $T$ is ambient temperature. 
+At the current collectors, the boundary conditions are defined as
+\begin{equation}
+\frac{\partial \varphi_e}{\partial x} \big |_{x=0} = \frac{\partial \varphi_e}{\partial x} \big |_{x=L}=0.
+\end{equation}
+
+The system of equation is closed by Butler-Volmer kinetic equation
+\begin{equation}
+%  J_{Li} = a_s i_0 \left [ \exp \left \{ \frac{\alpha_a F}{R T} \left ( \eta - \frac{R_{SEI}}{a_s}J_{Li} \right)  \right \}
+%  - \exp \left \{ \frac{\alpha_c F}{R T} \left ( \eta - \frac{R_{SEI}}{a_s}J_{Li} \right)  \right \} \right ] .  
+% simplified as R_SEI is zero:
+  J_{Li} = a_s i_0 \left [ \exp \left ( \frac{\alpha_a F}{R T} \eta \right )
+  - \exp \left ( \frac{\alpha_c F}{R T} \eta   \right ) \right ] .  
+\end{equation}
+%and $R_{SEI}$ the resistance due to film formation assumed here to be zero. 
+In the equation, $i_0$ is the exchange current density given by
+\begin{equation}
+  i_0 = k_0 C_e^{\alpha_a}(C_{s,max} - C_s)^{\alpha_a}C_s^{\alpha_c} ,
+\end{equation}
+where $k_0$ is kinetic rate constant, $C_{s,max}$ is the maximum solid phase concentration of an electrode while the $\alpha_a$ and $\alpha_c$ are anodic and cathodic charge coefficients. Overpotential $\eta$ may be written as
+\begin{equation}
+  \eta = \varphi_s - \varphi_e - U,
+\end{equation}
+where empirical expressions are used for the equilibrium potential $U$. The equilibrium potential is a material property and for the particular material used in this module, the potential for negative electrode it given by
+\begin{align}
+  U_n(x) = & 8.0029 + 5.0647 \, x - 12.578 \, x^{\frac{1}{2}} - 8.6322e\text{-}4 \, \frac{1}{x} 
+  + 2.1765e\text{-}5 \, x^{\frac{3}{2}} \nonumber \\
+  & - 0.46016 \, \exp ( 15( 0.06-x) ) - 0.55364 \, \exp(-2.4326(x-0.92))
+\end{align}
+and for positive, correspondingly, by
+\begin{align}
+  U_p(x) = & 85.681 \, x^6 - 357.7 \, x^5 + 613.89 \, x^4 - 555.65 \, x^3 +281.06 \, x^ 2 \nonumber \\
+  & -76.648 \, x - 0.30987 \, \exp(5.657 \, x^{1.15} ) + 13.1983 ,
+\end{align}
+where $x=C_s/C_{s,max}$.
+
+%\subsection{Boundary Conditions}
+
+% we may use subsections 
+\subsection{Postprocessing}
+% I think we could make a subsection equations used in postprocessing.
+Once the conservation equations have been solved, the solution can be transformed into more readable format. The cell voltage of the battery can be expressed as
+\begin{equation}
+  V_{cell}=\phi_s(t,L)-\phi_s(t,0)-\frac{R_f}{A}I(t),
+\end{equation}
+where $\phi_s(t,L)$ and $\phi_s(t,0)$ are solid phase potentials at cathode and anode current collectors, $R_f$ is resistance of current collectors and A is electrode plate area.
+
+The battery state of charge can be estimated in variety of ways. In this module, the SOC is evaluated by default as
+\begin{equation}
+  SOC(t) = \frac{(\frac{C_{s,surf}}{C_{s,max}})-x_{0\%}}{x_{100\%}-x_{0\%}},
+\end{equation}
+where $x_{0\%}$ and $x_{100\%}$ are stoichiometric coefficients at $0\%$ and $100\%$ state of charge. Alternatively, the state of charge can also be calculated by Coulomb counting which goes as follows
+\begin{equation}
+  SOC(t)= SOC(0) - \frac{1}{Q_{rated}}\int_{0}^{t} I(t)dt,
+\end{equation}
+where $Q_{rated}$ is rated cell capacity.
+The cell capacity during cycling is given by
+\begin{equation}
+  Q_{cell} = \int_{0}^{t} I(t)dt.
+\end{equation} 
+
+
+\section{Keywords}
+\end{versiona}
+
+The module includes five different solvers. Usually order of solvers is arbitrary.
+However, here a specific order is given that has been found to be most successful. 
+
+\sifbegin
+\sifitem{Solver}{1}
+Poisson equation for the solid phase potential, $\varphi_s$.
+The equation is solved in both anode and cathode. 
+\sifbegin
+\sifitem{Equation}{String SolidPhasePot}
+The name of the equation.
+\sifitem{Procedure}{File "BatterySolver" "SolidPhasePot"}
+The name of the solver file and subroutine.
+\sifitem{Variable}{String [Phis]}
+This is the default name for $\varphi_s$ assumed by other solvers. 
+\sifitem{Linearize Flux}{Logical [True]}
+Linearize the flux $J_{Li}$ with respect to $\varphi_s$.
+This is needed since the equation does not otherwise set the potential levels.
+This keyword may be applied for any of the potential and concentration solvers. 
+%
+\sifitem{Skip Butler Volmer}{Logical [False]}
+The strategy when Butler-Volmer equation is computed affects the convergence.
+It may sometimes be advantageous to skip the re-computation. This keyword
+may also be applied for any of the solvers. 
+\sifitem{Fixed Overpotential}{Logical [False]}
+The strategy when the overpotential in Butler-Volmer equation is computed affects the convergence. It may sometimes be advantageous to skip the re-computation overpotential. This keyword may also be applied for any of the solvers. 
+\sifitem{Use Time Average Flux}{Logical [False]}
+Whether to use instantaneous flux $J_{Li}$ or average the flux over the
+timestep. When activated it is applied in all the solvers. 
+\sifitem{Use Mean Flux}{Logical [False]}
+Whether to use instantaneous flux or average flux over iterations.
+Cannot be used together with time-averaged flux. 
+\sifitem{Use Time Average Diffusion}{Logical [False]}
+Whether to use instantaneous diffusion or average diffusion over the
+timestep. When activated it is applied in all the solvers. 
+
+\sifend
+
+The following keywords are related to the library functionality but
+are nevertheless explained briefly also here. For more details look at
+the ElmerSolver manual.
+\sifbegin
+\sifitem{Linear System Solver}{String [Direct]}
+The type of linear solver used can be specified here.
+\sifitem{Linear System Direct Method}{String [banded]}
+The type of direct linear system solver can be specified here.
+\texttt{Banded} is chosen by default.
+\sifitem{Linear System Scaling}{False}
+For 1D equation the direct banded solver without any scaling is the
+fastest strategy. For 2D and 3D geometries, other strategies should be used. 
+
+\sifitemnt{Nonlinear System Max Iterations}{Integer}
+\\The maximum number of nonlinear iterations the solver is allowed to do.
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Giving this keyword triggers the use of relaxation in the nonlinear equation solver. The factor might speed up the convergence.
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+A set value which specifies criterion for relative change between iterations in the nonlinear solver.
+\sifitem{Nonlinear System Convergence Measure}{Real}
+There is a interplay between nonlinear and steady state convergence criteria.
+Usually speed is optimized by iterating mainly at the steady state level.
+However, here we need to iterate also on the nonlinear level to
+achieve convergence. 
+
+\sifitem{Steady State Convergence Tolerance}{Real}
+This relates to the overall convergence of the system. 
+\sifend
+
+
+\sifitem{Solver}{2}
+Poisson equation for the electrolyte potential, $\varphi_e$.
+This is solved in the whole domain. 
+\sifbegin
+\sifitem{Equation}{String ElectrolytePot}
+The name of the equation.
+\sifitem{Procedure}{File "BatterySolver" "ElectrolytePot"}
+The name of the solver file and subroutine.
+\sifitem{Variable}{String [Phie]}
+This is the default name for $\varphi_e$ assumed by other solvers. 
+\sifitem{Linearize Flux}{Logical True}
+Linearize the flux $J_{Li}$ with respect to $\varphi_e$.
+\sifitem{Quadratic Electrolyte Diffusion}{Logical [False]}
+This enables to toggle between the two different formulations for
+electrolyte diffusion. The quadratic form requires higher order elements
+whereas the standard weak formulation is also applicable to linear elements. 
+\sifitem{Ignore Electrolyte Diffusion}{Logical [False]}
+This enables to toggle off the effects of $Li^+$ diffusion in the electrolyte during computation.
+\sifitem{Use Time Average Diffusion}{Logical [False]}
+Whether to use instantaneous diffusion or average diffusion over the timestep. 
+\sifitem{Fixed Overpotential}{Logical [False]}
+The strategy when the overpotential in Butler-Volmer equation is computed affects the convergence. It may sometimes be advantageous to skip the re-computation overpotential. 
+This keyword may also be applied for any of the solvers.
+\sifitem{Calculate Ce sensitivity}{Logical [False]}
+If set to \texttt{True}, the solver calculates $C_e$ sensitivity for solver 2.
+\sifitem{Correct Source Disbalance}{Logical}
+This keyword toggles an option to correct the flux imbalance in the $\varphi_e$ solver. 
+
+\sifend
+
+\sifitem{Solver}{3}
+Diffusion equation for the solid phase concentration, $C_s$.
+This is always 1D equation utilizing an internal 1D mesh as a submodel in
+every node. 
+\sifbegin
+\sifitem{Equation}{String SolidPhaseCons}
+The name of the equation.
+\sifitem{Procedure}{File "BatterySolver" "SolidPhaseCons"}
+The name of the solver file and subroutine.
+\sifitem{Variable}{String [Cs onedim]}
+This is the default name for $C_s$ an 1D stride assumed by other solvers.
+\sifitem{Solid Phase Relaxation Factor}{Real}
+The value of relaxation factor used by solid phase solver.
+\sifitem{Maximum Global Change Speed}{Real}
+Sets the value of the largest allowed change in solid phase concentration in one iteration.
+\sifitem{Number of Passive Visits}{Integer}
+Specifies the number of solid phase iterations for only electrostatic solver.
+\sifitem{Linearize Flux}{Logical True}
+Linearize the flux $J_{Li}$ with respect to $C_s$.
+\sifitem{Fixed Overpotential}{Logical [False]}
+The strategy when the overpotential in Butler-Volmer equation is computed affects the convergence. It may sometimes be advantageous to skip the re-computation overpotential. This keyword may also be applied for any of the solvers.
+\sifitem{Check Material Balance}{Logical}
+A toggle to check for flux imbalance in 1D solution.
+\sifitem{Save Solid Phase Average}{Logical True}
+Toggle to save average flux between solid and electrolyte phase.
+\sifitem{Save Solid Phase Diff}{Logical True}
+Toggle to save the difference in flux between solid and electrolyte phase.
+\sifitem{Visualize Node Index}{Integer}
+A toggle to visualize a given node with 1D solution.
+\sifend
+
+The following keywords are used by 1D submeshes located in the nodes of the main mesh.
+\sifbegin
+\sifitem{1D Mesh Create}{Logical [True]}
+Creates 1D submesh if set to \texttt{True}.
+\sifitem{1D Element Order}{Integer}
+The order of elements in 1D submesh can be specified here.
+\sifitem{1D Number Of Elements}{Integer}
+The number of elements in 1D submesh can be specified here.
+\sifitem{1D Mesh Ratio}{Real}
+Here the ratio of 1st and last element in the 1D submesh can be specified.
+\sifitem{1D Mesh Length}{Real}
+This keywords is used to specify the length of the 1D submesh.
+\sifitem{1D Active Direction}{Integer}
+Specifies the direction of the 1D submesh. This is set to 1 by default.
+\sifitem{1D Body Id}{Integer}
+This keyword is used to set the body id.
+\sifend
+
+
+
+\sifitem{Solver}{4}
+Diffusion equation for the electrolyte concentration, $C_e$.
+It is solved in the whole domain.
+\sifbegin
+\sifitem{Equation}{String ElectrolyteCons}
+The name of the equation.
+\sifitem{Procedure}{File "BatterySolver" "ElectrolyteCons"}
+The name of the solver file and subroutine.
+\sifitem{Variable}{String [Ce]}
+This is the default name for $C_e$ assumed by other solvers. 
+\sifitem{Linearize Flux}{Logical [False]}
+Linearize the flux $J_{Li}$ with respect to $c_e$.
+\sifitem{Number of Passive Visits}{Integer}
+Specifies the number of solid phase iterations for only electrostatic solver.
+\sifitem{Use Solid Phase Relaxation}{Logical [True]}
+If set to \texttt{True}, the solver inherits relaxation factor from solid phase concentration solver.
+\sifitem{Fixed Overpotential}{Logical [True]}
+The strategy when the overpotential in Butler-Volmer equation is computed affects the convergence. It may sometimes be advantageous to skip the re-computation overpotential. 
+This keyword may also be applied for any of the solvers.
+\sifitem{Skip Butler Volmer}{Logical [True]}
+The strategy when Butler-Volmer equation is computed affects the convergence. It may sometimes be advantageous to skip the re-computation.
+\sifitem{Use Effective Diffusion}{Logical [False]}
+It can sometimes be advantageous to use non-effective diffusion where the electrolyte volume fraction is not taken into account. This is due to numerical difficulties risen from the second term in solver 2.
+\sifitem{Calculate Cs sensitivity}{Logical [False]}
+If set to \texttt{True}, the solver calculates $C_s$ sensitivity for solver 4.
+\sifitem{Use Time Average Diffusion}{Logical [False]}
+Whether to use instantaneous diffusion or average diffusion over the timestep. 
+\sifitem{Correct Butler Volmer Fluxes}{Logical}
+Sometimes there might exist an imbalance of fluxes between the electrodes. This toggle is used to add a correction coefficient to adjust the imbalance.
+\sifend
+
+
+\sifitem{Solver}{5}
+Solver for performing postprocessing information after convergence is obtained.
+\sifbegin
+\sifitem{Equation}{String BatteryPost}
+The name of the postprocessing equation.
+\sifitem{Procedure}{File "BatterySolver" "BatteryPost"}
+The name of the solver file and subroutine.
+\sifitem{Study Jli Balance}{Logical}
+This keyword is used to toggle on an option to save error values in the $C_s$ solution to study $J_Li$ balance.
+\sifitem{Soc Model}{String}
+State of charge model to be used. The \texttt{Default} model evaluates SOC in terms of the solid phase concentration while taking the stoichiometric coefficients into account. Selecting \texttt{Simplified}, on the other hand, makes the model to ignore them. Alternatively, selecting \texttt{Coulomb} evaluates SOC using Coulomb counting method.
+\sifitem{SOC on surface}{Logical}
+If set to \texttt{True}, the solver uses the surface values for SOC instead of true average.
+\sifitem{Initial SOC}{Real}
+The initial SOC can be specified here if the simulation starts in conditions other than fully charged or discharged.
+\sifitem{Cutoff Voltage}{Real}
+This keyword is used to set a lower-limit for the cell voltage at which the battery cell is considered fully discharged.
+\sifitem{Stoichiometric Limit}{Real}
+This keyword is used to set a lower-limit for solid phase concentration after which a warning is issued.
+\sifitem{Applied Current}{Real}
+This keyword is used to define the value of applied current that is only used in postprocessing. Here, negative sign refers to charge current and vice versa.
+\sifitem{Cell Capacity}{Real}
+This keyword is used to define value of rated capacity of the battery cell, which is used in evaluation of state of charge by Coulomb counting method.
+\sifitem{Use Average Cell Voltage}{Logical}
+We may either use extremum potential to compute the cell voltage or
+take average over anode and cathode. The first one is the default.
+\sifitem{Calculate Charges}{Logical }
+Toggle to calculate addition information about the charges and potentials of anode, cathode and electrolyte.
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Gas Constant}{Real}
+The universal gas constant $R$. In SI units the value is 8.314~J/K\,mol.
+\sifitem{Faraday Constant}{Real}
+Specific charge in mole, $F$. In SI units the value is 96485.3~C/mol. 
+\sifitem{Transference Number}{Real}
+This keyword is used to define the $Li^+$ transference number, $t_+$.
+\sifitem{Electrode Plate Area}{Real}
+This keyword is used to define the electrode plate area, $A$.
+\sifitem{Ambient Temperature}{Real}
+This keyword is used to define the ambient temperature, $T$.
+\sifitem{Current Collector Resistance}{Real}
+This keyword is used to define the contact resistance of a current collector, $R_f$.
+\sifend
+\sifend
+
+\sifbegin
+\sifitem{Material}{mat id}
+Materials parameters for anode and cathode. 
+\sifbegin
+  \sifitem{Anode}{Logical}
+  If material is anode set \texttt{True}, otherwise \texttt{False}.
+  \sifitem{Cathode}{Logical}
+  If material is cathode set \texttt{True}, otherwise \texttt{False} (default).
+  \sifitem{Particle Radius}{Real}
+  This keyword is used to define the radius of the solid phase particles, $R_s$.  
+  \sifitem{Active Particle Volume Fraction}{Real}
+  This keyword is used to define the volume fraction of particles in an electrode, $\varepsilon_s$.
+  \sifitem{Maximum solid phase concentration}{Real}
+  This keyword is used to define the value of maximum lithium concentration in an electrode, $C_{s,max}$.
+  \sifitem{Kinetic Constant}{Real}
+  This keyword is used to define the value of kinetic rate constant, $k_0$.
+  \sifitem{Anodic charge transfer coefficient}{Real}
+  This keyword is used to define the anodic charge transfer coefficient, $\alpha_a$.
+  \sifitem{Cathodic charge transfer coefficient}{Real}
+  This keyword is used to define the cathodic charge transfer coefficient, $\alpha_c$.
+  \sifitem{Solid Phase Diffusion Coefficient}{Real}
+  The value of lithium diffusivity in solid phase, $D_s$.
+  \sifitem{Solid Phase Electrical Conductivity}{Real}
+  This keyword is used to define the electrical conductivity of an electrode in solid phase, $\sigma$.
+  \sifitem{Stoichiometry at Full Charge}{Real}
+  Stoichiometry when the battery cell is considered fully charged, $x_{100\%}$.
+  \sifitem{Stoichiometry at Nill Charge}{Real}
+  Stoichiometry when the battery cell is considered fully discharged, $x_{0\%}$.
+\sifend
+Material parameters for electrolyte.
+\sifbegin
+  \sifitem{Electrolyte Volume Fraction}{Real}
+  This keyword is used to define the volume fraction of electrolyte, $\varepsilon_e$.
+  \sifitem{Electrolyte Diffusion Coefficient}{Real}
+  The value of $Li^+$ diffusivity in electrolyte phase, $D_e$.
+\sifend
+\sifend
+
+\sifbegin
+\sifitem{Initial Condition}{ic id}
+Initial conditions are used to set the state of the battery at start of the simulation.
+We may initialize $C_s$, $C_e$, $\varphi_s$, $\varphi_e$ and $J_{Li}$.
+\sifbegin
+\sifitemnt{Cs}{Real}
+\sifitemnt{Ce}{Real}
+\sifitemnt{Phis}{Real}
+\sifitemnt{Phie}{Real}
+\sifitemnt{Jli}{Real}
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Current Density}{Real}
+Neumann boundary condition for the current density. During discharge, current density has a positive sign at anode current collector and negative sign at cathode current collector.
+\sifend
+\sifend
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

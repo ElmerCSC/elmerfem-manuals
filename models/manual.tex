@@ -1,0 +1,409 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[a4paper,english,10pt]{report}    % list options between brackets
+
+\RequirePackage{color}
+\RequirePackage{setspace}
+\RequirePackage{epsfig}
+\RequirePackage{float}
+\RequirePackage{amsfonts}
+\RequirePackage{amsmath}
+\RequirePackage{alltt}
+\RequirePackage[sectionbib]{chapterbib}
+\RequirePackage{ae}
+\RequirePackage{times}
+\RequirePackage{fancyhdr}
+\RequirePackage{comment}
+\RequirePackage{makeidx}  
+
+\RequirePackage{hyperref}
+%\UseRawInputEncoding
+
+\hypersetup{
+    bookmarks=true,         % show bookmarks bar?
+    unicode=false,          % non-Latin characters in Acrobat�s bookmarks
+    pdftoolbar=true,        % show Acrobat�s toolbar?
+    pdfmenubar=true,        % show Acrobat�s menu?
+    pdffitwindow=false,     % window fit to page when opened
+    pdfstartview={Fit},    % fits the width of the page to the window
+    pdftitle={Elmer Models Manual},    % title
+    pdfauthor={CSC - IT Center for Science},     % author
+    pageanchor=true,
+    hyperindex=true,
+    pdfnewwindow=true,      % links in new window
+    colorlinks=true,       % false: boxed links; true: colored links
+    linkcolor=black,          % color of internal links
+    citecolor=black,        % color of links to bibliography
+    filecolor=black,      % color of file links
+    urlcolor=black           % color of external links
+}
+ 
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\makeindex
+
+\input{elmerdef}
+\input{../elmerversion}
+%\pagenumbering{roman}
+
+
+% use these definitions to make a long manual
+\includecomment{versiona}
+\newcommand{\Chapter}{\chapter}
+\newcommand{\Include}{\include}
+
+% use these definitions to make a keyword manual
+%\excludecomment{versiona}
+%\newcommand{\Chapter}{\section*}
+%\newcommand{\Include}{\input} % input does not require page breaks
+%\renewcommand{\sifitem}[2]{\item[\tt{#1}]\index{#1}\hspace{1mm}{\color{SifCol}\hspace{1mm}\tt{#2}}\newline} 
+%\renewcommand{\sifitemnt}[2]{\item[\tt{#1}]\index{#1}\hspace{1mm}{\color{SifCol}\hspace{1mm}\tt{#2}}} 
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\title{\Huge{\bf Elmer Models Manual}}
+\author{Peter R{\aa}back, Mika Malinen, Juha Ruokolainen, \\ Thomas Zwinger, Juhani Kataja Eds. \\
+\\ 
+CSC -- IT Center for Science }
+\date{\today}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+\vbox{
+  \centering
+  \includegraphics[width=0.9\textwidth]{../elmerlogo}
+  \maketitle
+}
+
+\setcounter{page}{2} 
+\begin{versiona}
+\Include{about}
+
+% Table of contents:
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{0}  
+
+
+\phantomsection
+\addcontentsline{toc}{chapter}{Table of Contents}
+\tableofcontents
+
+\end{versiona}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Headings and Chapter name
+
+\renewcommand{\chaptername}{Model}
+\newpage
+
+\newpage
+
+% change the plain style used for chapter pages
+\fancypagestyle{plain}{
+\lhead{}
+\rhead{}
+\rfoot{\includegraphics[width=18mm]{by-nd}}
+\lfoot{\footnotesize{CSC -- IT Center for Science}}
+\chead{}
+%\cfoot{\bfseries \thepage}
+\cfoot{}
+\renewcommand{\headrulewidth}{0.0pt}
+}
+
+% and the fancy style used elsewhere
+\pagestyle{fancy}
+\rhead{\bfseries \thepage}
+\lhead{\bfseries \rightmark}
+\rfoot{\includegraphics[width=18mm]{by-nd}}
+\lfoot{\footnotesize{CSC -- IT Center for Science}}
+\chead{}
+\cfoot{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\clearpage
+
+% For new convention:
+% Please document every new module in the same name directory
+% as the module name is!!
+
+
+\part{Models of Fluid Mechanics and Transport Phenomena}
+
+\graphicspath{{./}{HeatSolve/}}
+\Include{HeatSolve/HeatSolve}
+\include{HeatSolve/viewfactors}
+
+\graphicspath{{./}{FlowSolve/}}
+\Include{FlowSolve/FlowSolve}
+
+\graphicspath{{./}{AdvectionDiffusion/}}
+\Include{AdvectionDiffusion/AdvectionDiffusion}
+
+\graphicspath{{./}{AdvectionReaction/}}
+\Include{AdvectionReaction/AdvectionReaction}
+
+\graphicspath{{./}{ReynoldsSolver/}}
+\Include{ReynoldsSolver/ReynoldsSolver}
+
+
+\part{Models of Solid Mechanics}
+
+\graphicspath{{./}{stresssolve/}}
+\Include{stresssolve/stresssolve}
+
+\graphicspath{{./}{elasticity/}}
+\Include{elasticity/elasticity}
+
+\graphicspath{{./}{shell/}}
+\Include{shell/shell}
+
+\graphicspath{{./}{linearplate/}}
+\Include{linearplate/linearplate}
+
+\graphicspath{{./}{beam/}}
+\Include{beam/beam}
+
+\Include{spring/spring}
+
+\part{Models of Acoustics}
+
+\graphicspath{{./}{helmholtzsolve/}}
+\Include{helmholtzsolve/helmholtzsolve}
+
+\graphicspath{{./}{acoustics/}}
+\Include{acoustics/acoustics}
+
+\graphicspath{{./}{WaveSolver/}}
+\Include{WaveSolver/WaveSolver}
+
+\graphicspath{{./}{compressible-NS/}}
+\Include{compressible-NS/compressible-NS}
+
+
+\part{Models of Electromagnetism}
+
+\graphicspath{{./}{electrostatics/}}
+\Include{electrostatics/electrostatics}
+
+\graphicspath{{./}{StatCurrentSolve/}}
+\Include{StatCurrentSolve/StatCurrentSolve}
+
+\graphicspath{{./}{magnetodynamics/}}
+\Include{magnetodynamics/magnetodynamics}
+
+\graphicspath{{./}{circuitsanddynamics/}}
+\Include{circuitsanddynamics/circuitsanddynamics}
+
+\graphicspath{{./}{vectorhelmholtz/}}
+\Include{vectorhelmholtz/vectorhelmholtz}
+
+\Include{electromagnetic-waves/electromagnetic-waves}
+
+\graphicspath{{./}{magnetodynamics2d/}}
+\Include{magnetodynamics2d/magnetodynamics2d}
+
+\graphicspath{{./}{mhd/}}
+\Include{mhd/mhd}
+
+\graphicspath{{./}{electrostatics1d/}}
+\Include{electrostatics1d/electrostatics1d}
+
+\graphicspath{{./}{PoissonBoltzmann/}}
+\Include{PoissonBoltzmann/PoissonBoltzmann}
+
+\Include{fourierlosses/fourierlosses}
+
+\graphicspath{{./}{CoilSolver/}}
+\Include{CoilSolver/CoilSolver}
+
+
+\part{Other Physical Models}
+
+\graphicspath{{./}{electrokinetics/}}
+\Include{electrokinetics/electrokinetics}
+
+\Include{mixedpoisson/mixedpoisson}
+
+\graphicspath{{./}{NS-Schur-complement/}}
+\Include{NS-Schur-complement/NS-Schur-complement}
+
+\graphicspath{{./}{blockpreconditioning/}}
+\Include{blockpreconditioning/blockpreconditioning}
+
+
+\part{Free Surfaces, Phase Change and Particle Dynamics}
+
+\graphicspath{{./}{levelset/}}
+\Include{levelset/levelset}
+
+\graphicspath{{./}{freesurface/}}
+\Include{freesurface/freesurface}
+
+\graphicspath{{./}{freesurface2d/}}
+\Include{freesurface2d/freesurface2d}
+
+\graphicspath{{./}{PhaseChangeSolve/}}
+\Include{PhaseChangeSolve/TransientPhaseChange}
+\Include{PhaseChangeSolve/SteadyPhaseChange}
+
+\graphicspath{{./}{particledynamics/}}
+\Include{particledynamics/particledynamics}
+
+\Include{particleadvector/particleadvector}
+
+\Include{marching_ode/marching_ode}
+
+
+\part{Mesh Adaptation, Transformation and Analysis}
+
+\graphicspath{{./}{meshsolve/}}
+\Include{meshsolve/meshsolve}
+
+\graphicspath{{./}{nonphysicalmeshsolve/}}
+\Include{nonphysicalmeshsolve/nonphysicalmeshsolve}
+
+\graphicspath{{./}{RigidMeshMapper/}}
+\Include{RigidMeshMapper/RigidMeshMapper}
+
+\graphicspath{{./}{StructuredMeshMapper/}}
+\Include{StructuredMeshMapper/StructuredMeshMapper}
+
+\graphicspath{{./}{StructuredFlowLine/}}
+\Include{StructuredFlowLine/StructuredFlowLine}
+
+\graphicspath{{./}{elementstats/}}
+\Include{elementstats/elementstats}
+
+
+\part{Derived Fields and Quantities}
+
+\graphicspath{{./}{StreamSolver/}}
+\Include{StreamSolver/StreamSolver}
+\Include{FluxSolver/FluxSolver}
+\Include{VorticitySolver/VorticitySolver}
+\Include{DivergenceSolver/DivergenceSolver}
+\Include{scalarpotential/scalarpotential}
+
+\graphicspath{{./}{artifcomp/}}
+\Include{artifcomp/artifcomp}
+
+% Force computation
+\Include{fluidicforce/fluidicforce}
+\graphicspath{{./}{electricforce/}}
+\Include{electricforce/electricforce}
+
+\graphicspath{{./}{rigidbody/}}
+\Include{rigidbody/rigidbody}
+
+\graphicspath{{./}{filter/}}
+\Include{filter/filter}
+
+\Include{datatofield/datatofield}
+
+\graphicspath{{./}{projecttoplane/}}
+\Include{projecttoplane/projecttoplane}
+
+\graphicspath{{./}{StructuredProjectToPlane/}}
+\Include{StructuredProjectToPlane/StructuredProjectToPlane}
+
+\graphicspath{{./}{findoptimum/}}
+\Include{findoptimum/findoptimum}
+
+
+
+\part{Saving Data and Results}
+
+\graphicspath{{./}{SaveData/}}
+\Include{SaveData/savescalars}
+\Include{SaveData/saveline}
+\Include{SaveData/savematerials}
+
+\graphicspath{{./}{resultoutput/}}
+\Include{resultoutput/resultoutput}
+
+\graphicspath{{./}{savegriddata/}}
+\Include{savegriddata/savegriddata}
+
+\graphicspath{{./}{isosurface/}}
+\Include{isosurface/isosurface}
+
+\graphicspath{{./}{elmer2openfoam/}}
+\Include{elmer2openfoam/elmer2openfoam}
+
+\graphicspath{{./}{probes/}}
+\Include{probes/probes}
+
+\graphicspath{{./}{adios2outputsolver}}
+\Include{adios2outputsolver/adios2outputsolver.tex}
+
+\part{Reading Data}
+
+\graphicspath{{./}{gmshreader/}}
+\Include{gmshreader/gmshreader}
+
+\graphicspath{{./}{reloaddata/}}
+\Include{reloaddata/reloadsol}
+
+\graphicspath{{./}{reloadinput/}}
+\Include{reloadinput/reloadinput}
+
+\graphicspath{{./}{griddatareader/}}
+\Include{griddatareader/griddatareader}
+
+
+\part{Experimental or Obsolete Solvers}
+
+%These solvers are either obsolete, too experimental or otherwise do not represent current best practices 
+%that would make us recommend using these solvers.
+\graphicspath{{./}{battery/}}
+\Include{battery/battery}
+
+\graphicspath{{./}{RichardsSolver/}}
+\Include{RichardsSolver/RichardsSolver}
+
+\graphicspath{{./}{arterybc/}}
+\Include{arterybc/arterybc}
+
+% BEM solvers, implementation not really scalable
+\graphicspath{{./}{poissonbem/}}
+\Include{poissonbem/poissonbem}
+
+\graphicspath{{./}{helmholtzbem/}}
+\Include{helmholtzbem/helmholtzbem}
+
+\graphicspath{{./}{magnetostatics/}}
+\Include{magnetostatics/magnetostatics}
+
+\graphicspath{{./}{linearrestriction/}}
+\Include{linearrestriction/linearrestriction}
+
+\graphicspath{{./}{dft/}}
+\Include{dft/dft}
+
+\graphicspath{{./}{parallelio/}}
+\Include{parallelio/parallelio}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%\cleardoublepage 
+\phantomsection % sets an anchor
+\addcontentsline{toc}{chapter}{Index}
+
+% Include the index
+\printindex
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+

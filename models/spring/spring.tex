@@ -1,0 +1,91 @@
+
+\Chapter{Adding pointwise springs and masses}
+
+\modinfo{Module name}{\Idx{SpringAssembly}}
+\modinfo{Module subroutines}{\Idx{SpringAssembler}}
+%\begin{versiona}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Aug 21, 2020}
+
+\section{Introduction}
+
+The utility described in this section can be used to add nodewise specified springs and masses 
+to structural models. This utility is generic and should be applicable to several structural models 
+including equations of linear and nonlinear elasticity, shells, plates and beams. It should be noted 
+that some  models may be defined to have pointwise springs or masses without using this utility, provided 
+the set of boundary elements includes point elements and the model itself can handle springs or masses. 
+The utility considered here does not however depend on
+the content of the mesh file defining boundary elements, since the places of the springs and masses are
+now supposed to be specified in terms of the indices of the mesh nodes.
+ 
+
+\section{Guiding assembly procedure}
+
+The module subroutine considered can be called as an additional assembly procedure to change the stiffness and
+mass matrices of the target model which is modified to have the springs or masses. To achieve this,
+in the solver input file the solver section associated with the primary model must contain
+the keyword command {\tt Assembly Solvers}\index{Assembly Solvers} (for the documentation of
+this generic utility command see also ElmerSolver Manual). The value of this keyword gives
+the integer identifier of the solver section which is utilized to perform the additional assembly procedure.
+
+To describe what is needed, let us suppose that the primary solver which should utilize the spring definitions 
+is associated with the variable name {\tt "Displacement"}. If one then adds X{\it th} solver section into 
+the solver input file as
+\ttbegin
+Solver X
+  Equation = "Assemble Springs"
+  Exec Solver = Never
+  Procedure = "SpringAssembly" "SpringAssembler"
+  Displacement Variable Name = "Displacement"
+End
+\ttend
+and adds into the solver section of the primary solver a line
+\ttbegin
+  Assembly Solvers(1) = X
+\ttend
+then it should be possible to use boundary condition sections to add spring specifications as
+\ttbegin
+Boundary Condition Y
+  Target Nodes(...) = ...
+  Spring 1 = ...
+  Spring 2 = ...
+  Spring 3 = ...
+  ...
+End
+\ttend
+An additional mass (and moment of inertia when applicable) may be added in a similar way
+by using a keyword {\tt Mass i}, with {\tt i} being an integer string.
+
+\section{Keywords} 
+
+\sifbegin
+
+\sifitemnt{Solver}{id}
+  \sifbegin
+  \sifitem{Displacement Variable Name}{String}
+  The value of this keyword must be the variable name of the solver which is modified to have  
+  additional springs or masses. The default value is {\tt "Displacement"}.
+  \sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+  \sifbegin
+  \sifitem{Spring i}{Real}
+  This keyword may be used to create a reaction which is proportional
+  to the value of the {\tt i}{\it th} global DOF (degree of freedom) of the finite element
+  used to discretize the primary model. 
+
+  \sifitem{Mass i}{Real}
+  With this keyword, the mass matrix of the model can be modified by assembling an additional
+  diagonal mass matrix. The integer string {\tt i} of the keyword refers to {\tt i}{\it th} global DOF 
+  (degree of freedom) of the element. In the basic 3D simulation the values for all
+  {\tt i}$\in\{1,2,3\}$ should be the same by physical reasons as they
+  originate from the same scalar property. With {\tt i} > 3 an additional moment of inertia 
+  may be given for models for which it is meaningful (for example a shell model).
+  \sifend
+
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

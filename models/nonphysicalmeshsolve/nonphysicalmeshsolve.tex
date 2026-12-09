@@ -1,0 +1,97 @@
+\Chapter{Nonphysical Mesh Adaptation Solver}
+
+\modinfo{Module name}{NonphysicalMeshSolve}
+\modinfo{Module subroutines}{\Idx{MeshSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter R{\aa}back}
+\modinfo{Document authors}{Juha Ruokolainen, Peter R{\aa}back}
+%\modindo{Document edited}{Sept 21, 2020}
+
+\section{Introduction}
+
+This solver is a variation of the \texttt{MeshSolver} for cases where
+the true mesh velocity is not of concern and more liberties can be used
+in the mesh adaptation. Also it may be used as the mesh adaptation solver 
+in conjunction with \texttt{MeshSolver}. For example, in shape optimization of 
+fluid-structure interaction problems two mesh adaptation solvers may be
+needed simultaneously. 
+
+
+\section{Theory}
+
+For the equation to be solved look at the theory section of the \texttt{MeshSolver}.
+In addition to that, also weak ways of giving boundary conditions is implemented, namely
+\begin{equation}
+\tau\cdot\vec{n} = kd + f + c(d-d_0) 
+\end{equation}
+where $k$ is a spring coefficient, $f$ is a given force, and $d_0$ is the target configuration. When $c$ goes to infinity, this condition approaches the Dirichlet conditions. 
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+
+\sifitem{Solver}{solver id} 
+Note that all the keywords related to linear solver (starting
+with {\tt Linear System})
+may be used in this solver as well.  They are defined elsewhere. 
+%
+\sifbegin
+\sifitem{Procedure}{File "NonphysicalMeshSolve"\ "MeshSolver"}
+Name of the solver subroutine.
+%
+\sifitem{Variable}{String [-dofs 3 Mesh Deform]}
+The name of the displacement field. It should be different from \texttt{Mesh Update} in order to 
+avoid conflicts in its interpretation. Here we use the name \texttt{Mesh Deform}. The
+dimension should be the same as that of the mesh.
+%
+\sifitem{Cumulative Displacements}{Logical}
+If the same solver is called multiple times, then this flag controls whether the 
+displacements are added each time to the initial or previous mesh shape. 
+The default is \texttt{False}.
+%
+\sifitem{Moving Mesh}{Logical}
+This keyword relates to a mesh that is being moved by an outside solver such as
+the \texttt{MeshSolver}. The default is \texttt{True}.
+%
+\sifitem{Target Field}{String}
+The name of the field $d_0$ that is used as a target when setting the boundary conditions in a weak manner.
+%
+\sifitem{Nodal Penalty Factor}{Real}
+A coefficient that is used to set the displacements to those given by the target field in 
+a soft manner. This is constant for each node which results to problems in mesh consistency.
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following material parameters may be set for the Navier equations.
+\sifbegin
+\sifitem{Poisson Ratio}{Real} 
+For isotropic materials the Poisson ratio must be given with this keyword.
+\sifitem{Youngs Modulus}{Real} The elastic modulus must be given with this
+keyword.
+\sifend
+
+
+\sifitem{Boundary Condition}{bc id}
+The boundary condition section holds the parameter values for various
+boundary condition types. Dirichlet boundary conditions may be
+set for all the primary field variables. Those related to the Navier equations
+are
+\sifbegin
+\sifitem{Mesh Deform i}{Real} 
+Dirichlet boundary condition
+for each displacement component {\tt i}$=1,2,3$.
+\sifitem{Mesh Coefficient i}{Real}
+The spring coefficient related to the given coordinate direction, \texttt{i}$=1,2,3$.
+\sifitem{Mesh Force i}{Real}
+The right-hand-side of the mesh deformation equation, \texttt{i}$=1,2,3$.
+\sifitem{Mesh Normal Force}{Real}
+The right-hand-side of the mesh deformation equation in the normal direction.
+\sifitem{Mesh Penalty Factor}{Real}
+When using the soft way of setting boundary conditions, this value gives the weight function $c$.
+\sifend
+\sifend
+
+

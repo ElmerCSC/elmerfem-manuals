@@ -1,0 +1,147 @@
+\Chapter{Mesh Adaptation Solver}
+
+\modinfo{Module name}{MeshSolve}
+\modinfo{Module subroutines}{\Idx{MeshSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen}
+\modinfo{Document authors}{Juha Ruokolainen}
+%\modindo{Document edited}{Sept 21, 2020}
+
+\section{Introduction}
+
+Moving boundaries are often encountered in different types of computations,
+e.g.\ in Fluid-Structure Interaction (FSI) problems.
+Moving boundaries pose the problem of mesh adaptation to the boundaries.
+With this solver, instead of generating the
+whole mesh afresh when a boundary is moved, the current mesh nodes are moved
+so that the mesh hopefully remains 'good'. This type of solution only applies
+to cases where the changes in geometry are relatively small. It is, however, 
+often cheaper in terms of CPU time to use this module in contrast to regenerating
+the whole mesh.
+
+For time dependent simulations the mesh deformation velocity is also computed.
+The name of this variable is {\tt Mesh Velocity}.
+
+\section{Theory}
+
+The equation for elastic deformation of the mesh, given displacement of the boundaries,
+may be written as
+\begin{equation}
+-\nabla\cdot {\bf \tau} = 0,
+\end{equation}
+where the stress tensor $\tau$ can be expressed in terms of Lame parameters as
+\begin{equation}
+\tau = 2 \mu \varepsilon(\Vec{d}) + \lambda\nabla\cdot\Vec{d} I.
+\end{equation}
+Here $\Vec{d}$ is the mesh displacement field,
+$\mu$ and $\lambda$ are the first and second Lame parameters, respectively,
+and $I$ is the unit tensor.
+The linearized strains are given as
+\begin{equation}
+\varepsilon(\Vec{d}) = \frac{1}{2}(\nabla{\Vec{d}} + (\nabla{\Vec{d}})^T).
+\end{equation}
+The Lame parameters in terms of Young's modulus $Y$ and
+the Poisson ratio $\kappa$ read
+\begin{equation}
+ \mu = \frac{Y \kappa}{( 1 - \kappa ) ( 1-2\kappa )},\ \ \  
+ \lambda = \frac{Y}{2(1+\kappa)}.
+\end{equation}
+Note that in this context the values of the material parameters are fictional, and may
+be chosen to help convergence or quality of the resulting mesh.
+
+
+\subsection{Boundary Conditions}
+
+For each boundary a Dirichlet boundary condition
+\begin{equation}
+d_i = d_i^b
+\end{equation}
+may be given. Usually the displacement is given a priori or computed
+by, for example, the elasticity solvers.
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+
+\sifitem{Solver}{solver id} 
+Note that all the keywords related to linear solver (starting
+with {\tt Linear System})
+may be used in this solver as well.  They are defined elsewhere. 
+\sifbegin
+\sifitem{Equation}{String [Mesh Update]} 
+The name of the equation. If different from the default name \texttt{Mesh Update}, then the following
+two keywords must be defined as well.
+\sifitem{Procedure}{File "MeshSolve"\ "MeshSolver"}
+Name of the solver subroutine.
+\sifitem{Variable}{String}
+Name of the variable.
+\sifend
+
+\sifitem{Equation}{eq id}
+The equation section is used to define a set of equations for a body or set of bodies:
+\sifbegin
+\sifitem{Mesh Update}{Logical} If set to {\tt True}, solve the mesh adaptation equations.
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following material parameters may be set for the Navier equations.
+\sifbegin
+\sifitem{Poisson Ratio}{Real} 
+For isotropic materials the Poisson ratio must be given with this keyword.
+\sifitem{Youngs Modulus}{Real} The elastic modulus must be given with this
+keyword.
+\sifend
+
+
+\sifitem{Boundary Condition}{bc id}
+The boundary condition section holds the parameter values for various
+boundary condition types. Dirichlet boundary conditions may be
+set for all the primary field variables. Those related to the Navier equations
+are
+\sifbegin
+\sifitem{Mesh Update i}{Real} 
+Dirichlet boundary condition
+for each displacement component {\tt i}$=1,2,3$.
+The boundary displacement may be computed with some other solver. The computed
+displacement field may then be used in the setting in the following way:
+\sifitem{Mesh Update i}{Equals Displacement i}
+Including such lines with \texttt{i=1,2,3} in the boundary condition setting will give
+the position of the updated mesh on the boundary directly in terms of the solution of 
+the displacement solver.
+\sifend
+\sifend
+
+
+\begin{versiona}
+\section{Examples}
+
+\subsection{A Simple FSI computation using MeshSolver}
+
+In this simple computation Navier-Stokes equations are solved in the
+domain shown in the two pictures below. On the left there is an inflow
+boundary, and on the right an outflow boundary. In the block inside
+the flow domain (the mesh is not shown for the block), the elasticity
+equations are solved. The block is fixed at the bottom, and is otherwise
+deformed by the fluid pressure and flow fields. The whole system is
+iterated as follows:
+\begin{itemize}
+\item Solve fluid flow,
+\item Solve deformation of the block,
+\item Solve the fluid domain mesh with MeshSolver  according to the displacements
+   of the block,
+\end{itemize}
+until convergence is obtained.
+
+\begin{figure}[tbhp]
+  \centerline{\includegraphics[width=0.7\textwidth]{orig.png}}
+  \centerline{\includegraphics[width=0.7\textwidth]{deform.png}}
+  \caption{The original computational mesh (up), and the mesh of the converged solution (down) of a FSI
+    computation.}
+\end{figure}
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}
+
+\end{versiona}

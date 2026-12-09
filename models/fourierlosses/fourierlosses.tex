@@ -1,0 +1,225 @@
+\Chapter{Loss Estimation Using the Fourier Series\label{ch:fourierloss}}
+
+\modinfo{Module names}{FourierLoss}
+\modinfo{Module subroutines}{\Idx{FourierLossSolver}}
+\modinfo{Module authors}{Peter R{\aa}back, Mika Malinen}
+\modinfo{Document authors}{Mika Malinen, Peter R{\aa}back}
+%\modindo{Document created}{25.5.2013}
+%\modindo{Document edited}{21.11.2018}
+
+
+\section{Introduction}
+
+The primary motivation for this solver is the estimation of electromagnetic losses by using
+the Steinmetz equation \index{Steinmetz loss model} approach. It could have other uses as well. The main idea is to make a 
+Fourier transformation on-the-fly and compute losses that are proportional to the frequency 
+always when full cycle has been completed. 
+
+Given an evolutionary finite element field
+\begin{equation}\label{ScalarDOFsExpansion}
+\vec A_h(x,t) = \sum\limits_{j=1}^N \alpha_j(t) \vec \psi_j(x), 
+\end{equation}
+the solver enables to replace the evolution of the scalar degrees of freedom $\alpha_j(t)$
+for $t \in [t_0,t_0+T]$ by the Fourier series approximation
+\begin{equation}\label{{ScalarDOFFourierExpansion}}
+\alpha_j(t) \approx a_j^0 + \sum\limits_{k=1}^K a_j^k \cos[k\omega (t-t_0)] + \sum\limits_{k=1}^K b_j^k \sin[k\omega (t-t_0)], 
+\end{equation}
+where the angular frequency $\omega$ may be defined in terms of a period $T$ as $\omega = 2\pi/T$.
+The coefficients $a_j^k$ and $b_j^k$ are given by
+\begin{equation}
+\begin{split}
+a_j^0 &= \frac{1}{T}\int\limits_0^T \alpha_j(t^\prime+t_0)dt^\prime,\\
+a_j^k &= \frac{1}{T}\int\limits_0^T \alpha_j(t^\prime+t_0) \cos(2\pi k t^\prime/T)  dt^\prime,\\
+b_j^k &= \frac{1}{T}\int\limits_0^T \alpha_j(t^\prime+t_0) \sin(2\pi k t^\prime/T)  dt^\prime.
+\end{split}
+\end{equation}
+In practice the time stepping algorithm gives the values of $\alpha_j(t)$ at only a discrete set
+of time values and linear interpolation is applied to generate $\alpha_j(t)$ at the other points.
+
+The use of (\ref{{ScalarDOFFourierExpansion}}) in (\ref{ScalarDOFsExpansion}) now yields
+\begin{equation}
+\vec A_h(x,t) \approx \vec a_0(x) + \sum\limits_{k=1}^K \vec a_k(x) \cos[k\omega (t-t_0)] + \sum\limits_{k=1}^K \vec b_k(x) \sin[k\omega (t-t_0)]
+\end{equation}
+where the fields $\vec a_k(x)$ and $\vec b_k(x)$ have the finite element expansions
+\[  \vec a_k(x) = \sum\limits_{j=1}^N a_j^k \vec \psi_j(x) \quad\mathrm{and}\quad \vec b^k(x) = \sum\limits_{j=1}^N b_j^k \vec \psi_j(x). \]
+If the field of interest is $\vec B=\nabla \times \vec A_h$, we have similarly
+\begin{equation}\label{MagnetixFluxDensityExample}
+\vec B(x,t) \approx 
+ \nabla \times \vec a_0(x) + \sum\limits_{k=1}^K  \nabla \times \vec a_k(x) \cos[k\omega (t-t_0)] + 
+\sum\limits_{k=1}^K  \nabla \times \vec b_k(x) \sin[k\omega (t-t_0)]. 
+\end{equation}
+
+If the problem setup is given in 3D case it is assumed that the solution is obtained using edge element 
+basis. In the special case of 2D target field and the target variable is expected to be a scalar field $A_h(x,t)$ 
+and $\vec B$ is then generated as
+\[ \vec B = \frac{\partial A_h}{\partial y}\vec e_x - \frac{\partial A_h}{\partial x}\vec e_y.  \]
+
+
+\section{Loss estimation}
+
+In a typical application we have in mind the field $\vec A_h$ is taken to be the vector potential solution
+corresponding to the AV formulation of electromagnetic equations. Then the field $\vec B=\nabla \times \vec A_h$
+gives the magnetic flux density which, in view of (\ref{MagnetixFluxDensityExample}), may be approximated in the form
+\[ \vec B(x,t) \approx  B_0(x) +  \sum\limits_{k=1}^K B_k(x)\cos[k\omega (t-t_0) - \phi_k],  \]
+with $\phi_k$ a phase angle.
+
+The loss power associated with each simple-harmonic component may then be estimated over a body $\Omega$
+by using the Steinmetz equation approach as
+\begin{equation}\label{ComponentSteinmetz}
+P_k = \int\limits_\Omega C f_k^\alpha B_k^\beta\, d\Omega
+\end{equation}
+where $C$, $\alpha$ and $\beta$ are given data and $f_k = k\omega/(2\pi)$. The total loss $P$ is then obtained as
+\begin{equation}
+P = \sum\limits_{k=1}^K P_k.
+\end{equation}
+The field variable $P_h$ associated with this solver is the total loss power distribution per unit volume which is obtained
+from the weak formulation
+\begin{equation}
+\int\limits_\Omega P_h v_h \, d\Omega = \int\limits_\Omega \sum\limits_{k=1}^K  C f_k^\alpha B_k^\beta v_h\, d\Omega
+\end{equation}
+where $v_h$ denotes a suitable test function. The current implementation enables several terms with constant
+exponents $\alpha$ and $\beta$. The coefficient $C$, on the other hand varies among materials and may be
+a function of frequency.
+
+
+
+\section{Keywords}
+  
+\sifbegin
+
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Procedure}{File "FourierLoss" "FourierLossSolver"}
+This keyword is used to give the Elmer solver the place where
+to search for the routine producing the loss estimate.
+
+\sifitem{Equation}{String [FourierLoss]}
+A name to the computational version of the loss equation may be given by using this keyword.
+The name has no effect but it should be unique. 
+
+\sifitem{Target Variable}{String}
+The value of this keyword gives the name of the field for which the Fourier series expansion is produced.
+It is usually assumed that the field is magnetic vector potential. It may be either nodal
+(with 1 component in 2D and 3 components in 3D) or a curl-conforming vector field.
+
+\sifitem{Target Variable AV}{Logical}
+The user may enforce the target variable to be one resulting from the AV-solver which uses the edge degrees of freedom
+to express the vector potential. If the flag is not given, the existence of the AV solver is deduced from the size of the permutation
+vector. Because the detection may be erroneous, for example when a DG field is used, this may also be given value \texttt{False}
+to enforce use of a nodal field.
+
+\sifitem{Target Variable Direct}{Logical}
+By default it is assumed that the target variable is the magnetic vector potential and the curl operator
+is applied. However, with this flag it is possible to give either scalar field $|B|$ 
+or vector field $\vec{B}$ directly. The handicap of this is that the field is not
+continuous. 
+% Mika doesn't understand the following conjecture of P.R:
+% and hence we introduce an approximation error when not computing the losses at the integration points.
+However, this may be particularly useful for testing purposes. 
+
+\sifitem{Variable}{String}
+The primary variable is the loss component for the linear frequency dependence. The default name is \texttt{Fourier Loss} if all
+components are summed together and \texttt{Fourier Loss i} if each component is treated separately.
+
+\sifitem{Separate Loss Components}{Logical}
+By setting this flag to \texttt{True} the user may save the different loss components in Steinmetz model
+as separate fields for postprocessing. Otherwise they will be merged to one single field. 
+
+\sifitem{Inexact Integration}{Logical}
+The integration may be performed most accurately by integrating the product of the linear approximation 
+of the time-dependence and the sines and cosines analytically. Currently 
+this exact integration is used. However, the user may replace it with inexact version even though 
+this is not recommended.  
+
+\sifitem{Simpsons Rule}{Logical}
+If using inexact integration, the default method is the trapezoidal integration. Instead the 
+user may request the Simpson's rule for better accuracy. If exact integration is used, this
+keyword has no effect. 
+
+\sifitem{Discontinuous Galerkin}{Logical}
+Instead of the standard Galerkin formulation the user may also choose to compute the post-processed
+fields using discontinuous Galerkin (DG) approximation. This enables discontinuities between elements. 
+However, the cost is often quite large since the matrix structures related to DG are very large 
+compared to the standard Galerkin method. The lumped quantities are computed on-the-fly so for them
+there is no difference. 
+
+\sifitem{Average Within Materials}{Logical}
+This only applies when the DG method is used to compute the loss fields. When this flag is turned
+on the fields within same material are weakly enforced to be continuous. This results to much 
+smoother fields while still maintaining the discontinuity over material interfaces. 
+
+\sifitem{Calculate Elemental Fields} {Logical}
+The user may request elemental fields to be computed. These are natural since they allow 
+discontinuous fields to be visualized. This features uses the same degrees of freedom 
+as the DG approximation but does not include interactions between elements. 
+
+
+\sifitem{Calculate Nodal Losses}{Logical}
+This may be used to calculate the losses directly in terms of power (i.e. Watts in SI units)
+lost in each node. For conforming meshes this provides the easiest coupling with heat equation
+and these losses become directly the r.h.s. source terms for the heat equation.
+Nodal losses are always lumped to one field even though the distributed fields would be separated. 
+
+
+\sifitem{Fourier Series Components}{Integer}
+This keyword is used to define the parameter $K$ in (\ref{{ScalarDOFFourierExpansion}}), 
+i.e.\ how many Fourier series components are generated.
+
+
+\sifitem{Fourier Series Output}{Logical}
+If the value {\tt True} is given, then the Fourier component fields $\vec a_k$ and $\vec b_k$ are output into
+the result file. Note that for edge elements this does not currently work as they cannot be directly written to a file
+but they should be mapped into a space that is able to be visualized. 
+
+\sifitem{Angular Frequency}{Real}
+This keyword is used to give the angular frequency $\omega$. 
+Alternatively, the simulation section may be used for the same purpose.
+
+\sifitem{Frequency}{Real}
+Instead of giving the angular frequency, the user may specify the frequency $f=\omega/(2\pi)$ by using this keyword.
+
+\sifitem{Fourier Start Time}{Real}
+This keyword can be used to define the start time $t_0$ for performing the integration.
+
+\sifitem{Fourier Start Timestep}{Integer}
+This keyword can be used to define the start time $t_0$ such that $t_0=t_n$, with $n$ the timestep index given
+by using this keyword.
+
+\sifitem{Fourier Start Cycles}{Integer}
+This keyword can be used to define the start time $t_0$ such that $t_0= n T$, with $n$ the value of this keyword.
+
+\sifitem{Fourier Integrate Cycles}{Integer}
+By default the Fourier coefficient computation is restarted after integration over one complete period $T$.
+If this keyword is used, then the restarting occurs after integration over $n$ periods, 
+with $n$ the value of this keyword. The reason for this could be that the results include 
+some randomness that we would like to filter out by integrating over several cycles. 
+
+\sifitem{Harmonic Loss Frequency Exponent(K)}{Real}
+The value of this keyword gives the parameters $\alpha_k$ in a vector format. The number of components, $K$,
+should be the same as the number terms in Steinmetz loss model. Alternatively the user may give this
+componentwise, i.e. \texttt{Harmonic Loss Frequency Exponent 1}, etc.
+
+\sifitem{Harmonic Loss Field Exponent(K)}{Real}
+The value of this keyword gives the parameters $\beta_k$ in a vector format. The number of components, $K$,
+should be the same as the number terms in Steinmetz loss model. 
+Alternatively the user may give this
+componentwise, i.e. \texttt{Harmonic Loss Field Exponent 1}, etc.
+
+\sifitem{Fourier Loss Filename}{File}
+Name for the file in which the losses will be saved. Losses will be saved so that each body 
+for which there are any losses is written to a separate line. If the name is not given, nothing 
+will be saved. 
+
+
+\sifend
+
+
+\sifitemnt{Material}{material id} 
+\sifbegin
+\sifitem{Harmonic Loss Coefficient i}{Real}
+This keyword is used to define the material parameter $C$ in (\ref{ComponentSteinmetz}) for 
+each simple-harmonic term $i$. The highest existing value $i$ determines the number of terms in the loss model.
+Note that the coefficient may only be a function of frequency itself. 
+
+\sifend
+\sifend

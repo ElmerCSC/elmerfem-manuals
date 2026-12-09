@@ -1,0 +1,52 @@
+\Chapter{Saving material parameters and boundary conditions}
+
+\noindent
+\modinfo{Module name}{\Idx{SaveData}}
+\modinfo{Module subroutines}{\Idx{SaveMaterials}, \Idx{SaveBoundaryValues}}
+\begin{versiona}
+\modinfo{Module authors}{Thomas Zwinger}
+\modinfo{Document authors}{Thomas Zwinger, Peter R{\aa}back}
+%\modindo{Document created}{3.10.2002}
+\modinfo{Document updated}{4.4.2011}
+
+\section{Introduction}
+
+These subroutines creates fields from material parameter entries or boundary conditions
+that normally cannot accessed as a field, as they are expressions that are evaluated when needed.
+The \texttt{SaveMaterials} may be used to create additional
+field variables from the material parameters. A similar procedure \texttt{SaveBoundaryValues} stores parameters defined on boundaries as variables for the whole mesh. This can be of help if a boundary condition that is not directly accessible from the variables (like a normal component of a vector field) should be evaluated in the post-processing step.
+
+
+\section{Keywords}
+\end{versiona}
+
+\subsection*{Keywords of subroutine SaveMaterials}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Procedure}{File "SaveData"\ "SaveMaterials"}
+\sifitem{Parameter i}{String}
+The user may choose a number of parameters (i=1,\ldots,99) which
+will be save as variables. This may be particularly handy if one wants to
+visualize how the parameters depend on the position over the domain. Values in bodies with the assigned material list not containing the keyword of the parameter are set to zero by default.
+\sifend
+\sifend
+
+\subsection*{Keywords of subroutine SaveBoundaryValues}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Procedure}{File "SaveData"\ "SaveBoundaryValues"}
+\sifitem{Variable}{String -nooutput dummyvar}
+a dummy variable for the solver that does not show up
+\sifitem{Variable DOFs} {Integer  1}
+\sifitem{Parameter i}{String}
+The user may choose a number of parameters (i=1,\ldots,99) which
+will be save as variables. These parameters will then be stored as variables with the values assigned as they were found on the specific boundary. Bulk values and values on boundaries with the parameter not being defined are set to zero by default.
+\sifitem{Body Force Parameters}{Integer}
+The user may also save parameters given in body force section by giving the
+number of these parameters by this keyword. Note that the body force parameters must be first in the list followed by the material parameters. The default is zero.
+\sifend
+\sifend

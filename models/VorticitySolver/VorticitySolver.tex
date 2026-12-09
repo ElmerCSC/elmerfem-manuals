@@ -1,0 +1,97 @@
+\Chapter{Vorticity Computation}
+
+\modinfo{Module name}{\Idx{VorticitySolver}}
+\modinfo{Module subroutines}{VorticitySolver}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document edited}{15.12.2020}
+
+
+\section{Introduction}
+
+This module is used to calculate the vorticity of vector fields.
+Vorticity may be of interest mainly in the postprocessing of 
+flow fields or electromagnetic fields. The default name for the vorticity is
+\texttt{Curl varname}. 
+
+\section{Theory}
+
+The vorticity $\Vec{w}$ of a vector field $\Vec{v}$ is obtained 
+simply as the curl of the field,
+\begin{equation}
+  \Vec{w} = \nabla \times \Vec{v} .
+  \label{eq:vorticity}
+\end{equation}
+Component-wise the equations for the vorticity read 
+\begin{eqnarray}
+  w_x & = & \Der{v_z}{y} - \Der{v_y}{z} \\
+  w_y & = & \Der{v_x}{z} - \Der{v_z}{x} \\
+  w_z & = & \Der{v_y}{x} - \Der{v_x}{y} .
+  \label{eq:vorticity2}
+\end{eqnarray}
+Thus, all three components exist in 3D, while in 2D and axisymmetric
+cases only the $z$-component is present
+
+The most consistent method for computing the vorticity 
+in conjunction with the finite elements is to solve the 
+equations~(\ref{eq:vorticity2}) using the Galerkin method.
+The resulting matrix is diagonally dominated and the linear system
+may be solved easily with iterative methods even with poor
+preconditioners. In 3D
+the vorticity computation may be done component-wise so that each 
+component $w_i$, where $i=1,2,3$, is solved separately.
+This saves some memory and may also save 
+in the overall time consumption.
+
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Vorticity Solver}
+\sifitemnt{Procedure}{File "VorticitySolver"\ "VorticitySolver"}
+\sifitem{Target Variable}{String "Velocity"}
+This gives the name of the vector variable used to compute the 
+vorticity. By default the variable is \texttt{Velocity}.
+\sifitem{Constant Bulk Matrix}{Logical}
+This keyword may be used to activate the saving of the stiffness matrix if the same solver
+is called repeatedly. The stiffness matrix depends only on geometric information and is hence the same
+if the geometry is unaltered.
+\sifend
+%
+The solver is easily solved even without preconditioning. Fox example, the
+following linear system control may be applied. 
+\sifbegin
+\sifitemnt{Linear System Solver}{"Iterative"}
+\sifitemnt{Linear System Iterative Method}{"cg"}
+\sifitemnt{Linear System Preconditioning}{None}
+\sifitemnt{Linear System Max Iterations}{500}
+\sifitemnt{Linear System Convergence Tolerance}{1.0e-10}
+\sifend
+\sifend
+
+
+\section{Example}
+
+This example computes the vorticity field after each timestep.
+Some resources are saved by reusing the same bulk matrix.
+\ttbegin
+Solver 5
+  Exec Solver = after timestep
+  Equation = "vorticity"
+  Procedure = "VorticitySolver" "VorticitySolver"
+  Constant Bulk Matrix = True
+
+  Linear System Solver = "Iterative"
+  Linear System Iterative Method = "cg"
+  Linear System Preconditioning = ILU0
+  Linear System Residual Output = 10
+  Linear System Max Iterations = Integer 500
+  Linear System Convergence Tolerance = 1.0e-10
+  Linear System Abort Not Converged = False
+End
+\ttend

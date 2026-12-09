@@ -1,0 +1,419 @@
+\Chapter{Block Preconditioning for the Steady State Navier--Stokes Equations}
+\noindent
+\modinfo{Module name}{ParStokes, PressurePrecond, VelocityPrecond}
+\modinfo{Module subroutines}{StokesSolver, PressurePrecond, VelocityPrecond}
+\begin{versiona}
+\modinfo{Module authors}{Mika Malinen, Jonas Thies, Juha Ruokolainen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Dec 18, 2015}
+
+
+\section{Introduction}
+
+The discretization of the incompressible Navier--Stokes equations usually leads to large linear systems
+which cannot be solved efficiently with the standard iterative methods. Special preconditioning
+strategies should therefore be employed to obtain rapid convergence of iterations. In this section
+we describe a special solver for the steady state Navier--Stokes equations which has utility
+when the Reynolds number is moderate. The development of the solver was originally motivated
+by needs to solve the full Stokes equations in connection with glaciological simulations.
+Therefore, the possibility to utilize parallel computation has been in mind from the very beginning (the
+module name comes from {\it Par}allel {\it Stokes} solver).
+
+The speciality of the solver is that it contains an in-built two-level iteration scheme to handle the linear systems
+arising from the linearization and discretization. Inner iterations can be associated with preconditioning and 
+they provide search directions for the outer iterative method (GCR) applied to the primitive problem. 
+The preconditioning strategy is here based on the idea
+of block preconditioning via utilizing the natural block structure of the discrete system. In practice
+simpler auxiliary problems need to be solved in order to find the update directions for the velocity and pressure
+unknowns in a decoupled manner. In this way the door is opened
+to utilizing other efficient methods, such as multigrid methods
+for the discrete Poisson problems, in connection with the solution of the more
+complicated problem. 
+
+The alternate flow solver contained in the {\tt ParStokes} module basically mimics 
+the standard Navier--Stokes (NS) solver of Elmer. 
+However, it does not provide all features available in the standard NS solver. 
+
+
+
+\section{The model}
+
+The equations to be solved are written as
+\begin{equation}
+\begin{split}
+\rho_0(\tensor{u}\cdot\Grad)\tensor{u} - \divvec[2\mu(\tensor{D})\tensor{D}(\tensor{u})] + \Grad p &= \rho_0\tensor{g}, \\
+-\divs\tensor{u} &= 0
+\end{split}
+\end{equation}
+or 
+\begin{equation}
+\begin{split}
+- \divvec[2\mu(\tensor{D})\tensor{D}(\tensor{u})] + \Grad p &= \rho_0\tensor{g}, \\
+-\divs\tensor{u} &= 0
+\end{split}
+\end{equation}
+when the effect of convection is neglected to obtain the Stokes equations. Here
+$\tensor{D}(\tensor{u})$ is the symmetric part of the velocity gradient, the constant $\rho_0$ is
+the fluid density and $\mu$ is the fluid viscosity. For example, in the case of Glen's flow law we have 
+$\mu(\tensor{D}) = 1/2 A^{-k}[I_2(\tensor{D})]^{(k-1)/2}$, with $A$ and $k$ parameters and 
+$I_2(\tensor{D})=1/2(\tensor{D} \cdot \tensor{D})$. 
+
+Common boundary conditions may be expressed as 
+\begin{equation}
+\begin{split}
+\tensor{u} = \tensor{\hat u} \quad\mathrm{on}\ &\Gamma_D, \\
+2\mu(\tensor{D}) \tensor{D}(\tensor{u})\tensor{n} -p\tensor{n} = \tensor{\hat s} \quad\mathrm{on}\ &\Gamma_N, \\
+\tensor{u}\cdot\tensor{n} = 0\quad \mathrm{and}\quad 
+\tensor{n}\times [2\mu(\tensor{D}) \tensor{D}(\tensor{u})\tensor{n} ] \times \tensor{n} = 
+-\beta \tensor{n}\times \tensor{u}  \times \tensor{n} \quad\mathrm{on}\ &\Gamma_S.
+\end{split}
+\end{equation}
+Here $\tensor{\hat u}$ is the specified velocity,
+$\tensor{\hat s}$ is the specified traction, and also the friction coefficient $\beta > 0$ is given as initial data.
+
+
+\section{Linearization}
+
+Either Newton's method or the strategy of Picard type can be used to linearize the
+effect of viscosity. The possible convection term is always linearized with the Picard method.
+
+
+\section{Discretization aspects}
+
+The solver is tailored to the case of the lowest-order continuous pressure approximation.
+Equal-order approximations of $(\tensor{u},p)$ are unstable, but the solver offers the following 
+two strategies to obtain stable methods:
+%First, one can use elements where
+%the lowest-order velocity approximation is augmented by using elementwise bubble functions.
+%Second, 
+
+\begin{itemize}
+
+\item {\it $P_2$-$P_1$/$Q_2$-$Q_1$ approximation.} The polynomial order of the velocity approximation 
+can be taken to be of the second order. This option requires 
+that the finite element mesh contains second-order elements based on the Lagrange interpolation.
+
+\item {\it A hierarchic version of bubble-stabilized methods.} The lowest-order velocity approximation 
+may also be enhanced relative to the pressure by using elementwise bubble functions.
+The richness of velocity approximation depends on how many bubble basis functions
+are constructed. For example, the set of basis functions for 
+the linear triangular and tetrahedral elements can be 
+augmented with one interior bubble function by giving the element type 
+definition {\tt Element = "p:1 b:1"} in the Equation section.
+Analogous rectangular and brick elements may also be constructed, but our experience is 
+that more than one bubble function may be necessary to obtain stability,
+making this strategy less attractive. It is recommended that the definition {\tt Element = "p:1 b:4"}
+is generally used in three dimensional cases. The $Q_2$-$Q_1$ and $P_2$-$P_1$ 
+approximation methods may require less computational work,
+especially for three-dimensional problems where the burden of numerical integration in the assembly phase is
+increased significantly.
+
+
+\end{itemize}
+
+It is noted that other instabilities generally arise when the flow is convection-dominated. 
+The computational methods of the solver have not been designed to handle this scenario, i.e.\
+the Reynolds number for the flow should be moderate.
+
+
+
+
+
+\section{Block preconditioning}
+
+The linearization and discretization of the flow model considered leads to solving
+linear systems of the form
+\begin{equation}\label{discrete-steadyns-system}
+\left[ \begin{array}{cc}   A_k   & B^T     \\
+                           B   & 0 \end{array}\right]
+\left[ \begin{array}{c}   U \\
+                          P \end{array}\right] =
+\left[ \begin{array}{c}   F  \\
+                          0 \end{array}\right],
+\end{equation}
+where $A_k$ is the coefficient matrix for the velocity unknowns at the nonlinear iteration step $k+1$ and
+$B$ is the divergence matrix. If the linear system (\ref{discrete-steadyns-system}) is abbreviated as 
+$Kx=b$, the outer iterative method based on the generalized conjugate residual method (GCR)
+can be used to generate iterates $x^{(k)}$ that minimize the residual 2-norm
+\[  || b-Kx^{(k)} ||_2 \] 
+over the search direction space 
+\[ \mathcal{X}_k = x^{(0)} + \mathrm{span}\{s^{(1)},s^{(2)},\ldots,s^{(k)} \}   \]
+where $x^{(0)}$ is the initial guess. 
+In this setting, the preconditioner is considered to be an operator $\mathsf{P}$ which, 
+given the previous iterate, produces the new search direction $s^{(k+1)}$. 
+
+Here the search directions are found as approximate solutions of systems
+\begin{equation}\label{steadyns-preconditioner} 
+\mathsf{P} s^{(k+1)} = b-K x^{(k)}. 
+\end{equation}
+The preconditioner matrix is selected to be of the form
+\begin{equation}
+\mathsf{P} = \left[ \begin{array}{cc}
+ T & B^T \\
+ 0 & Q \end{array} \right]
+\end{equation}
+where $T$ approximates $A$ and 
+$Q = \mu^{-1} M$, with $M$ the pressure mass matrix. By default the choice $T=A$ is used. An alternate 
+is to select $T$ to be the block diagonal approximation of $A$ or the scaled vector-Laplacian
+matrix, which is the discrete version of the operator $-\mu\divvec\Grad$ subject to suitable
+boundary conditions.
+
+To apply the preconditioner via performing approximate solves of (\ref{steadyns-preconditioner}), 
+the user must define methods for solving subproblems of the type
+\[ Q \delta P^{(k+1)} = R_P^{(k)} \quad\mathrm{and}\quad 
+   T\delta V^{(k+1)} = R_A^{(k)} - B^T \delta P^{(k+1)}  \]
+or, in practice, their preconditioned versions
+\begin{equation}\label{steadyns-pressure_subproblems} 
+(Q\mathsf{P}_Q^{-1})\delta\hat{P}^{(k+1)} = R_P^{(k)}
+\end{equation}
+and
+\begin{equation}\label{steadyns-velocity_subproblems} 
+   (T\mathsf{P}_T^{-1})\delta\hat{V}^{(k+1)} = R_A^{(k)} - B^T \delta V^{(k+1)}.  
+\end{equation}
+The efficiency of the block-preconditioned solver depends heavily on how these auxiliary problems
+are solved (the solves associated with the coefficient matrix $T$ are the most critical). 
+A crucial aspect of the methodology is that these subsidiary problems
+can be considerably easier to solve than the original fully coupled system. 
+They may also be solved inexactly without impairing the performance
+of the preconditioner. In addition, it is noted that performing highly accurate solutions of 
+the linearized systems (\ref{discrete-steadyns-system}) is not needed in the beginning of
+the nonlinear iteration when the iterates are not accurate. The solver provides an option to employ 
+adaptive stopping criteria so that the solution accuracy for (\ref{discrete-steadyns-system}) is adapted 
+automatically based on the size of the current nonlinear error.
+
+
+\section{Defining additional solvers for subsidiary problems}
+
+If the block preconditioner is applied, the solver input file must contain
+two additional solver sections to enable the assembly of
+the subsidiary problems with the coefficient matrices $T$ and $Q$. 
+In this connection special equation names (given as the value of {\tt Equation} keyword) 
+have to be used. If the value of the parameter {\tt d} defines the space dimension,
+these solver sections should be written as \\
+
+\noindent
+{\tt Solver 1 \\
+\hspace*{5mm}Equation = "Velocity Preconditioning"\\
+\hspace*{5mm}Procedure = "VelocityPrecond" "VelocityPrecond"\\
+\hspace*{5mm}Variable = "V" \\
+\hspace*{5mm}Variable DOFs = {\$}d \\
+\hspace*{5mm}! Potential commands to adjust the solution of velocity \\
+\hspace*{5mm}! preconditioning problems:\\
+\hspace*{5mm} ...\\
+End} \\
+
+\noindent
+{\tt Solver 2 \\
+\hspace*{5mm}Equation = "Pressure Preconditioning"\\
+\hspace*{5mm}Procedure = "PressurePrecond" "PressurePrecond"\\
+\hspace*{5mm}Variable = "P" \\
+\hspace*{5mm}Variable DOFs = 1 \\
+\hspace*{5mm}! Potential commands to adjust the solution of pressure \\
+\hspace*{5mm}! preconditioning problems:\\
+\hspace*{5mm} ...\\
+End} \\
+
+\noindent
+The first solver section is needed for creating
+the velocity preconditioning system (\ref{steadyns-velocity_subproblems}), 
+while the second solver section corresponds to the pressure preconditioning 
+system (\ref{steadyns-pressure_subproblems}). Each of these sections may also contain
+additional keyword commands to change the default linear solver and its parameters.
+The default variable names {\tt V} and {\tt P} can be changed freely.
+
+If a boundary condition $\tensor{u} = \tensor{\hat u}$ of Dirichlet type is specified, the variable of the velocity 
+preconditioning equation $\delta V$ (the Elmer variable {\tt V} above) must also be constrained similarly 
+by using the homogeneous Dirichlet condition. 
+Usually there is no need to specify boundary conditions for the pressure preconditioning variable.
+
+
+\section{Examples}
+
+The solver described here has for example been applied to simulate flows of ice sheets. 
+To obtain an example in this field, see the ISMIP HOM A test case 
+\begin{verbatim}
+.../elmerfem/fem/tests/ParStokes_ISMIP_HOM_A010/
+\end{verbatim}
+in the source code repository.
+
+
+%\section{Keywords for the fully coupled solver}
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Material}{material-id}
+\sifbegin
+\sifitem{Density}{Real} 
+This keyword is used to define the density $\rho_0$.
+
+\sifitem{Viscosity Model}{String}
+This keyword can be used to select a more advanced viscosity model 
+such as Glen's law. For available options see the documentation
+of the standard Navier--Stokes solver.
+
+\sifitem{Viscosity}{Real} 
+This keyword is used to define directly the viscosity $\mu$.
+
+\sifitem{Constant-Viscosity Start}{Logical} 
+In some cases it may be useful to start the nonlinear iteration with
+a constant viscosity although the intention is eventually to use another model.
+Starting with a constant viscosity can be avoided by giving the value {\tt False} for this keyword.
+
+
+
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Solver}{solver-id}
+\sifbegin
+
+\sifitem{Equation}{String}
+This keyword declares the name of the equation.
+
+\sifitem{Procedure}{File ''ParStokes'' ''StokesSolver''}
+The name of the file and procedure.
+
+\sifitem{Variable}{String}
+This keyword is used to declare the name of the solution.
+
+\sifitem{Variable DOFs}{Integer}
+The value of this keyword defines the number of unknown scalar fields
+and must hence equal to $d+1$ where $d$ is the spatial 
+dimensionality of the computational domain.
+The unknown scalar fields are always numbered in such a
+way that the highest running number is associated with the pressure
+solution. 
+
+\sifitem{Convective}{Logical}
+If the value {\tt True} is given,
+the convection term will be included  so that the steady state version of the incompressible 
+Navier--Stokes equations is solved.
+
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+This keyword defines the stopping criterion for the nonlinear
+iteration. The nonlinear iteration is terminated when
+the maximum number of nonlinear iterations is reached or when
+\begin{equation*}
+\| b-K(x)x \|_2 / \| b \|_2 < \varepsilon_N,
+\end{equation*}
+where $\varepsilon_N$ is the value of this keyword. 
+
+\sifitem{Nonlinear System Max Iterations}{Integer}
+This keyword defines the maximum number of nonlinear iterations.
+
+\sifitem{Nonlinear System Newton After Iterations}{Integer}
+If {\tt n} is the value of this keyword, {\tt n} Picard
+updates are performed before switching to Newton's method.
+
+\sifitem{Nonlinear System Newton After Tolerance}{Real}
+If the norm of the nonlinear residual is smaller than the value
+of this keyword, then the nonlinear iteration method 
+is switched to Newton's method.
+
+\sifitem{P2-P1 Approximation}{Logical}
+This keyword can be used to select the $P_2$-$P_1$/$Q_2$-$Q_1$ approximation method.
+The finite element mesh must then contain second-order finite elements based on the
+Lagrange interpolation.
+
+\sifitem{Element}{String}
+If bubble functions are used as the stabilization strategy, then
+an element definition must be given to specify the number of bubble functions.
+The recommended choice is {\tt "p:1 b:4"} for three dimensional simulations.
+
+\sifitem{Block Preconditioning}{Logical} 
+If the block preconditioner is used, 
+the value of this keyword must be {\tt True}. 
+
+\sifitem{Block Diagonal A}{Logical}
+This can be used to select the preconditioner matrix $T$ to be the block diagonal approximation of the $A$-block.
+
+\sifitem{Use Velocity Laplacian}{Logical}
+This can be used to select $T$ to be the scaled vector-Laplacian matrix. Then the keyword
+{\tt Block Diagonal A} must also set to be {\tt True}. 
+
+\sifitem{Linear System Convergence Tolerance}{Real}
+When the block preconditioning is used, the value of this keyword defines
+the stopping criterion for the outer GCR method applied to 
+(\ref{discrete-steadyns-system}). The iteration is terminated when
+\begin{equation*}
+\| b-Kx^{(j)} \|_2 / \| b \|_2 < \varepsilon_L,
+\end{equation*}
+where $\varepsilon_L$ is the value of this keyword.
+
+\sifitem{Linear System Adaptive Tolerance}{Logical}
+The usage of adaptive stopping criteria can be activated with this keyword.
+
+\sifitem{Linear System Relative Tolerance}{Real}
+If the adaptive stopping criteria are employed, this keyword 
+controls the solution accuracy for the linear systems (\ref{discrete-steadyns-system}) 
+during the nonlinear iteration. The stopping tolerance $\varepsilon_L$ for 
+(\ref{discrete-steadyns-system}) is chosen to be 
+$\varepsilon_L = \eta_R \cdot \eta_N^{(k)}$, with 
+$\eta_R$ the value of this keyword and
+$\eta_N^{(k)}$ the previous nonlinear error. If the value obtained in this way
+is smaller than the value of the keyword {\tt Linear System Convergence Tolerance},
+then this has no effect.
+
+\sifitem{Linear System Base Tolerance}{Real}
+The stopping tolerance for solving (\ref{discrete-steadyns-system})
+can never be larger that the value of this keyword.
+
+\sifitem{Linear System Max Iterations}{Integer}
+When the block preconditioner is used, this keyword is used to define
+the maximum number of the outer GCR iterations applied to 
+(\ref{discrete-steadyns-system}). 
+
+\sifitem{Linear System GCR Restart}{Integer}
+The outer GCR iteration can be restarted after $m$ iterations to avoid the
+increasing cost of the orthogonalization procedure. The value of this keyword
+specifies the parameter $m$. The default value is $m=50$. Giving a larger value
+can be beneficial if convergence problems relating to the outer iteration are met.
+
+
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Body Force}{bf-id}
+\sifbegin
+
+\sifitem{Flow BodyForce i}{Real}
+This keyword is used to define the i's component of the body force vector $\tensor{g}$.
+
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Boundary Condition}{bc-id}
+\sifbegin
+
+\sifitem{Surface Traction i}{Real}
+This keyword can be used to specify the components of the traction vector $\tensor{\hat s}$.
+An alternate for the phrase {\tt Surface Traction} is {\tt Pressure}.
+
+\sifitem{Normal Surface Traction}{Real}
+This keyword can be used to specify a surface traction in the form 
+$\tensor{\hat s} = \hat p \tensor{n}$ where $\hat p$ is the value of this keyword.
+An alternate for the phrase {\tt Normal Surface Traction} is {\tt External Pressure}.
+
+\sifitem{Slip Coefficient i}{Real}
+This defines the friction coefficient such that the friction force is proportional
+to the velocity in the direction {\tt i}.
+
+
+\sifend
+\sifend
+
+\noindent
+
+
+
+\begin{versiona}
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}
+\end{versiona}

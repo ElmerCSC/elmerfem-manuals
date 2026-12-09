@@ -1,0 +1,523 @@
+\Chapter{Rotational Form of the Incompressible Navier--Stokes Equations}
+\noindent
+\modinfo{Module name}{Stokes}
+\modinfo{Module subroutines}{StokesSolver}
+\begin{versiona}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{June 26th 2009}
+
+
+\section{Introduction}
+
+
+The basic incompressible flow solver of Elmer uses the standard 
+formulation of the Navier--Stokes equations. This section
+describes an alternative solver based on the rotational
+form of the Navier--Stokes system. In addition, some iterative methods
+that utilize splitting strategies in the solution of the associated discrete 
+problems are represented. 
+
+
+
+%This part describes some solution strategies for the incompressible Navier--Stokes 
+%equations that utilize decoupled updates of the velocity and pressure, either directly
+%or via preconditioning 
+
+
+
+\section{Field equations}
+
+Using the vector identity 
+\begin{equation}
+(\vec u \cdot \nabla)\vec u = (\nabla \times \vec u)\times \vec u + 
+\frac{1}{2}\nabla(\vec u \cdot \vec u),
+\end{equation}
+the Navier--Stokes system for incompressible Newtonian fluid may be written as 
+%(cf.\ (\ref{momentum})) 
+\begin{equation}
+\label{rotation-form}
+\begin{split}
+\rho \left(
+\frac{\partial\vec u}{\partial t} + (\nabla \times \vec u)\times \vec u
+\right) - 2\mu \nabla\cdot \overline{\overline \varepsilon}(\vec u) +\nabla P &= \vec b, \\
+\nabla \cdot \vec u &= 0,
+\end{split}
+\end{equation}
+where $\overline{\overline \varepsilon}$ is the stretching tensor (\ref{linstrain}) and 
+\begin{equation}
+P = p + \frac{1}{2}\rho \vec u \cdot \vec u
+\end{equation}
+is the total (Bernoulli) pressure. The stress $\overline{\overline \sigma}$, which may be of interest
+especially near boundaries, can now be expressed as
+\begin{equation}
+\overline{\overline \sigma} = (-P + \frac{1}{2}\rho \vec u \cdot \vec u)\overline{\overline I} 
++ 2\mu \overline{\overline \varepsilon}(\vec u).
+\end{equation}
+
+The system (\ref{rotation-form}) provides an alternative starting point
+for finding discrete solutions. Thus, instead of approximating the conventional primitive
+variables $(\vec u, p)$, we here look for discrete solutions of $(\vec u, P)$. 
+It should be noted that if the convection term is not taken into account
+the system (\ref{rotation-form}) reduces to the (generalized) Stokes 
+equations. The pressure variable then reduces to the standard pressure, i.e.\ $P=p$.
+
+
+
+\section{Boundary conditions}
+
+%To define a boundary condition 
+
+Either the normal velocity $\vec u \cdot \vec n$, with 
+$\vec n$ the outward unit normal vector,
+or the normal surface force $\overline{\overline \sigma} \vec n \cdot  \vec n$
+can be prescribed on the boundary.
+The tangential boundary conditions 
+can be handled systemically in a similar manner. Thus, if $\vec t$ is a tangent vector to 
+the boundary, one may prescribe either the tangential velocity $\vec u \cdot \vec t$ or
+the tangential surface force $\overline{\overline \sigma} \vec n \cdot  \vec t$.
+
+A rather common way to define an outflow boundary condition for the Navier--Stokes equations
+is to impose the normal surface force condition
+\begin{equation}\label{vanishing-normal-traction}
+ \overline{\overline \sigma} \vec n \cdot  \vec n  = 0,
+\end{equation} 
+which ensures the uniqueness of the pressure solution. This condition 
+arises when the homogeneous natural boundary condition (do-nothing boundary condition)
+is imposed in the standard formulation of the Navier--Stokes equations.
+It should be noted, however, that the homogeneous natural boundary condition
+associated with the variational formulation of (\ref{rotation-form})
+can be written as 
+\[ -P \vec n + 2 \mu  \overline{\overline \varepsilon} \vec n =
+ \overline{\overline \sigma} \vec n - \frac{1}{2}\rho (\vec u \cdot \vec u)\vec n = \vec 0.    \]
+%and does not thus correspond to the traction condition (\ref{vanishing-normal-traction}).
+Thus, a distinction must here be made between the surface force boundary condition and 
+the natural boundary condition. In the case of the rotational form,
+imposing the homogeneous natural boundary condition
+in the normal direction yields 
+\[ \overline{\overline \sigma} \vec n \cdot \vec n =  \frac{1}{2}\rho \vec u \cdot \vec u,  \]
+which, except for the special case of irrotational steady flow of a non-viscous fluid,
+may be an artificial boundary condition. Nevertheless, the tangential natural boundary condition 
+associated with the rotational form is equivalent to the condition of vanishing tangential
+surface force, i.e. $\overline{\overline \sigma} \vec n \cdot \vec t = 0$.
+ 
+
+
+\section{Linearization}
+
+The linearization of the equation of motion in (\ref{rotation-form})
+can be done by utilizing the Newton iteration. This iteration strategy 
+is based on approximating the rotational convection term as
+\[  (\nabla \times \vec u) \times \vec u  \approx 
+    (\nabla \times \vec u) \times \vec a +
+    (\nabla \times \vec a) \times \vec u -
+    (\nabla \times \vec a) \times \vec a
+\]
+where $\vec a$ is the previous velocity iterate. In this connection, the nonlinear boundary condition
+corresponding to the outflow condition (\ref{vanishing-normal-traction})  
+is linearized as
+\[
+-P + \frac{1}{2}\rho (2 \vec a \cdot \vec u - \vec a \cdot \vec a)
++ 2\mu \overline{\overline \varepsilon}(\vec u)\vec n \cdot \vec n = 0.
+\]
+
+
+An alternative linearization strategy is to apply Picard's method. Here this method 
+corresponds to linearizing the convection term and the outflow boundary condition as
+\[  (\nabla \times \vec u) \times \vec u  \approx 
+    (\nabla \times \vec u) \times \vec a 
+\]
+and 
+\[
+-P + \frac{1}{2}\rho \vec a \cdot \vec u
++ 2\mu \overline{\overline \varepsilon}(\vec u)\vec n \cdot \vec n = 0.
+\]
+
+
+The convergence of the Newton method can be considerably faster than that of 
+Picard's method. Our experience is that this can be the case,
+especially, when the steady solutions are sought for moderately large Reynolds 
+numbers. However, a difficulty with the Newton method is that the iteration may not be 
+convergent for arbitrary initial guesses. This trouble can often be avoided by
+performing some Picard updates before switching to Newton's method. 
+In the case of time-accurate simulations this is usually unnecessary since
+suitably accurate initial guesses are often available from the previous time levels.
+
+
+\section{Discretization aspects}
+\label{Discretization-aspects}
+
+The solver is tailored to the case of the lowest-order continuous pressure approximation,
+but it does not provide any in-built technique to stabilize discrete solutions based on
+inherently unstable equal-order approximations of $(\vec u,P)$. The solver offers two strategies
+which can be used to obtain stable methods. First, one can use elements where
+the velocity approximation is augmented by using elementwise bubble functions.
+Second, one can utilize hierarchic versions of the second-order elements to 
+rise the polynomial order of the velocity approximation. 
+Both the strategies can be put into effect by utilizing the shape functions for
+$p$-elements. Some stable approximation methods are summarized as follows.
+
+\begin{itemize}
+
+
+\item {\it A hierarchic version of $P_2$-$P_1$ approximation for triangular and tetrahedral elements.} 
+If the basic mesh consists of linear elements (element type 303 or
+504), giving the element type definition { \tt Element = "p:2"} in the
+Equation section switches to the $P_2$-$P_1$ approximation where the velocity
+approximation is enhanced by using hierarchic basis functions associated with the mid-edge nodes.
+
+\item {\it A hierarchic version of $Q_2$-$Q_1$ approximation for rectangular and brick elements.} 
+Analogously to the previous case, if
+the basic mesh consists of bilinear or trilinear elements (element type 404 or
+808), giving the element type definition { \tt Element = "p:2"} in the
+Equation section switches to the $Q_2$-$Q_1$ approximation where the velocity
+approximation is enhanced by using hierarchic basis functions.
+
+\item {\it A hierarchic version of bubble-stabilized methods.} The velocity approximation 
+may also be enhanced relative to the pressure by using elementwise bubble functions.
+The richness of velocity approximation depends on how many bubble basis functions
+are constructed. For example, the set of basis functions for 
+the linear triangular and tetrahedral elements can be 
+augmented with one interior bubble function by giving the element type 
+definition {\tt Element = "p:1 b:1"} in the Equation section.
+Analogous rectangular and brick elements may also be constructed, but our experience is 
+that more than one bubble function may be necessary to obtain stability,
+making this strategy less attractive. The $Q_2$-$Q_1$ and $P_2$-$P_1$ 
+approximation methods may generally require less computational work,
+especially for three-dimensional problems where the number of interior bubble
+functions can be large (notice that in the case of the time-dependent equations 
+the interior degrees of freedom are not eliminated by using the method of static
+condensation).
+
+\end{itemize}
+
+It is noted that other instabilities may arise when the flow is convection-dominated. 
+A potentially useful aspect of using the rotational formulation is that,
+as compared with the standard convection form, instabilities relating to dominating 
+convection may be more benign.
+% Nevertheless, the solver provides an in-built methodology for convection stabilization
+% if the elements utilize the hierarchic bubble functions of $p$-elements.
+
+
+ 
+
+
+
+
+
+
+\section{Utilizing splitting strategies by preconditioning}
+\label{splitting_and_preconditioning}
+
+Discrete Navier--Stokes problems lead usually to large linear systems
+which are customarily solved with iterative algorithms, in combination 
+with preconditioning. 
+The general preconditioning strategy used in Elmer is based on the computation of 
+incomplete factorizations. The performance of these preconditioners 
+is case-dependent and may
+not always be satisfactory. 
+
+More efficient solution algorithms for a particular
+problem can often be developed by exploiting the block structure of the 
+linear system. In the following such a solution 
+strategy 
+%for the discrete Navier--Stokes equations in the rotation form
+will be described. Since the application of the preconditioner considered is based on
+solving certain simpler problems, the door is opened
+to utilizing other efficient methods, such as multigrid methods
+for the discrete Poisson problems, in connection with the solution of this more
+complicated problem. 
+%For a detailed derivation of the preconditioner
+%and computational results illustrating the performance of the preconditioning 
+%strategy see also \cite{MM09}.
+
+%It should be noted that in Elmer the Stokes equations can be solved with the solver 
+%for the Navier-Stokes equations. The alternative
+%solution method described here can however be applied only in connection with 
+%a special solver for the Stokes equations. This special solver is still
+%under development and a lot of additional features accessible through 
+%the Navier-Stokes solver are not available currently.       
+%Suggestions concerning the further development of this special solver are welcome.   
+
+
+The linearization and discretization of (\ref{rotation-form}) leads to solving
+linear systems of the form
+\begin{equation}\label{discrete-ns-system}
+\left[ \begin{array}{cc}   A   & B^T     \\
+                           B   & 0 \end{array}\right]
+\left[ \begin{array}{c}   U \\
+                          \Pi \end{array}\right] =
+\left[ \begin{array}{c}   F  \\
+                          0 \end{array}\right],
+\end{equation}
+where $A$ is the coefficient matrix for the velocity unknowns and
+$B$ is the divergence matrix. The solution strategy we consider
+is based on applying a preconditioned Krylov subspace method to (\ref{discrete-ns-system}).
+Given a previous iterate $(U_k,\Pi_k)$,
+the preconditioning is performed via solving approximately systems of the form
+\begin{equation}\label{fullydiscretepreconditioner}
+\left[ \begin{array}{ccc}   A   & 0 &  0     \\
+                            B   & M &  0     \\
+                            B   & H &  S     \end{array}\right]
+\left[ \begin{array}{l}   U_{k+1} - U_k  \\
+                          \psi_{k+1} \\
+                          \Pi_{k+1} - \Pi_k \end{array}\right] =
+\left[ \begin{array}{l}   F - A U_{k} - B^T \Pi_{k} \\
+                          -B U_k \\
+                          -B U_k \end{array}\right].
+\end{equation}
+Here $M$ is the pressure mass matrix, while $H$ and $S$ are approximations of (scaled) 
+Laplacian operators.
+In practice the approximate solution of this block triangular system is generated
+by applying linear solvers to systems with the coefficient matrices $A$,  
+$M$ and $S$. A crucial aspect of the methodology is that these subsidiary problems
+can be considerably easier to solve than the original fully coupled system. 
+They may also be solved inexactly without impairing the performance
+of the preconditioner. Moreover, to our experience
+% it has been shown experimentally in \cite{MM09}
+the performance of the preconditioner is insensitive to discretization
+parameters and depends only mildly on the Reynolds number, especially in the case of
+the evolutionary equations. The method is also suitable for finding
+the steady solutions via using large time step sizes.
+
+
+The outer iterative method applied to the primary system (\ref{discrete-ns-system})
+is based on GCR, while the user can specify linear solvers which are used to solve the 
+subsidiary problems related to the preconditioning. 
+It should be noted that boundary conditions associated with
+the preconditioning operators are built-in, so the user need 
+not specify these constraints.
+
+
+
+
+\section{Restrictions}
+
+Currently, only homogeneous surface force conditions can be imposed on the boundary.
+If $Q_2$-$Q_1$ or $P_2$-$P1$ approximation is used, the boundary conditions 
+are set by employing the linear interpolation of boundary data. 
+As a result, optimal accuracy may not be realised.
+%
+If the preconditioning is done via solving (\ref{fullydiscretepreconditioner}),
+%or the sequential solution methods are used, 
+the time discretization must be done using BDF(1) and viscosity should be constant.
+
+If decoupled solution strategies are employed, parallel computations are possible only
+with the version that does not involve performing the outer Krylov iteration update.
+
+ 
+
+
+
+
+
+%\section{Keywords for the fully coupled solver}
+\section{Keywords}
+\label{keywords_rotationalNS}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Material}{material-id}
+\sifbegin
+\sifitem{Density}{Real} 
+This keyword is used to define the density $\rho$.
+
+\sifitem{Viscosity}{Real} 
+This keyword is used to define the viscosity $\mu$.
+
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Solver}{solver-id}
+\sifbegin
+
+\sifitem{Equation}{String}
+This keyword declares the name of the equation.
+
+\sifitem{Procedure}{File ''Stokes'' ''StokesSolver''}
+The name of the file and procedure.
+
+\sifitem{Variable}{String}
+This keyword is used to declare the name of the solution.
+
+\sifitem{Variable DOFs}{Integer}
+The value of this keyword defines the number of unknown scalar fields
+and must hence equal to $d+1$ where $d$ is the spatial 
+dimensionality of the computational domain.
+The unknown scalar fields are always numbered in such a
+way that the highest running number is associated with the pressure
+solution. 
+
+\sifitem{Convective}{Logical}
+If the value {\tt ''False''} is given,
+the convection term will be neglected so that the generalized
+Stokes equations are solved.
+
+\sifitem{Nonlinear Iteration Method}{String}
+This keyword defines the nonlinear iteration method.
+The default is the Newton method, and Picard's method can
+be chosen by giving the value {\tt ''Picard''}.
+
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+This keyword defines the stopping criterion for the nonlinear
+iteration. The nonlinear iteration is terminated when
+the maximum number of nonlinear iterations is reached or when
+\begin{equation*}
+\bigg\|  \left[ \begin{array}{c} F -  A(U_k) U_k  - B^T\Pi_k     \\
+                           -B U_k   \end{array}\right] \bigg\| <
+TOL
+\bigg\| \left[ \begin{array}{c}   F  \\
+                          0 \end{array}\right] \bigg\|,
+\end{equation*}
+where $TOL$ is the value of this keyword. 
+
+\sifitem{Nonlinear System Max Iterations}{Integer}
+This keyword defines the maximum number of nonlinear iterations.
+
+\sifitem{Nonlinear System Newton After Iterations}{Integer}
+If {\tt n} is the value of this keyword, {\tt n} Picard
+updates are performed before switching to Newton's method.
+
+\sifitem{Nonlinear System Newton After Tolerance}{Real}
+If the norm of the nonlinear residual is smaller than the value
+of this keyword, then the nonlinear iteration method 
+is switched to Newton's method.
+
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+If this keyword is used, then 
+the new nonlinear iterate is taken to be
+\[  (1-\lambda)(U_k,\Pi_k) + \lambda (U_{k-1},\Pi_{k-1}),   \]
+where $\lambda$ is the value of this keyword.
+
+
+%\sifitem{Stabilize}{Logical}
+%If this keyword is given the value {\tt ''True''}, then the coefficient matrix
+%$A$ is modified to enhance the quality of the discrete solution in the case of
+%dominating convection. This modification requires that the element basis functions
+%include hierarchic bubble functions; see section~\ref{Discretization-aspects}.
+
+
+\sifitem{Block Preconditioning}{Logical} 
+If the block preconditioning via (\ref{fullydiscretepreconditioner}) is used, 
+the value of this keyword must be {\tt ''True''}. 
+
+\sifitem{Linear System Convergence Tolerance}{Real}
+When the block preconditioning is used, the value of this keyword defines
+the stopping criterion for the outer GCR method applied to 
+(\ref{discrete-ns-system}).
+
+
+\sifitem{Linear System Max Iterations}{Integer}
+When the block preconditioning is used, this keyword is used to define
+the maximum number of the outer GCR iterations applied to 
+(\ref{discrete-ns-system}). It should be noted that
+the GCR iteration requires that all previous iterates
+are saved. Especially in the case of time-accurate simulations
+the convergence of the preconditioned GCR method is expected to be
+rapid so that saving all the iterates is not expected be expensive.
+If the block preconditioning is used,
+the solver allocates computer memory based on the value of this keyword,
+so giving an exaggerated value should be avoided.
+
+
+
+\sifend
+\sifend
+
+
+\sifbegin
+\sifitemnt{Body Force}{bf-id}
+\sifbegin
+
+\sifitem{Body Force i}{Real}
+This keyword is used to define the i's component of the body force vector $\vec b$.
+
+\sifend
+\sifend
+
+
+
+
+\sifbegin
+\sifitemnt{Boundary Condition}{bc-id}
+\sifbegin
+
+\sifitem{Outflow boundary}{Logical}
+If the value {\tt ''True''} is given,
+then the normal outflow boundary condition (\ref{vanishing-normal-traction}) 
+will be used. Note that this does not define the tangential boundary conditions 
+which have to be specified separately.
+
+
+\sifend
+\sifend
+
+\noindent
+If the preconditioning is done via solving (\ref{fullydiscretepreconditioner}),
+three additional solver sections need to be written to define
+linear solvers for subsidiary problems with the coefficient matrices $A$, $M$ and $S$. 
+In this connection special equation names (given as values of {\tt Equation} keyword) 
+have to be used. These solver sections should be written as follows. \\ 
+
+\noindent
+{\tt Solver 1 \\
+\hspace*{5mm}Equation = "Velocity Preconditioning"\\
+\hspace*{5mm}Procedure = "VelocityPrecond" "VelocityPrecond"\\
+\hspace*{5mm}Exec Solver = "before simulation" \\
+\hspace*{5mm}Variable Output = False\\
+\hspace*{5mm}Variable DOFs = \$ d \\
+\hspace*{5mm}Variable = "VelocityCorrection" \\
+\hspace*{5mm}...\\
+End} \\
+
+
+\noindent
+{\tt Solver 2 \\
+\hspace*{5mm}Equation = "Divergence Projection"\\
+\hspace*{5mm}Procedure = "DivProjection" "DivProjection"\\
+\hspace*{5mm}Exec Solver = "before simulation" \\
+\hspace*{5mm}Variable Output = False\\
+\hspace*{5mm}Variable DOFs = 1 \\
+\hspace*{5mm}Variable = "DivField" \\
+\hspace*{5mm}...\\
+End} \\
+
+
+\noindent
+{\tt Solver 3 \\
+\hspace*{5mm}Equation = "Pressure Preconditioning"\\
+\hspace*{5mm}Procedure = "PressurePrecond" "PressurePrecond"\\
+\hspace*{5mm}Exec Solver = "before simulation" \\
+\hspace*{5mm}Variable Output = False\\
+\hspace*{5mm}Variable DOFs = 1 \\
+\hspace*{5mm}Variable = "PressureCorrection" \\
+\hspace*{5mm}...\\
+End} \\
+
+\noindent
+The first solver section defines a linear solver for 
+the preconditioning system with the velocity matrix $A$, while the second
+solver section defines a solver for the system involving the pressure 
+mass matrix $M$. Finally, the third section is related to
+the system with the coefficient matrix $S$ arising from the discretization
+of the Laplacian operator. Each of these sections should also contain
+the standard keyword commands that actually define the linear solver. 
+Some examples of such definitions can be found in the tests subdirectory of
+the fem module.
+
+
+
+
+
+
+
+
+
+
+
+\begin{versiona}
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}
+\end{versiona}

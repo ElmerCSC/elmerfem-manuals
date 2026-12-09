@@ -1,0 +1,268 @@
+\Chapter{Computation of Magnetic Fields in 2D}
+
+\noindent
+\modinfo{Module name}{\Idx{MagnetoDynamics2D}}
+\modinfo{Module subroutines}{\Idx{MagnetoDynamics2D}, \Idx{MagnetoDynamics2DHarmonic}, \Idx{BSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Eelis Takala, Mika Malinen, Peter R{\aa}back}
+%\modinfo{Module status}{Mature}
+\modinfo{Document authors}{Peter R{\aa}back, Mika Malinen}
+%\modindo{Document created}{21.1.2013}
+%\modindo{Document edited}{3.12.2019}
+
+
+\section{Introduction}
+
+This module may be used to solve a version of the Maxwell equations in 2D special cases (including axially symmetric problems)  
+when the unknown is the z-component (or $\phi$-component) of the vector potential.
+In contrast to the 3D version of the magnetodynamics solver 
+described earlier, the standard Lagrange interpolation is here applied. 
+In addition to performing the computations in the time domain,
+the analogous version of the equations may also be solved in the frequency domain.
+Furthermore, an additional solver may be called to produce derived fields (for example the magnetic flux density) 
+from the computed vector potential. Also Joule losses may be computed for harmonic fields.
+
+
+\section{Theory}
+
+When the current density acts in a direction orthogonal to the plane considered, 
+the scalar potential need not be considered as an unknown in the A-V formulation of Maxwell's equations.
+In the case of Cartesian coordinates
+the system is then fully described by the vector potential $\tensor{A} \equiv A_3(x_1,x_2)\tensor{e}_3$ as
+\begin{equation}
+\sigma\frac{\partial A_3}{\partial t}\tensor{e}_3 + 
+\curl (\frac{1}{\mu}\curl A_3\tensor{e}_3) - \sigma (\tensor{v} \times \curl A_3\tensor{e}_3) = J_3\tensor{e}_3 + \curl\tensor{M}
+\label{MgDyn2dE2}
+\end{equation}
+where  
+% $A_3$ is the out-of-plane component of the vector potential, 
+$J_3\tensor{e}_3$ is the electric current density and the magnetization current is expressed in terms of
+a planar magnetization vector $\tensor{M}=M_1\tensor{e}_1 + M_2\tensor{e}_2$.
+In addition, $\tensor{v}$ is an optional velocity field describing a motion of a body.
+It should be noted that if the motion is modelled via performing a rigid motion of the 
+previous mesh into the current configuration, the effect of motion may be incorporated in the total
+time derivative and $\tensor{v}$ need not be specified explicitly; cf.\ the discussion 
+in connection with the 3D equations.
+
+When cylindrical coordinates $(r,\phi,z)$ are employed, 
+%(with $x_1=r$, $x_2=z$, $x_3=\phi$), 
+the curl of the vector potential $\tensor{A} \equiv A_\phi(r,z)\tensor{e}_\phi$ has
+components $(-\partial_z A_\phi, 0, \partial_r A_\phi + A_\phi/r)$ with respect to
+the orthonormal basis $\{\tensor{e}_r,\tensor{e}_\phi,\tensor{e}_z\}$.
+% $\{\tensor{e}_1,\tensor{e}_2,\tensor{e}_3\} \equiv 
+The field equation is then given by
+\begin{equation}
+\sigma\frac{\partial A_\phi}{\partial t}\tensor{e}_\phi + 
+\curl (\frac{1}{\mu}\curl A_\phi\tensor{e}_\phi) - \sigma (\tensor{v} \times \curl A_3\tensor{e}_3) 
+= J_\phi\tensor{e}_\phi + \curl\tensor{M},
+\end{equation}
+with the magnetization vector being $\tensor{M}=M_r\tensor{e}_r + M_z\tensor{e}_z$.
+
+The harmonic version of the equation is obtained by replacing the operator $\frac{\partial}{\partial t}$ 
+by multiplication with $i\omega$ and solving the vector potential as a complex-valued field. 
+In the case of a harmonic problem described in terms of Cartesian coordinates the Joule heat generation 
+in stationary conductors may be computed from 
+\[
+  h = \frac{1}{2} \sigma \omega^2 | A_3 |^2 .
+\]
+As the electric conductivity $\sigma$ may be discontinuous over material boundaries, it is attractive to compute a field 
+without it and carry out the multiplication within the heat solver where the source term is needed. 
+
+\subsection{Boundary Conditions}
+
+%For the equation one can apply either Dirichlet or homogeneous natural
+%boundary conditions. 
+%\paragraph{Cartesian coordinates.}
+The \Idx{Dirichlet boundary condition} for $A_3$ is simply
+\begin{equation}
+A_3 = A_3^b.
+\end{equation}
+Since we now have
+\[ \curl A_3\tensor{e}_3 \times \tensor{n} = (\nabla A_3 \cdot \tensor{n})\tensor{e}_3,  \]
+natural boundary conditions of the type
+\begin{equation}\label{far-field-approximation-MagnetoDynamics2D}
+  \frac{1}{\mu}\frac{\partial A_3}{\partial n} = g
+\end{equation}
+may be used as an alternative.
+It may be difficult to extend the Dirichlet conditions far enough. 
+Then a spherically symmetric far-field approximation may be 
+used. This gives a boundary condition of Robin kind which corresponds to the choice
+\begin{equation}
+g = \frac{1}{\mu} A_3 \frac{\tensor{r}\cdot\tensor{n}}{|\tensor{r}|^2}
+\end{equation}
+in (\ref{far-field-approximation-MagnetoDynamics2D}).
+If no boundary conditions are specified, the natural boundary condition with $g=0$ prevails.
+
+
+
+\section{Keywords} 
+
+\end{versiona}
+
+\subsection*{Keywords for MagnetoDynamics2D}
+Here we list the keywords that are relevant %to solving the evolutionary and stationary versions of the equations
+when utilizing the module \texttt{MagnetoDynamics2D} and that may
+also be common to the other solvers. Such common keywords relate to specifying material parameters, body forces, and boundary conditions.
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Permeability of Vacuum}{Real}
+This constant has the default value $4\pi \cdot 10^{-7}$ in SI units.
+In different unit system change this accordingly.
+\sifend
+
+
+\sifitemnt{Material}{mat id}
+
+The following material parameters may be used by all the solvers in the module. 
+
+\sifbegin
+\sifitem{Electric Conductivity}{Real}
+This keyword is used to specify the electric conductivity $\sigma$. 
+\sifitem{Relative Permeability}{Real} 
+If this keyword is used, the permeability $\mu$ can be specified in terms of the permeability of vacuum.
+To obtain the permeability, the value of this keyword is then internally multiplied with
+the permeability of vacuum. Instead of using this keyword, the keywords 
+\texttt{Permeability} or \texttt{Reluctivity} may be used.
+\sifitem{Permeability}{Real}
+This keyword may be used to specify directly the permeability $\mu$.
+\sifitem{Reluctivity}{Real}
+The value of this keyword specifies the reluctivity $\nu$. The permeability is then taken to be $\mu =1/\nu$.
+\sifitem{Magnetization i}{Real}
+The components of the magnetization vector, $i=1,2$.
+\sifitem{H-B Curve}{Cubic Real}
+The $H$-$B$ curve must be given as a cubic spline. This enables that the derivative of the 
+curve is computed analytically from the spline coefficients. 
+%\sifitem{Density}{Real}
+%This is needed if inertial moment needs to be computed. 
+\sifend
+
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String MgDyn2D}
+This keyword gives a describing name for the discrete model handled by this solver.
+The name can be changed as long as it is used consistently.
+\sifitem{Procedure}{File "MagnetoDynamics2D"\ "MagnetoDynamics2D"}
+This declaration specifies the name of the solver subroutine.
+\sifitem{Variable}{String Potential}
+The name of the variable may be freely chosen provided it 
+is used consistently also elsewhere. The associated number of degrees of freedom should always be one.
+%
+\sifitem{Nonlinear System Max Iterations}{Integer}
+If the material laws are nonlinear, the equation may need some iterations before reaching 
+the solution. This keyword gives the maximum number of iterations. The default is one. 
+If a nonlinear $H$-$B$ curve is given, then Newton's linearization is applied after 
+the first iteration. 
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+This keyword gives the convergence tolerance for the nonlinear iteration. 
+\sifend
+%
+\sifitemnt{Body Force}{bf id}
+
+In the body force section the user may give various volume sources.
+
+\sifbegin
+\sifitem{Current Density}{Real} This keyword is used to specify the current density in the $z$/$\phi$-direction.
+\sifitem{Lorentz Velocity i}{Real}
+This keyword may be used to define the optional velocity $\tensor{v}$.
+%\sifitem{Calculate Inertial Moment}{Logical}
+%Calculate the inertial moment.
+% \sifitem{Electric Potential}{Real} The given electric potential.$V$
+\sifend
+%
+\sifitemnt {Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Potential}{Real}
+If the variable is given the name {\tt Potential}, 
+this keyword can be used to specify the Dirichlet condition for the vector potential.
+\sifitem{Infinity BC}{Logical}
+Sets far-field conditions for the vector potential assuming spherical symmetry at distance.
+\sifitem{Mortar BC}{Integer}
+This enforces continuity in the case of rotating boundary conditions by the 
+mortar finite element method. 
+%Note that this feature is still under development.
+\sifend
+\sifend
+
+\subsection*{Keywords for MagnetodDynamics2DHarmonic}
+Here only the additional keywords related to the harmonic solver are listed.
+For other keywords see the definitions above.
+%
+\sifbegin
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Electric Conductivity im}{Real}
+The imaginary part of the electric conductivity.
+\sifitem{Magnetization i Im}{Real}
+The imaginary components of the magnetization vector, $i=1,2$.
+\sifend
+%
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String MgDyn2DHarmonic}
+A name for the solver.
+\sifitem{Procedure}{File "MagnetoDynamics2D"\ "MagnetoDynamics2DHarmonic"}
+This declaration specifies the name of the solver subroutine.
+\sifitem{Variable}{String Potential[Potential Re:1 Potential Im:1]}
+The name of the variable may be freely chosen provided it 
+is used consistently also elsewhere. The associated number of degrees of freedom should always be two.
+\sifend
+%
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Current Density Im}{Real} This keyword is used to specify the imaginary part of the current
+density.
+\sifend
+\sifend
+
+\subsection*{Keywords for BSolver}
+
+An additional solver may finally be called to compute derived fields.
+{\bf Note:} {\bf The subroutine} \texttt{BSolver} {\bf described here is obsolete.}
+It is recommended that the subroutine \texttt{MagnetoDynamicsCalcFields} within the module
+\texttt{MagnetoDynamics} is used for postprocessing.
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+
+The postprocessing solver currently only solves for the magnetic field density. 
+The size of the requested vector field is 2 when the target variable is real-valued and
+4 if it is complex-valued. The user does not need to specify the output fields.
+
+\sifbegin
+\sifitem{Equation}{String BSolver}
+A describing name for the solver is given. This can be changed as long as it is 
+used consistently.
+\sifitem{Procedure}{File "MagnetoDynamics2D"\ "BSolver"}
+The name of the solver subroutine is given.
+\sifitem{Target Variable}{String} 
+This keyword is used to specify the name of the underlying potential variable; the default is \texttt{Potential}.
+\sifitem{Discontinuous Galerkin}{Logical}
+The derived fields are discontinuous if the material properties has jumps. Therefore the visualizations
+are more appealing if the fields are allowed to be discontinuous. Setting this flag \texttt{True} 
+activates discontinuous Galerkin (DG) computation of the fields. Note that these fields are compatible only
+with certain postprocessing practices. One possible way is to use \texttt{vtu} output and ask
+elemental fields for saving, such as \texttt{Vector Field Elemental 1}. 
+\sifitem{Average Within Materials}{Logical}
+If DG formulation for the fields is asked, this enforces averaging of the fields within 
+materials.
+%
+%
+\sifitem{Calculate Joule Heating}{Logical [True]}
+The automatic computation of the Joule heating may be turned on
+by this keyword. The default is \texttt{False}. The keyword is only applicable 
+for the harmonic case. The computation results to two additional 
+variables. \texttt{Joule Heating} gives the absolute heating and 
+\texttt{Joule Field} the field that gives the heating when multiplied
+by the electric conductivity. This may be needed if the electric conductivity is 
+discontinuous making also the heating power discontinuous. 
+\sifitem{Desired Heating Power}{Real}
+A constant that gives the desired total heating power in Watts. If the keyword is active,
+then the \texttt{Joule Heating} and \texttt{Joule Field} are multiplied by the ratio of
+the desired and computed heating powers.
+\sifend
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

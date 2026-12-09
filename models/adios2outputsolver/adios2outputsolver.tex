@@ -1,0 +1,82 @@
+\Chapter{Result output in BP5/Fides format}
+
+\noindent
+\modinfo{Module name}{\Idx{ADIOS2OutputSolver}}
+\modinfo{Module subroutines}{ADIOS2OutputSolver}
+\begin{versiona}
+\modinfo{Module authors}{Juhani Kataja}
+\modinfo{Document authors}{Juhani Kataja}
+%\modindo{Document created}{11.11.2026}
+%\modindo{Document edited}{11.11.2026}
+
+\section{Introduction}
+
+This subroutine exports field variables in BP5 format using ADIOS2 bindings and
+creates a Fides json file named \texttt{elmer\_fields.json} that describes the
+data layout of the resulting BP5 dataset directory. 
+
+The resulting \texttt{results.bp/elmer\_fields.json} file may be opened with
+Paraview for visualization. The tested Paraview version is 6.0.1 and ADIOS2 library
+is 2.11.0.
+
+This solver subroutine may be used in multiple solvers.
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "saveadios"}
+The name of the equation. Not required, because no field variables area
+associated with this solver.
+\sifitem{Procedure}{File "ADIOS2OutputSolver"\ "ADIOS2OutputSolver"}
+The name of the file and subroutine. 
+%
+\sifitem{Output File Name}{File}
+Specifies the name of the output file. 
+
+%
+\sifitem{Scalar Field i}{String}
+The scalar field to be written, for example \texttt{Pressure}. 
+
+Scalar fields are enumerated with increments of one starting from 1 and
+\texttt{i} stands in for this enumeratin.
+\sifitem{Vector Field i}{String}
+The name of the vector field with two or three components to be written, for
+example \texttt{Velocity}.
+
+Vector fields are enumerated with increments of one starting from 1 and
+\texttt{i} stands for this enumeration.
+
+\sifitem{<FieldName> Save Mesh}{Logical}
+Save mesh associated with field \texttt{<FieldName>} if true. If left unspecified, then
+mesh is written only the first time the associated field is processed to be written.
+\sifend
+\sifend
+
+
+\section{Examples}
+
+The following writes vector field \texttt{Velocity} and scalar field
+\texttt{Pressure} to BP5 directory \texttt{results.bp}. In addition, the scalar
+field \texttt{potential} is written in BP5 directory
+\texttt{results\_potential.bp} at each step.
+
+\ttbegin
+Solver 2
+  Equation = saveadios
+  Procedure = "ADIOS2OutputSolver" "ADIOS2OutputSolver"
+  Vector Field 1 = Velocity
+  Scalar Field 1 = Pressure
+  Output File Name = "results.bp"
+End
+
+Solver 3
+  Equation = saveadios
+  Procedure = "ADIOS2OutputSolver" "ADIOS2OutputSolver"
+  Scalar Field 1 = Potential
+  Output File Name = "results\_potential.bp"
+  potential save mesh = logical true
+End
+\ttend

@@ -5,15 +5,15 @@
 <!-- What does this PR do and why? One or two sentences. -->
 
 ## Type of change
-- [ ] Typo or style fix
-- [ ] Improvemenet of existing documentation 
-- [ ] Comletely new documentation
+- [ ] Typo, grammar or style fix
+- [ ] Improvement of existing documentation 
+- [ ] Completely new content
 - [ ] Improvement of build, CI or documentation infrastructure
 
 ## Checklist
 - [ ] Branch is based on an up-to-date `main`
 - [ ] The documentation builds without new warnings 
-- [ ] New docuement files carry the standard header (e.g. `Authors:` block)
+- [ ] New document files carry the standard header (e.g. `Authors:` block)
 - [ ] No unrelated reformatting or whitespace-only changes
 
 ## License, authorship and credits
@@ -25,7 +25,7 @@
 <!-- Using AI tools is welcome. Please be open about it; the human submitter remains responsible for the contribution. -->
 - [ ] No AI tools were used
 - [ ] AI tools were used (tool/model and extent, e.g. "<assistant/model>, drafted the text; I reviewed and checked all of it"):
-- [ ] I have read and understood all documentation
+- [ ] I have read and understood all submitted content
 
 ## Related issues / forum threads
 <!-- e.g. Fixes #123, https://www.elmerfem.org/forum/... -->

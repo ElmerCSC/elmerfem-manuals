@@ -1,0 +1,125 @@
+\Chapter{Ordinary differential equation in moving structured mesh}
+
+\modinfo{Module name}{MarchingODESolver}
+\modinfo{Module subroutines}{\Idx{MarchingODESolver}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{31 Aug 2020}
+
+\section{Introduction}
+
+The purpose of this solver is to allow accurate solution of ordinary
+differential equations in moving mesh. The approach is limited meshes that
+could be extruded being drawn to the direction of the extrusion.
+The idea is that then in moving coordinates we have a direct
+correspondence between mesh parameter $h$, draw velocity $v$ and
+timestep $dt$, by $dt=h/v$.
+
+All the equation could basically also be solved in an eulerien mesh
+where the velocity is presented as convection term in the transport equation.
+The problem with this kind of approach is that such convection terms require
+some kind of stabilization schemes. In extreme cases when diffusion tends to zero
+such equations easily become hard to solve. The current approach cannot
+consider diffusion. Only convection, reaction and diffusion terms are possible.
+
+\subsection*{Generalization for several components}
+
+The field that is marched can have one or several components. This depends on the number of
+components in the associated primary variable. Each component follows their own ordinary differential
+equation. Coupling between components is assumed to be expressed via coefficients only. This
+means that coupling is always explicit and may require iteration or short timesteps. 
+
+\subsection*{Subdivision for timestepping}
+
+By default the timestepping comes naturally from the speed and mesh parameter.
+However, the resulting timestepping may be too coarse for highly nonlinear problems,
+{\it e.g.}\,those involving chemical reactions. Therefore we can also subdivide the natural timestep.
+Unfortunately this also means that we cannot use the nodal value for parametric dependence since we need to
+evaluate and evolve the parameters also between the nodes. For this reason the coefficients
+must in case of subdivision use internal parameters, and the dependent variables must be predetermined.
+Here we have assumed that the internal variables are the components of the main field and some additional state variable, typically
+this would be temperature.
+
+The cost of subdivion of the timesteps is relatively low. This makes it possible to have a large number of subdivisions.
+Hence the main strategy to solve hard nonlinear problems is to reduce the size of the timestep rather than to use
+more elaborate timestepping strategies. Real-world use cases will show whether adaptive timestepping is needed.
+The timestepping is always only of first degree in time. 
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String MarchingOde} 
+The name of the equation.
+\sifitem{Procedure}{File "MarchingODESolver"\ "MarchingODESolver"}
+The name of the procedure.
+%
+\sifitem{Variable}{String}
+Name of the variable used for the marching. Can include one or several components.   
+%
+\sifitem{Nonlinear System Max Iterations}{Integer}
+If the system is nonlinear we may solve it for each node until convergence or
+number of iterations has been reached.
+%
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+Convergence tolerance if several iterations are used..
+%
+\sifitem{Timestepping Method}{String}
+We can choose between timestepping methods for the marching among \texttt{implicit euler}, \texttt{explicit euler}, \texttt{crank-nicolsen} and
+\texttt{newmark} (which using the \texttt{Newmark Beta} parameter can be any of the three. 
+% 
+\sifitem{Draw Velocity}{Real}
+Speed of the drawing process in the direction of the extrusion.
+%
+\sifitem{Parabolic Model}{Logical}
+Really solve for $u^2$ rather than $u$. This treatment may then be used to
+eliminate the nonlinear nature of the problem. 
+%
+\sifitem{Apply BCs Only}{Logical}
+We might want to apply the marching routine only at the surface.
+%
+\sifitem{Active Coordinate}{Integer}
+The drawing direction i.e. 1, 2 or 3. This is a keyword passed on to routines detecting
+extruded structures, as are some of the following ones too. 
+%
+\sifitem{Dot Product Tolerance}{Real}
+When determining the structure of the mesh in the active direction this tolerance is used to 
+decide that an element edge is aligned with the direction of the action.
+%
+\sifitem{Timestep Divisions}{Integer}
+With this keyword we can subdivide the natural timestep into many smaller timesteps in case the system is very nonlinear in nature. 
+%
+\sifitem{Use Internal Values}{Logical}
+Use the internally defined values when fetching coefficients, not a list provided in the sif file. Note that
+internally defined values must include string {\it dummy}. 
+%
+\sifitem{Additional Internal Variable}{String}
+Name of the additional internal variable if any. 
+%
+\sifitem{Minumum Cons}{Real}
+If the components are consentrations then we know by construction that they are positive. Then we may enforce them to have minimum
+value after each iteration. This is particularly important if the value of zero leads to numerical issues. 
+%
+\sifitem{Enforce Unity Sum}{Real}
+If the components are consentrations given in terms of relative fraction we know that they should sum up to exactly zero.
+Accurare time integration should conserve the total sum roughly at unity but with this keyword the sum is normalized to unity after each
+step. 
+%
+\sifend
+\sifitemnt{Material}{bc id}
+\sifbegin
+\sifitem{Varname: Source}{Real}
+Source term for the field to be marched. If there are multiple components then the keywords are for each component separately.
+The same holds for the following two keywords as well. 
+\sifitem{Varname: Reaction Coefficient}{Real}
+Reaction term for the field to be marched. 
+\sifitem{Varname: Time Derivative Coefficient}{Real}
+Time derivative term. If not given it is assumed to be unity.
+\sifend
+\sifend
+

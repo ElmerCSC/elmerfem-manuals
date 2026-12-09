@@ -1,0 +1,134 @@
+\Chapter{Reading NetCDF data into FE mesh}
+ 
+\modinfo{Module name}{GridDataReader}
+\modinfo{Module subroutines}{\Idx{GridDataReader}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back, Vili Forsell}
+%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{7.12.2011}
+%\modindo{Document edited}{22.12.2011}
+
+
+\section{Introduction}
+
+This solver provides the possibility to read in data in uniform grid into Elmer
+mesh. The supported format includes currently only NetCDF.
+
+Currently following features are supported:
+\begin{itemize}
+\item Bilinear (in 2D) or trilinear (in 3D) interpolation
+\item Possibility to have a multiplier and offset in the target field
+\item Linear interpolation in time
+\item Multiple possibilities to define the time instant or index
+\end{itemize}
+
+The module requires the netcdf library. Because
+of this, it has been isolated from the main build system. The source code for XdmfWriter
+can be found from the source tree in  \texttt{misc/netcdf2} and it should be compiled by the
+user as follows:
+\begin{small}
+\begin{verbatim}
+elmerf90 -I$HDF5/include -L$HDF5/lib -o GridDataReader.so GridDataReader.f90 -lnetcdff -lnetcdf
+\end{verbatim}
+\end{small}
+The environment variable \texttt{\$NETCDF} defines the installation directory for the
+NetCDF-library.
+
+
+\section{Theory}
+
+In structured data the finding of grid cell where a certain node belongs to is trivial.
+Assume that the grid is defined by coordinates $a_i$ and $b_i$ so that any coordinate $x_i$ is presented
+by  
+\begin{equation}
+x_i = a_i n_i + b_i
+\end{equation}
+where $n_i \in [1,N_i]$ and $i \in [1,\mbox{DIM}]$. Now the finite element node with coordinate $\hat{x}_i$ 
+may be interpolated using the cell with indexes $m_i=\mbox{ceiling} ((\hat{x}_i - b_i)/a_i)$ and $m_i+1$
+using linear interpolation with weighing factor $q_i = m_i - (\hat{x}_i - b_i)/a_i$. 
+\begin{equation}
+\hat{f} = q_i f_{m_i} + (1-q_i) f_{m_i+1} . 
+\end{equation}
+This generalizes into multiple dimensions using recursion. 
+For example, in 2D the bilinear interpolation reads
+\begin{equation}
+\hat{f}(x_1,x_2) = q_1 q_2 f_{11} + (1-q_1)q_2 f_{21} + q_1(1-q_2) f_{12} + (1-q_1)(1-q_2) f_{22}.
+\end{equation}
+The current implementation provides bilinear and trilinear interpolation in space, and linear 
+interpolation in time. 
+
+The algorithmic complexity of the reader and interpolation routine is linear in time. 
+However, the current implementation assumes that each partition do their own interpolation 
+routines which means that there may be a large number of files open in parallel runs
+introducing potential bottle-necks.
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [GridDataReader]} 
+The name of the equation.
+\sifitem{Procedure}{File "GridDataReader"\ "GridDataReader"}
+The name of the procedure.
+%
+\sifitem{Filename}{File}  
+Full name of the target file (with the suffix). 
+\sifitem{X Name}{String}  
+Name of the 1st coordinate.
+\sifitem{Y Name}{String}  
+Name of the 2nd coordinate.
+\sifitem{Z Name}{String}  
+Name of the 3rd coordinate.
+\sifitem{Time Name}{String}  
+Name of the time coordinate. 
+\sifitem{X Epsilon}
+Accuracy of the 1st coordinate assumed in interpolation. Default is machine epsilon.
+\sifitem{Y Epsilon}
+Accuracy of the 2nd coordinate assumed in interpolation. Default is \texttt{X Epsilon}.
+\sifitem{Z Epsilon}
+Accuracy of the 3rd coordinate assumed in interpolation. Default is \texttt{X Epsilon}.
+\sifitem{Time Epsilon}
+Accuracy of time assumed in interpolation.  Default is machine epsilon. 
+
+\sifitem{Time Point}{Real}
+Value of time used in this calling. If this is not found the Elmer time will be used. 
+\sifitem{Time Offset}{Real}
+Offset used to add to the Elmer time.
+\sifitem{Time Multiplier}{Real}
+Coefficient used to multiply the Elmer time.
+\sifitem{Is Time Index}{Real}
+If this flag is turned on then the time instance given with the previous keywords will be 
+understood as being the index of time in the NetCDF file (starting from 1)
+rather than actual time.  
+\sifitem{Is Time Counter}{Logical}
+If this flag is turned on, the time index of the NetCDF file will be increased by one 
+each time the routine is called. This makes it ideal for looping over each timestep. 
+%
+\sifitem{Coordinate Transformation}{String}
+Optional coordinate transformation that is applied on the Elmer coordinate prior to 
+finding its value on the grid. 
+\sifitem{Enable Scaling}{Logical}
+If this flag is turned on the bounding box of Elmer mesh will be made compatible with that 
+of the grid. 
+\sifitem{Variable i}{String}
+Variable of the NetCDF file. There is no upper limit to the number of variables.
+\sifitem{Target Variable i}{String}
+Optional name for the target variable. If this is not given then the \texttt{Variable i} value
+will be used for the FE variable as well. If the target variable is not present it will be created the 
+first time it is needed. Also, if different variables that follow each other 
+have the same target variable these will be summed up. With the multiplication and offset 
+features this makes it possible to derive new variables as a linear combination of any fields
+given in the NetCDF file.
+\sifitem{Interpolation Offset}{Real}
+A constant that will be added to the value of the interpolated field. If there are many fields
+with different offsets use \texttt{Interpolation Offset i} instead. 
+\sifitem{Interpolation Multiplier}{Real}
+A constant that will be used to multiply the interpolated field. The default value is one.
+If there are many fields
+with different offsets use \texttt{Interpolation Multiplier i} instead. 
+\sifend
+\sifend
+
