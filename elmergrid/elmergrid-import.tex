@@ -302,7 +302,8 @@ The following readers are compiled in but hidden from the normal help text.
 They should be treated as experimental.
 \begin{description}
 \item[Nastran, mode 17] Looks for a \texttt{.nas} file. Nodal coordinates
-and the most common element types are read.
+and the three-dimensional solid element types \texttt{TETRA},
+\texttt{PYRAM}, \texttt{PENTA} and \texttt{CHEXA} are read.
 \item[CGsim, mode 18] Looks for a \texttt{.plt} file written by CGsim. No
 boundary elements are created, so boundary conditions must be added later.
 \item[GEO, mode 19] Reads a simple ASCII geometry with

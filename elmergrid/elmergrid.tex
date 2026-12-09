@@ -253,11 +253,12 @@ All other arguments are optional.
 
 \sifbegin
 \sifitem{-silent}{}
-Suppress most informational output. Some messages printed by individual
-mesh readers are not affected.
-%
 \sifitem{-verbose}{}
-Restore the normal informational output after a preceding \texttt{-silent}.
+These options are accepted by the command-line parser but currently have no
+effect. The parser stores a \texttt{silent} flag in the \texttt{ElmergridType}
+structure, but no code reads it, and the caller's \texttt{info} flag that
+controls the printed messages is unchanged. Use output redirection if the
+messages are a problem.
 %
 \sifitem{-sidefind}{Integer[]}
 \sifitem{-findbound}{Integer[]}
@@ -294,8 +295,10 @@ node coordinates are single precision; the file names are
 \texttt{mesh.boundary.bin}.
 %
 \sifitem{-nonames}{}
-Do not read or write the optional names in \texttt{mesh.names}, even if
-the mesh format supports names.
+Do not read the optional \texttt{mesh.names} file when the input is in the
+ElmerSolver format, and also disable names read by the Fidap reader. Other
+format readers ignore this option and will still write \texttt{mesh.names}
+when they supply names.
 %
 \sifitem{-noelements}{Integer}
 \sifitem{-nonodes}{Integer}
@@ -347,7 +350,8 @@ it is usually not necessary to renumber the nodes within ElmerGrid.
 Sets the center of the mesh to origin. The bounding box is used to define the size of the mesh. 
 %
 \sifitem{-metisorder}{}
-Reorder the elements using a Metis nested dissection ordering. This
+Reorder the nodes using the Metis nested dissection ordering
+(\texttt{METIS\_NodeND}) and remap the element topology accordingly. This
 requires that ElmerGrid was compiled with the Metis library. It is an
 alternative to the geometric ordering of \texttt{-order}.
 %
@@ -405,8 +409,9 @@ Note that the origin is assumed to be at zero in all directions.
 %
 \sifitem{-mirrorbc}{Integer}
 Number of the boundary condition type that acts as the symmetry plane when
-using \texttt{-mirror}. Boundary elements of this type are not copied to
-the mirrored parts; all other boundary types keep their original indexes.
+using \texttt{-mirror}. Boundary elements of this type are removed from the
+mesh, including the original part, while the other boundary types keep
+their original indexes.
 %
 \sifitem{-unite}{}
 This option unites the ElmerGrid meshes. In every other format its currently
@@ -450,10 +455,11 @@ and saves the boundary conditions for both sides.
 %
 \sifitem{-connect}{Integer[]}
 Marks the nodes of the listed boundary condition types as one connectivity
-group. The list continues until the next option. Elements sharing such
-nodes are kept in the same partition and are omitted from the dual graph
-used by Metis. Up to \texttt{MAXBOUNDARIES} groups may be defined, each by
-a separate \texttt{-connect} option.
+group. The list continues until the next option. Constrained elements are
+kept together and are omitted from the dual graph used by Metis. The total
+number of listed boundary types is limited by \texttt{MAXBOUNDARIES}
+(1000); the simple partitioning path treats all \texttt{-connect} options as
+one group.
 %
 \sifitem{-connectall}{}
 A shorthand for connecting every boundary element that has a parent bulk
@@ -477,8 +483,8 @@ that reside between two bulk elements.
 %
 \sifitem{-multidim}{}
 Keeps lower dimensional entities even if they are not boundaries.
-This is used, for example, in the import of Gmsh meshes where
-lower dimensional blocks may be given as bulk elements.
+Currently only the Gmsh reader uses this option; lower dimensional
+blocks in a Gmsh file may then be given as bulk elements.
 %
 \sifitem{-removeunused}{}
 Removes unused nodes from the mesh. In some mesh formats there are control nodes 
@@ -725,15 +731,16 @@ property. May be obsolete since this can be taken care by ElmerSolver also.
 
 \sifitem{-partzbc / -partconnect}{Integer}         
 Partition connected boundaries separately to partitions in z-direction. Thereafter apply the main 
-strategy (e.g. Metis) to the other elements. The alias \texttt{-partconnect} is
-used together with \texttt{-haloz} for rotating machines.
+strategy (e.g. Metis) to the other elements. \texttt{-partconnect} is an
+alias for \texttt{-partzbc}.
 %
 \sifitem{-partrbc}{Integer}         
 Partition connected boundaries separately to partitions in r-direction. Thereafter apply the main 
 strategy (e.g. Metis) to the other elements. 
 %
 \sifitem{-metisbc / -metisconnect}{Integer}         
-Partition connected BCs separately to partitions by Metis.
+Partition connected BCs separately to partitions by Metis. This requires a
+Metis-enabled build.
 %
 
 \sifitem{-partlayers}{}          
@@ -745,8 +752,8 @@ partitioning to several layers of bulk elements using this flag.
 These are keywords related to ElmerPost and are more or less obsolete. 
 \sifbegin
 \sifitem{-partjoin}{Integer}
-Gives the number of partitions in the data to be joined. This relates only to the output format 
-15 where individual .ep files are joined. 
+Gives the number of partitions in the data to be joined. This relates only to the input format 
+15 (partitioned ElmerPost data) where individual \texttt{.ep.i} files are joined. 
 
 \sifitem{-saveinterval}{Integer[3]}
 In conjunction with the previous work gives the index of first and last timestep, and the
