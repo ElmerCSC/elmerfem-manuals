@@ -80,7 +80,7 @@ in the solver section described below.
 The header section may also contain a few optional commands:
 \begin{itemize}
 \item \texttt{Include Path "dir1;dir2"} gives the directories that are searched
-by the \texttt{Include} command (see Section~\ref{TextOutsideSections}).
+by the \texttt{Include} command (see Section~\ref{TextOutsideSections}, on commands placed outside sections).
 \item \texttt{Results Directory "dir"} sets the directory into which result
 files are written.
 \item \texttt{Numbering Off} allows sections to be given without an index; the
@@ -89,7 +89,7 @@ indices are then assigned in the order of appearance. The default is
 \end{itemize}
 The header section may further contain the commands
 \begin{itemize}
-\item \texttt{\Idx{Check Keywords} "Warn"} controls the checking of keywords against
+\item \texttt{\Idx{Check Keywords} "warn"} controls the checking of keywords against
 the file of known keywords {\tt \Idx{SOLVER.KEYWORDS}}. The possible values are
 \texttt{ignore}, \texttt{warn}, \texttt{silent} and \texttt{abort}; the default
 is \texttt{warn}. If new keywords are introduced, misleading warning messages
