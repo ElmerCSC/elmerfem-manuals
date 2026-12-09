@@ -2394,7 +2394,7 @@ make -j
 make install
 \ttend
 
-\noindent The install puts the executables in \texttt{bin}, the \texttt{libelmersolver} shared library in \texttt{lib/elmersolver} (configurable with \texttt{ELMER\_INSTALL\_LIB\_DIR}), the solver modules in \texttt{share/elmersolver/lib}, and the Fortran module files in \texttt{share/elmersolver/include}.  The 2D mesh generator is built as \texttt{Mesh2D} and installed as \texttt{ElmerMesh2D}.  At run time ElmerSolver searches for solver modules in the current directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in \texttt{\$ELMER\_HOME/share/elmersolver/lib}), and it also appends any directory named by \texttt{ELMER\_MODULES\_PATH}.
+\noindent The install puts the executables in \texttt{bin}, the \texttt{libelmersolver} shared library in \texttt{lib/elmersolver} (configurable with \texttt{ELMER\_INSTALL\_LIB\_DIR}), the solver modules in \texttt{share/elmersolver/lib}, and the Fortran module files in \texttt{share/elmersolver/include}.  The 2D mesh generator is built as \texttt{Mesh2D} and installed as \texttt{ElmerMesh2D}.  At run time ElmerSolver searches for solver modules in the current directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in \texttt{\$ELMER\_HOME/share/elmersolver/lib}, or in the compiled-in install location if \texttt{ELMER\_HOME} is unset), and it also appends any directory named by \texttt{ELMER\_MODULES\_PATH}.
 
 When Elmer is built with MPI, the solver executable is called \texttt{ElmerSolver\_mpi}.  On Unix the install also creates an \texttt{ElmerSolver} symbolic link to it, and on Windows it copies the binary under the generic name.  A build without MPI provides \texttt{ElmerSolver} only.
 
