@@ -38,6 +38,7 @@ keyword commands, and ended with a row containing the word {\tt End}.
 The names for starting new sections are\index{solver input file!section names}
 \begin{itemize}
 \item {\tt \Idx{Header}}
+\item {\tt \Idx{Run Control}}
 \item {\tt \Idx{Simulation}}
 \item {\tt \Idx{Constants}}
 \item {\tt \Idx{Body} n}
@@ -49,7 +50,9 @@ The names for starting new sections are\index{solver input file!section names}
 \item {\tt \Idx{Initial Condition} n}
 \item {\tt \Idx{Component} n}
 \end{itemize}
-Here {\tt n} associated with the section name represents an integer 
+The optional \texttt{Run Control} section, which must precede the
+\texttt{Simulation} section, is used for optimization, control and parametric
+studies. Here {\tt n} associated with the section name represents an integer 
 identifier needed for distinguishing between 
 sections of the same type. A basic keyword command included in a section
 is nothing more than a statement which sets the value of a keyword
@@ -74,6 +77,29 @@ Note that separate equations can nevertheless be discretized using different
 meshes if the location of mesh files is given 
 in the solver section described below. 
 
+The header section may also contain a few optional commands:
+\begin{itemize}
+\item \texttt{Include Path "dir1;dir2"} gives the directories that are searched
+by the \texttt{Include} command (see Section~\ref{TextOutsideSections}).
+\item \texttt{Results Directory "dir"} sets the directory into which result
+files are written.
+\item \texttt{Numbering Off} allows sections to be given without an index; the
+indices are then assigned in the order of appearance. The default is
+\texttt{Numbering On}.
+\end{itemize}
+The header section may further contain the commands
+\begin{itemize}
+\item \texttt{\Idx{Check Keywords} "Warn"} controls the checking of keywords against
+the file of known keywords {\tt \Idx{SOLVER.KEYWORDS}}. The possible values are
+\texttt{ignore}, \texttt{warn}, \texttt{silent} and \texttt{abort}; the default
+is \texttt{warn}. If new keywords are introduced, misleading warning messages
+can be avoided by adding the new keywords to {\tt SOLVER.KEYWORDS}, located in
+the directory of the shared library files of ElmerSolver.
+\item \texttt{Echo On} and \texttt{Echo Off} control the echoing of the parsed
+input. This is mainly intended for debugging purposes; the default is
+\texttt{off}.
+\end{itemize}
+
 \subsubsection*{Simulation section}
 The simulation section is used for giving general information that is not specific
 to a particular PDE model involved in the simulation. This information describes the coordinate system used,
@@ -96,9 +122,12 @@ Simulation
 End
 \ttend
 Currently the preferred method for visualization is to use VTU output and compatible
-visualization tool, such as Paraview. Hence the suffix \texttt{.vtu} 
+visualization tool, such as ParaView. Hence the suffix \texttt{.vtu} 
 is used in the value of the \texttt{Post File}.
 Historically ElmerPost with suffix \texttt{.ep} was used but this tool is obsolete. 
+The keyword \texttt{Simulation Type} may take the values \texttt{Steady State},
+\texttt{Transient} or \texttt{Scanning}. The last option performs a sequence of
+steady-state solves for different parameter values.
 
 
 
@@ -216,7 +245,7 @@ into parts distinguished by their own boundary numbers. The keyword {\tt Target 
 the boundary numbers that form the domain for imposing the boundary condition. 
 For example the declaration 
 \ttbegin
-Boundary  Condition 1
+Boundary Condition 1
   Target Boundaries(2) = 1 2
   ...
 End
@@ -226,10 +255,10 @@ having the boundary numbers 1 and 2.
 
 
 \subsubsection*{Component section}
-Component is a physical entity that is not associated with the mesh. It could be a representation
-of a 0D object such as electrical component, equation of state, chemical reaction, 
-rigid object etc. The component could be independent, or it can be a target for model reduction
-in the higher dimensional parts. 
+A component is a physical entity that is not associated with the mesh. It could represent
+a 0D object such as an electrical component, equation of state, chemical reaction, or
+rigid object. A component may be independent, or it may be a target for model reduction
+in the higher-dimensional parts. 
 
 The following is an example of a component which is used as a reduction target for two bodies. 
 \ttbegin
@@ -240,31 +269,37 @@ Component 1
 End
 \ttend
 
-This section that has been added much later than the other 
-sections and it is still quite little used.  
+This section was added much later than the other sections and it is still relatively
+little used.  
 
 
-\subsubsection*{Text outside sections}
-We finally note that some commands, such as comments started with the symbol ! and 
-\Idx{MATC} expressions described below, 
-may also be placed outside section definitions. An exception of this type is also the command~\index{Check Keywords}
+\subsubsection*{Text outside sections}\label{TextOutsideSections}
+We finally note that some commands, such as comments started with the symbol
+\texttt{!} and \Idx{MATC} expressions described below, may also be placed
+outside section definitions. A block of text may be commented out by enclosing
+it between \texttt{/*} and \texttt{*/}.
+
+The command
 \ttbegin
-Check Keywords "Warn"
+Include "file.sif"
 \ttend
-usually placed in the beginning of the input file. When this command is given, the solver 
-outputs warning messages if the input file contains keywords that are not listed in the file
-of known keywords. If new keywords are introduced, misleading warning messages can be avoided
-by adding the new keywords to the keyword file {\tt \Idx{SOLVER.KEYWORDS}}, located in the directory
-of the shared library files of ElmerSolver. The other options include \texttt{ignore, abort, silent}.
+reads another solver input file at this point. A relative file name is searched
+for in the directories given by \texttt{Include Path} in the header section.
+The command
+\ttbegin
+Stop
+\ttend
+stops the reading of the input file, so that the rest of the file is ignored.
+The \texttt{RUN} command, which is described in
+Section~\ref{RunningSeveralSequences}, can also be placed outside sections.
 
-There is also the commands \texttt{echo on} and \texttt{echo off} that may be used to control the output 
-of the parser. This is mainly intended for debugging purposes. The default is \texttt{off}.
  
  
 \section{Keyword syntax}\index{keyword syntax}
 As already illustrated,
 a basic keyword command used in the solver input file
 is a statement which sets the value of a solution parameter with the equal sign.
+Section and keyword names are not case-sensitive.
 Such a command in its full form also contains the data type declaration; for example
 \ttbegin
 Density = Real 1000.0
@@ -387,7 +422,7 @@ FUNCTION proc( Model, n, T ) RESULT(dens)
   INTEGER :: n
   REAL(KIND=dp) :: T, dens
 
-  dens = 1000*(1-1.0d-4(T-273.0d0))
+  dens = 1000*(1-1.0d-4*(T-273.0d0))
 END FUNCTION proc
 \ttend
 The Model structure contains pointers to all information about the model, and may be
@@ -460,6 +495,7 @@ Body Force 1 :: Heat Source = 1.0
 
 \begin{versiona}
 \section{Running several sequences}
+\label{RunningSeveralSequences}
 \end{versiona}
 
 
