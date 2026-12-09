@@ -26,8 +26,8 @@ material are given in Table~\ref{tab:ind_heat1}. The dimensions of the
 induction heating crucible are given in Table~\ref{tab:ind_heat2}.
 Additionally, the powder thickness is 1.0~cm and there are 10 spirals
 in the coil.
-The frequency of induction heating $f$ is 50 kHz and the current 
-$I$ is 10 A.
+The angular frequency of induction heating is $\omega=50\cdot10^3$~rad/s
+(corresponding to $f\approx8$~kHz) and the current $I$ is 10 A.
 The permeability of the space is $4\pi 10^{-7}$
 if the other variables are in SI-units.
 
@@ -43,6 +43,10 @@ powder    &      0.5   &          25.0  &          1.0E4 \\ \hline
 \end{tabular}
 \end{center}
 \end{table}
+
+The heat conductivities $\kappa$ in Table~\ref{tab:ind_heat1} are the
+physical values. For simplicity the shipped input file uses a constant
+heat conductivity of 1.0~W/(m\,K) for all materials.
 
 \begin{table}
 \caption{Dimensions of the crucible}
@@ -157,7 +161,11 @@ about the options. Here the equation is solved iteratively and the
 local Joule heating and magnetic flux are computed as a postprocessing
 step. The Joule heating is scaled so that the total heating power is
 3.0~kW. This option may be used when the total heating efficiency is
-known.  The nonlinear solver parameters are not really needed as the
+known. Note that the value printed in the solver log as
+{\tt Joule Heating (W)} is the unscaled total computed from the
+electromagnetic solution; the Joule heating field written to the
+results is rescaled so that its integral equals {\tt Desired Heating
+Power}. The nonlinear solver parameters are not really needed as the
 material parameters are constant. Sometimes the parameters may depend
 on the magnetic field and thus the nonlinear problem must be solved
 iteratively.
@@ -188,6 +196,13 @@ Solver 1
 End
 \ttend
 %
+The modern formulation of this problem uses the
+\texttt{Magneto\-Dynamics2D} solver together with
+\texttt{Magneto\-Dynamics\-Calc\-Fields} for postprocessing. Related versions
+of the crucible case are set up this way in the regression tests
+\texttt{Induction\-Heating3} and \texttt{Induction\-Heating4} in the
+\texttt{fem/tests} directory.
+
 In addition to the magnetic solver, the tutorial input file contains a
 heat equation solver that uses the computed Joule heating as a source
 term.

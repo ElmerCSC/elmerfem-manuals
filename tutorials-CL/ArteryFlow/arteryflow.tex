@@ -24,9 +24,13 @@ the command
 ElmerGrid 1 2 contra
 \ttend
 Next we generate one dimensional mesh to the outlet of the 2D model.
-The program {\tt AddOneDim} is posed to be run in the mesh directory
+The program {\tt AddOneDim} is supposed to be run in the mesh directory
 {\tt contra}.  The length, the number of the elements, 
 and the coordinate direction of the 1D section will be asked.
+The modern regression test \texttt{ArteryOutlet} in \texttt{fem/tests}
+generates the 1D mesh internally with the keywords
+\texttt{1D Mesh Create = Logical True} and \texttt{1D Mesh Length},
+without running \texttt{AddOneDim}.
 
 In the simulation block the timestep is set equal to 1 ms and 
 total simulation time equal to 600 ms.  The geometry consists of five bodies
@@ -53,7 +57,7 @@ Material 2
   Youngs Modulus = 1
   Poisson Ratio = 0.3
   Compressibility Model = Artificial Compressible
-  Artificial Compressibility  = 3.3E-5 
+  Artificial Compressibility  = 2.4E-5
 End
 
 ! Body 4 (elastic wall)
@@ -81,10 +85,11 @@ elasticity and mesh update solvers are run.  Steady state convergence tolerance
 is set equal to 1.0E-4 for each of the solvers.  The nonlinearities
 of each of the solvers are computed within the FSI scheme loop, that is,
 the flag {\tt Nonlinear System Max Iterations} is set equal to 1.
-Artificial compressibility coefficient is computed by the equation
+The artificial compressibility coefficient can be estimated from the equation
 $c = (1-\nu^2) [D/(E~h)]$, where $\nu$ is the Poisson ratio of the
 artery wall, $D$, $E$ and $h$ are the inner diameter, Young's modulus
-and the thickness of the artery, respectively.
+and the thickness of the artery, respectively. The value used in the
+input file is $c = 2.4\cdot10^{-5}$.
 
 The only driving force of the system, the wall motion of the contracting 
 fluid domain is given by the fortran function {\tt Motion}, see the
