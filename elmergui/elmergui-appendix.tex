@@ -101,7 +101,7 @@ The initialization file for ElmerGUI is located in {\tt ELMERGUI\_HOME/edf} (or,
 \end{verbatim}
 \end{footnotesize}
 
-You may change the default behavior of ElmerGUI by editing this file. For example, to turn off the splash screen at start up, change the value of the tag {\tt <splashscreen>} from 1 to 0. To change the background image, enter a picture file name in the {\tt <bgimagefile>} tag. The {\tt <autoview>} and {\tt <automesh>} tags control whether the geometry is shown and meshed automatically after opening an input file, and {\tt <deflection>} sets the deflection used in surface triangulation. The {\tt max\_*} tags are deprecated and no longer limit the number of model objects.
+You may change the default behavior of ElmerGUI by editing this file. For example, to turn off the splash screen at start up, change the value of the tag {\tt <splashscreen>} from 1 to 0. To change the background image, enter a picture file name in the {\tt <bgimagefile>} tag. The {\tt <automesh>} tag controls whether a geometry input file is meshed automatically after it is opened, {\tt <autoview>} controls whether the CAD viewer is shown automatically after a CAD file is read, and {\tt <deflection>} sets the deflection used in the CAD surface triangulation. The {\tt max\_*} tags are deprecated and are no longer used to limit the number of model objects.
 
 \chapter{ElmerGUI material database}
 \label{app:materials}
@@ -212,7 +212,10 @@ The structure of a [PDE block] is the following:
 </PDE>
 \end{verbatim}
 \end{footnotesize}
-Note that the name of the PDE is defined redundantly in two occurrences.
+The tab label and the identity used when a project is reopened are taken from
+the {\tt <Name>} element. The {\tt Name} attribute of the {\tt <PDE>} element is
+informational only and is not read by the loader; keep the two consistent by
+hand for clarity.
 
 The basic structure of a [Widget block] is the following:
 \begin{footnotesize}
@@ -266,10 +269,9 @@ Besides the tags shown above, the following are recognized:
 \end{itemize}
 
 An optional top-level {\tt <ALL>} block may precede the {\tt <PDE>} blocks. Its
-{\tt Equation}, {\tt Material} and other sections are added to every equation,
-which is how the common \textbf{Active} and \textbf{Priority} fields are
-defined. The name of the PDE itself is stored both in the {\tt Name} attribute
-of the {\tt <PDE>} element and in its own {\tt <Name>} element.
+{\tt Equation}, {\tt Material} and other sections are added to every equation
+tab, material tab and so on, which is how the common \textbf{Active} and
+\textbf{Priority} fields are defined.
 
 There are five types of widgets available; the names in parentheses are the
 values of the {\tt Widget} attribute used in the XML file:
@@ -281,10 +283,12 @@ values of the {\tt Widget} attribute used in the XML file:
        attribute is omitted)
  \item TextEdit (multi-line text, {\tt TextEdit})
 \end{itemize}
-Each widget must be given a name and a variable type: {\tt Logical}, {\tt
-Integer}, {\tt Real}, or {\tt String}. It is also a good practice to equip the
-widgets with tooltips explaining their purpose and meaning as clearly as
-possible.
+Each widget must be given a name. The {\tt <Type>} element is conventional; the
+shipped files use {\tt Logical}, {\tt Integer}, {\tt Real}, {\tt String} and
+occasionally {\tt File}. ElmerGUI does not use this element to parse or write
+the value, however; the widget class determines how the value is handled. It is
+also a good practice to equip the widgets with tooltips explaining their purpose
+and meaning as clearly as possible.
 
 Below is a working example of a minimal ElmerGUI definition file. It will add ``My equation'' to the equation tabs in the Model menu, see Figure~\ref{fig_equations}. The file is called ``sample.edf'' and it should be placed in {\tt ELMERGUI\_HOME/edf}.
 
@@ -337,21 +341,22 @@ More sophisticated examples with different tags and attributes can be found from
 \label{sec:edflist}
 
 The following definition files are loaded automatically from the {\tt edf}
-directory. The table gives the equation names (the names shown on the tabs of
-the Equation and Material windows) defined by each file.
+directory. The table gives the tab names (the names shown on the tabs of the
+Equation and Material windows) that each file defines. A file may define several
+tabs.
 
 \begin{center}
 \begin{footnotesize}
 \begin{tabular}{|l|p{0.58\textwidth}|}
 \hline
-File & Equation names \\
+File & Tab names \\
 \hline
-{\tt edf.xml} & General (common parameters and the {\tt <ALL>} block) \\
+{\tt edf.xml} & General (material and boundary parameters; the file also holds the {\tt <ALL>} block) \\
 {\tt electrostatics.xml} & Electrostatics \\
 {\tt heatequation.xml} & Heat Equation \\
 {\tt helmholtz.xml} & Helmholtz Equation \\
-{\tt linearelasticity.xml} & Linear Elasticity \\
-{\tt meshdeform.xml} & Mesh Deformation \\
+{\tt linearelasticity.xml} & Linear elasticity \\
+{\tt meshdeform.xml} & Mesh Update \\
 {\tt navier-stokes.xml} & Navier-Stokes \\
 {\tt resultoutput.xml} & Result Output \\
 \hline
@@ -360,37 +365,37 @@ File & Equation names \\
 \end{center}
 
 The files in the {\tt edf-extra} directory are not loaded automatically. They
-define the following additional equations:
+define the following additional tabs:
 
 \begin{center}
 \begin{footnotesize}
 \begin{tabular}{|l|p{0.58\textwidth}|}
 \hline
-File & Equation names \\
+File & Tab names \\
 \hline
 {\tt advection-diffusion.xml} & Advection Diffusion Equation \\
-{\tt advection-reaction.xml} & AdvReact \\
+{\tt advection-reaction.xml} & Advection-Reaction \\
 {\tt coilsolver.xml} & CoilSolver \\
-{\tt divergencesolver.xml} & DivergenceSolver \\
+{\tt divergencesolver.xml} & Divergence \\
 {\tt elasticplate.xml} & Elastic Plates \\
-{\tt fluxsolver.xml} & FluxSolver \\
+{\tt fluxsolver.xml} & Flux and Gradient \\
 {\tt freesurface.xml} & Free Surface \\
 {\tt k-epsilon.xml} & K-Epsilon \\
 {\tt magnetodynamics.xml} & MgDyn, MgHarm, MgDynPost \\
 {\tt magnetodynamics2d.xml} & MgDyn2D, MgDyn2DHarmonic, MgDyn2DPost \\
 {\tt model-pde.xml} & Model PDE \\
-{\tt nonlinearelasticity.xml} & Nonlinear Elasticity \\
-{\tt poissonboltzmann.xml} & PoissonBoltzmann \\
+{\tt nonlinearelasticity.xml} & Nonlinear elasticity \\
+{\tt poissonboltzmann.xml} & Poisson-Boltzmann equation \\
 {\tt reynolds.xml} & Reynolds Equation \\
 {\tt richards.xml} & Richards Equation \\
-{\tt saveline.xml} & Save Line \\
-{\tt savematerials.xml} & Save Materials \\
-{\tt savescalars.xml} & Save Scalars \\
+{\tt saveline.xml} & SaveLine \\
+{\tt savematerials.xml} & SaveMaterials \\
+{\tt savescalars.xml} & SaveScalars \\
 {\tt shellsolver.xml} & Shell Equations \\
-{\tt sst-k-omega.xml} & SST-K-Omega \\
-{\tt statcurrent.xml} & StatCurrent \\
-{\tt vectorhelmholtz.xml} & VecHelm, VecHelmPost \\
-{\tt vorticitysolver.xml} & VorticitySolver \\
+{\tt sst-k-omega.xml} & SST K-Omega \\
+{\tt statcurrent.xml} & Static Current Conduction \\
+{\tt vectorhelmholtz.xml} & Vector Helmholtz Equation, Vector Helmholtz Post Process \\
+{\tt vorticitysolver.xml} & Vorticity \\
 \hline
 \end{tabular}
 \end{footnotesize}
@@ -447,7 +452,7 @@ elementN boundaryN parentN1 parentN2 typeN nN1 ... nNM
 As ElmerGUI is based on Qt, it should be relatively easy to customize the menus
 and dialog windows. A new menu item, for example, is added as follows.
 
-First, we declare the menu action and a private slot in {\tt Application/src/mainwindow.h}:
+First, we declare the menu action and a private slot in {\tt ElmerGUI/Application/src/mainwindow.h}:
 \begin{verbatim}
 private slots:
    ...
@@ -460,7 +465,7 @@ private:
    ...
 \end{verbatim}
 
-Then, in {\tt Application/src/mainwindow.cpp}, we actually create the action, connect
+Then, in {\tt ElmerGUI/Application/src/mainwindow.cpp}, we actually create the action, connect
 an appropriate signal from the action to the slot, and add the action in
 a menu:
 \begin{verbatim}

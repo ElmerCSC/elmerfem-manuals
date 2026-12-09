@@ -14,8 +14,9 @@ various formats, generating finite element partitioning for various geometry
 input files, setting up PDE-systems to solve, and exporting model data and results
 for ElmerSolver.
 
-ElmerGUI can also automatically call Paraview. It also includes an internal VTK based
-postprocessor, which is gradually becoming obsolete.
+ElmerGUI can call ParaView when it has been compiled with {\tt WITH\_PARAVIEW}. It
+can also be built with an optional internal VTK based postprocessor ({\tt
+WITH\_VTK}), which is gradually becoming obsolete.
 %and ElmerPost to visualize. ElmerGUI has also an internal postprocessor,
 %which can be used as an alternative to ElmerPost, to draw color surfaces, contours, 
 %vector fields, and visualize time dependent data.
@@ -36,8 +37,10 @@ various external tools related to domain decomposition, launching the parallel p
 This makes it possible to use ElmerSolver with multi-core processors, even on interactive
 desktop environments.
 
-ElmerGUI relies on the Qt cross platform framework of Qt Company\cite{QtHome} (Qt 5 or Qt 6), and it uses the Qwt
-library by Josef Wilgen and Uwe Rathman\cite{QwtHome} to plot scientific data.
+ElmerGUI relies on the Qt cross platform framework of Qt Company\cite{QtHome}
+(Qt 5 or Qt 6 is recommended; a Qt 4 fallback remains in the build system), and
+it uses the Qwt library by Josef Wilgen and Uwe Rathman\cite{QwtHome} to plot
+scientific data.
 %ElmerGUI relies on the Qt4 cross platform framework of QtSoftware \cite{QtHome}, and it uses the Qwt5
 %library by Josef Wilgen and Uwe Rathman\cite{QwtHome} to plot scientific data.
 \begin{comment}
@@ -68,10 +71,10 @@ or
 \section{Linux}
 
 Before starting to compile, please make sure that you have the development package of Qt
-installed on your system (i.e., libraries, headers, and program development tools). Qt version 5
-or 6 is required. You may also wish to install Qwt 6,
-VTK version 9,
-and Open CASCADE Technology (OCCT) or OCE, for additional functionality. 
+installed on your system (i.e., libraries, headers, and program development tools). Qt 5
+or Qt 6 is recommended; the build system still has a Qt 4 fallback. You may also
+wish to install Qwt 6, VTK 9 (older VTK 8.x releases are also handled), and Open
+CASCADE Technology (OCCT) or OCE, for additional functionality.
 
 CMake can be used to generate the makefiles for compilation. The compilation of ElmerGUI is activated 
 in the first place by setting the corresponding CMake variable as {\tt -DWITH\_ELMERGUI:BOOL=TRUE}. 
@@ -82,7 +85,8 @@ with {\tt -D} are {\tt WITH\_QWT}, {\tt WITH\_VTK},
 {\tt WITH\_MATC} and {\tt WITH\_PARAVIEW}. Qt5 is used automatically when it is found;
 to compile with Qt6, set {\tt -DWITH\_QT6:BOOL=TRUE}. A VTK build with {\tt VTK\_QT\_VERSION}
 matching the Qt major version should be used. Note that PythonQt-based scripting
-({\tt WITH\_PYTHONQT}) required Qt 4 and is therefore no longer available.
+({\tt WITH\_PYTHONQT}) requires Qt 4; the build stops with an error if it is
+requested together with Qt 5 or Qt 6.
 
 %The program compiled and installed by executing the following sequence of commands in a terminal window:
 %\begin{verbatim}
@@ -123,11 +127,11 @@ list is printed by {\tt ElmerGUI -h} or {\tt ElmerGUI --help}):
 \begin{tabular}{lp{0.62\textwidth}}
 {\tt -h}, {\tt --help} & Print the usage text and exit. \\
 {\tt -i} {\it file} & Read the geometry input file {\it file} and start meshing
-immediately, as if the file had been opened from the File menu. \\
+immediately, regardless of the {\tt automesh} setting in {\tt egini.xml}. \\
 {\tt -o} {\it dir} & After meshing, save the Elmer mesh files in directory
 {\it dir}. \\
-{\tt -nogui} & Do not show the main window. Meshing still runs, and the program
-exits when meshing has finished. \\
+{\tt -nogui} & Do not show the main window. When combined with {\tt -i},
+meshing still runs, and the program exits when meshing has finished. \\
 {\tt -e} & Exit when meshing has finished. \\
 {\tt -tq} {\it value} & Use {\it value} as the Tetgen quality metric (default
 1.414). Only affects the tetlib generator. \\
@@ -143,9 +147,10 @@ $ ElmerGUI -nogui -i geometry.grd -o mesh -e
 Note that this mode does not create an ElmerGUI project file and does not
 generate a solver input file from the model definitions: the {\tt .sif} file
 that is written together with the mesh is simply the current contents of the
-Solver Input File window, which is empty in a fresh batch run. Use the graphical
-user interface (or {\tt Sif}$\rightarrow${\tt Generate}) when a complete project
-is needed.
+Solver Input File window, which is empty in a fresh batch run. A complete
+project must be built in the graphical user interface and saved with
+\menu{File}{Save project}; \menu{Sif}{Generate} only creates the solver input
+file from the current model definitions.
 
 \section{Auxiliary programs}
 
@@ -161,8 +166,9 @@ when the corresponding CMake options are enabled:
        ``ElmerGUI installation tester''. It checks the environment variables
        {\tt ELMER\_HOME}, {\tt ELMERGUI\_HOME}, {\tt ELMER\_POST\_HOME},
        {\tt PATH} and {\tt LD\_LIBRARY\_PATH}, verifies that the expected
-       executables are present, and can start ElmerSolver, ElmerPost,
-       ElmerGrid and Tetgen to check that they work.
+       executables are present, and can start ElmerSolver, ElmerPost and
+       ElmerGrid to check that they work; it also checks whether the Tetgen
+       plugin library can be loaded.
 \end{itemize}
 Both are standalone Qt programs and are installed in {\tt <prefix>/bin}.
 
@@ -296,7 +302,8 @@ Configure dialog only takes effect when the geometry is meshed again with
 \end{table}
 
 CAD geometry files ({\tt .brep}, {\tt .step}, {\tt .stp}, {\tt .iges} and {\tt .igs}) are
-imported through Netgen when ElmerGUI has been compiled with Open CASCADE support.
+read by the Open CASCADE CAD viewer and then meshed by Netgen when ElmerGUI has
+been compiled with Open CASCADE support.
 
 The mesh generator is reactivated from the Mesh menu by choosing
 
@@ -323,9 +330,10 @@ Elmer mesh files may be loaded and/or saved by opening the mesh directory from t
 \noindent and/or
 \menu{File}{Save as...}
 
-\noindent \menu{File}{Save...} writes the mesh files, the current solver input
-file and {\tt ELMERSOLVER\_STARTINFO} to the current output directory without
-asking for it again; \menu{File}{Save as...} asks for a new directory first.
+\noindent \menu{File}{Save...} writes the mesh files, the solver input file (from
+the current contents of the Solver Input File window) and
+{\tt ELMERSOLVER\_STARTINFO} to the current output directory without asking for
+it again; \menu{File}{Save as...} asks for a new directory first.
 Closing the main window also saves to the current output directory (or asks for
 one if none has been set).
 
@@ -368,9 +376,10 @@ The contents of a typical project directory are the following:
 
 The geometry input file (and other files with the same base name) is copied into
 the project directory when the project is saved. Saving the project also writes
-the current contents of the Solver Input File window as {\tt case.sif} and
-creates {\tt ELMERSOLVER\_STARTINFO}, so the directory is immediately usable by
-ElmerSolver.
+the current contents of the Solver Input File window as the configured solver
+input file (by default {\tt case.sif}) and creates
+{\tt ELMERSOLVER\_STARTINFO}; together with a generated SIF this makes the
+directory ready for ElmerSolver.
 
 \chapter{Model definitions}
 
@@ -396,10 +405,10 @@ An extra definition file can be taken into use in three ways:
  \item add it to a new project in the \menu{File}{New project...} dialog,
        which lists the files in {\tt edf-extra}.
 \end{itemize}
-An appended definition is only available to equation and material dialogs that
-are created after the append operation. Therefore extra definition files should
-be loaded before the equations are set up, as also noted in several of the GUI
-tutorials.
+An appended definition is only available to model dialogs (equation, material,
+body force, initial condition and boundary condition) that are created after the
+append operation. Therefore extra definition files should be loaded before the
+model is set up, as also noted in several of the GUI tutorials.
 
 The \menu{File}{Definitions...} entry opens the \emph{Elmer Definitions File
 editor}. It shows the active definitions as a tree and provides buttons for
@@ -724,8 +733,8 @@ menu is organized as follows:
  \item \textbf{Lights and colors} contains the GL lighting controls, the
        background, surface, edge, surface mesh, sharp edge and selection
        colors, and switches for coloring the model by boundary or by body.
- \item \textbf{Show all} and \textbf{Reset model view} restore the default
-       view.
+ \item \textbf{Show all} makes all hidden objects visible, and \textbf{Reset
+       model view} restores the default view.
  \item \textbf{Cad model...} opens the interactive CAD viewer (Section
        \ref{sec:cadview}), when ElmerGUI has been compiled with Open CASCADE
        support.
@@ -777,8 +786,10 @@ tetrahedralization} group sets the maximum and minimum element size ({\bf Max.
 h}, default 0.1, and {\bf Min. h}, default 0.005, relative to the model size)
 and whether the mesh size on the surfaces is restricted by the STL density. The
 same deflection can also be set with the {\tt <deflection>} tag in {\tt
-egini.xml}; the shipped file uses 0.00025. The triangulated surface is then handed to Netgen for volume
-meshing, so Open CASCADE support also implies that ElmerGUI is built with VTK.
+egini.xml}; the shipped file uses 0.00025. The triangulated surface is then
+handed to Netgen for volume meshing. Open CASCADE support also turns on VTK,
+because the CAD viewer is based on VTK, but it does not by itself enable the
+separate ElmerVTK postprocessor described below.
 
 \chapter{Solver input files}
 
@@ -872,12 +883,16 @@ directly from a terminal.
 The entries in the Run menu depend on how ElmerGUI was compiled. \textbf{Start
 ParaView} is available when {\tt WITH\_PARAVIEW} is set and starts ParaView with
 the result file of the current project. \textbf{Start ElmerVTK} is available
-when {\tt WITH\_VTK} is set and starts the built-in VTK postprocessor; when
-Open CASCADE support is requested, VTK is enabled automatically, but a plain
-default build has {\tt WITH\_VTK} off and therefore no ElmerVTK entry.
-\textbf{Show convergence} is available when {\tt WITH\_QWT} is set (the default)
-and toggles the convergence monitor. The ElmerPost entries are present in all
-builds but only launch the discontinued ElmerPost program.
+when {\tt WITH\_VTK} is requested explicitly and starts the built-in VTK
+postprocessor. Enabling {\tt WITH\_OCC} turns on VTK for the CAD viewer, but if
+VTK was not already requested it also sets {\tt WITHOUT\_VTKPOST}, so the
+ElmerVTK postprocessor is then not built; a plain default build has {\tt
+WITH\_VTK} off as well and therefore has no ElmerVTK entry. \textbf{Show
+convergence} is available when {\tt WITH\_QWT} is set (the default) and toggles
+the convergence monitor. The ElmerPost entries are present in all builds but
+only launch the discontinued ElmerPost program; when external-component checking
+is enabled with {\tt checkexternalcomponents} in {\tt egini.xml}, they are
+disabled at start-up if ElmerPost cannot be found.
 
 If the path settings are set properly, and ElmerGUI has been compiled with
 {\tt WITH\_PARAVIEW}, it can call Paraview directly from
@@ -885,13 +900,13 @@ If the path settings are set properly, and ElmerGUI has been compiled with
 Note that you may always open Paraview also independently from ElmerGUI. 
 
 ElmerGUI still has a menu entry for the discontinued ElmerPost visualization tool.
-This entry will be removed from the GUI in a future release; use ParaView or the VTK
-postprocessor instead.
+The entry only launches ElmerPost; use ParaView or the VTK postprocessor instead.
 
 
 %includes callprovides two different post processors for drawing, displaying, and manipulating the results.
 
-The post processor based on the Visualization Toolkit, VTK, is activated from
+When ElmerGUI has been built with {\tt WITH\_VTK}, the post processor based on the
+Visualization Toolkit, VTK, is activated from
 \menu{Run}{Start ElmerVTK}
 \noindent A new window will then pop up, providing methods for drawing surfaces, contours,
 vectors, and stream lines.
