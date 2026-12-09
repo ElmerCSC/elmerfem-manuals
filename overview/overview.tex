@@ -172,7 +172,7 @@ ElmerGUI does not include any geometry definition tools so for defining the
 original geometry some other software must be used. However, the large number of supported formats should make
 the mesh import straightforward. With ElmerGUI the problem setup may be done easily using programmable 
 menu structures that make the modification of the GUI very simple. ElmerGUI also controls the execution of the ElmerSolver and
-includes a real-time convergence monitor. ElmerGUI can be built against Qt5 or Qt6 and, when VTK 9 is
+includes a real-time convergence monitor. ElmerGUI can be built against Qt5 or Qt6 and, when VTK is
 enabled, includes the ElmerVTK postprocessor with an ECMAScript console. The development of ElmerGUI was started in early 2008. 
 
 \sifitem{ElmerSolver}{}
@@ -184,8 +184,9 @@ solvers are mainly available as dynamical libraries that have standard interface
 be linked to the main program on request. These solver modules are installed in
 \texttt{share/elmersolver/lib}, while the \texttt{libelmersolver} library itself is
 installed in \texttt{lib/elmersolver}. ElmerSolver searches for a module in the current
-directory, then in \texttt{ELMER\_LIB}, then in \texttt{\$ELMER\_HOME/share/elmersolver/lib},
-and additionally in \texttt{ELMER\_MODULES\_PATH}.
+directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in
+\texttt{\$ELMER\_HOME/share/elmersolver/lib}), and additionally in
+\texttt{ELMER\_MODULES\_PATH}.
 When the solver is compiled with MPI support, the executable is called
 \texttt{ElmerSolver\_mpi}; on Unix the name \texttt{ElmerSolver} is a symbolic link to it,
 and on Windows it is installed as a copy under the generic name. A build without MPI
@@ -335,7 +336,7 @@ which are compiled only when the corresponding features are enabled.
 \sifitem{docker}{}
 Dockerfiles for building Elmer/Ice images.
 \sifitem{cpack}{}
-CMake packaging rules, including the Windows installer and the macOS bundle.
+CMake packaging rules, including the Windows installer and Linux packages.
 \sifitem{ElmerWorkflows}{}
 Helper scripts for importing data from Ansys and GiD and for batch meshing with FreeCAD.
 These are not part of the compiled Elmer executables.
@@ -471,8 +472,9 @@ The mesh files may be created using
 ElmerGrid, ElmerGUI, or by external mesh generators such as Netgen, GiD or Gmsh. The 2D mesh
 generator included in the package is installed as \texttt{ElmerMesh2D} (built as
 \texttt{Mesh2D}) and may also be called independently. The mesh files are ASCII by default,
-but ElmerGrid can also write them in binary double precision (\texttt{-bin}) or binary single
-precision (\texttt{-sbin}); ElmerSolver reads all three forms.
+but ElmerGrid can also write the nodes, elements and boundary data in binary; \texttt{-bin}
+selects binary double precision for the nodes and \texttt{-sbin} binary single precision.
+ElmerSolver reads the ASCII, binary and single-precision binary forms.
 The file format of the mesh files is compatible with ElmerSolver and ElmerGrid.
 
 \sifitem{ElmerSolver result file}{*.result}
