@@ -1970,6 +1970,8 @@ End
 
 \noindent The output name is the ADIOS2 dataset; with ADIOS2 2.8 and later the default engine is BP5.  Fields are listed with \texttt{Scalar Field n} and \texttt{Vector Field n}.  The solver writes the Fides description as \texttt{elmer\_fields.json} inside the output dataset directory (\texttt{fem/src/modules/ADIOS2OutputSolver.F90}).  Linear systems can also be written in ADIOS2 format by adding both \texttt{Linear System Save = Logical True} and \texttt{Linear System Save ADIOS2 = Logical True} to a solver section.
 
+For older workflows there is also an experimental, parallel-only XDMF/HDF5 writer in \texttt{misc/xdmf}.  It is a user-compiled module, not part of the normal build; it writes a \texttt{.xmf} XML description and a \texttt{.h5} data file, and ParaView can open the \texttt{.xmf} file.  See the Overview manual for the keywords.
+
 \subsection{Paraview node numbering}
 
 ParaView uses C-Style numbering, beginning at 0 and ending at Number\_of\_nodes-1. Thus, the node numbers in ParaView are always one below the numbers in Elmer. 
