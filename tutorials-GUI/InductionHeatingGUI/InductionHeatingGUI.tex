@@ -129,9 +129,10 @@ Model
 Note that the MgDyn2DPost definition shipped with ElmerGUI uses the
 \texttt{BSolver} routine of the \texttt{MagnetoDynamics2D} module to compute the
 derived fields. The routine still works, but it is marked obsolete in the solver
-source, where \texttt{MagnetoDynamicsCalcFields} is recommended instead. If your
-ElmerGUI installation offers that module, it can be used as a drop-in
-postprocessor with the same kind of field-selection options.
+source, where \texttt{MagnetoDynamicsCalcFields} is recommended instead. The
+ElmerGUI definition that uses \texttt{MagnetoDynamicsCalcFields} is
+\texttt{MgDynPost} in {\tt edf-extra/magnetodynamics.xml}; its field-selection
+options differ from those of \texttt{MgDyn2DPost}.
 
 The Material section includes all the material parameters. In this case we basically have two 
 different materials but the different magnetization must also be given as a material property.
