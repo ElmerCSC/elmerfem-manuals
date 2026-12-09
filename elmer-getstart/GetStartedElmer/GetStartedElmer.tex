@@ -507,7 +507,7 @@ Sometimes a conforming mesh is required and sometimes a non-conforming mesh is r
 
 \section{ElmerGrid Conforming/Non-Conforming Meshes Check}
 
-ElmerGrid is used to convert meshes into Elmer mesh format.  ElmerGrid includes a mesh conformance check as part of every mesh conversion.  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
+ElmerGrid is used to convert meshes into Elmer mesh format.  ElmerGrid includes a mesh conformance check as part of a mesh conversion (it is skipped with the \texttt{-silent} option).  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
 
 Running ElmerGrid on the conforming mesh in the first tutorial produces this console output:
 
@@ -2403,8 +2403,8 @@ Some of the most useful CMake options are:
 \begin{itemize}
 \item \texttt{WITH\_MPI}, \texttt{WITH\_OpenMP}: MPI and OpenMP parallelization.
 \item \texttt{WITH\_ELMERGUI}, \texttt{WITH\_QT6}, \texttt{WITH\_VTK}, \texttt{WITH\_OCC}, \texttt{WITH\_MATC}, \texttt{WITH\_QWT}, \texttt{WITH\_PARAVIEW}: ElmerGUI and its post-processing and CAD import features.  ElmerGUI supports Qt5 or Qt6 and VTK 9; with Qt6 the ElmerVTK ECMAScript console uses QJSEngine, while the PythonQt console is only available in Qt4 builds.
-\item \texttt{WITH\_ElmerIce}, \texttt{WITH\_Mumps}, \texttt{WITH\_Hypre}, \texttt{WITH\_Trilinos}, \texttt{WITH\_CHOLMOD}, \texttt{WITH\_UMFPACK}: Elmer/Ice and additional linear algebra libraries.
-\item \texttt{WITH\_MMG}, \texttt{WITH\_PARMMG}, \texttt{WITH\_Zoltan}: mesh adaptation and repartitioning.
+\item \texttt{WITH\_ElmerIce}, \texttt{WITH\_Mumps}, \texttt{WITH\_Hypre}, \texttt{WITH\_CHOLMOD}, \texttt{WITH\_UMFPACK}: Elmer/Ice and additional linear algebra libraries.
+\item \texttt{WITH\_MMG}, \texttt{WITH\_PARMMG} (which requires \texttt{WITH\_MMG}), \texttt{WITH\_Zoltan}: mesh adaptation and repartitioning.
 \item \texttt{WITH\_ADIOS2}, \texttt{WITH\_NETCDF}, \texttt{WITH\_XIOS}: additional input and output libraries.
 \item \texttt{WITH\_CUDSS}, \texttt{WITH\_ROCALUTION}, \texttt{WITH\_AMGX}: GPU-accelerated linear algebra.
 \item \texttt{WITH\_LUA}: Lua expressions in the solver input file.
