@@ -28,10 +28,10 @@ typical non-interactive run is
 matc < input.mc
 \end{verbatim}
 The program does not take a file name as a command-line argument; the input
-file must be redirected (or typed interactively). A run is terminated with
-the \texttt{quit} or \texttt{exit} command. It is recommended to end every
-input file with one of these, since reading past end-of-file does not
-terminate the program.
+file must be redirected (or typed interactively). A run is terminated by
+entering \texttt{quit} or \texttt{exit} on a line by itself
+(case-insensitive). It is recommended to end every input file with one of
+these, since reading past end-of-file does not terminate the program.
 %
 \begin{verbatim}
 x = 2
@@ -62,6 +62,8 @@ operating system and its standard output is printed. For example,
 \texttt{begin} and \texttt{end} instead of braces.
 \item[\texttt{then}] The keyword \texttt{then} may optionally follow the
 condition of an \texttt{if} statement.
+\item[\texttt{break}] Reserved but not implemented. Using \texttt{break}
+produces a syntax error; there is currently no way to break out of a loop.
 \item[String escapes] Strings enclosed in double quotes recognise
 \texttt{\textbackslash n} (carriage return and newline),
 \texttt{\textbackslash t}, \texttt{\textbackslash v},
@@ -271,11 +273,12 @@ Makes a type conversion from given type to MATC matrix. Type can be one of the f
 SEE ALSO: fread, matcvt. 
 
 \ttitem{r = eval(str)}
-Evaluate content of string str. Another form of this command is @str. 
-Note that variables first created by \texttt{eval} are temporary: they may
-be discarded by a later evaluation. Variables that already existed are
-updated normally. Use \texttt{source} to execute a file whose definitions
-should persist.
+Evaluate content of string str. Another form of this command is
+\texttt{@str}.\newline
+\emph{Currently non-functional:} in the current source \texttt{eval}
+crashes with a use-after-free (segmentation fault), both as a statement and
+in an assignment. The \texttt{@str} form works and should be used instead.
+Use \texttt{source} to execute a file whose definitions should persist.
 
 \ttitem{source("name")}
 Execute commands from file given name. The file name must be a string. 
@@ -507,9 +510,10 @@ quit
 \section{Legacy graphics commands}
 
 The MATC library still registers the graphics commands that were used by
-ElmerPost. They are kept for backward compatibility and no help text is
-available for them. They should not be used in new code, and their
-availability depends on how MATC was built.
+ElmerPost. They are kept for backward compatibility; their help entries only
+report that no help is available. They should not be used in new code. The
+default build compiles only the PostScript driver; other output devices are
+enabled conditionally.
 \begin{verbatim}
 gopen gclose gclear gflush gdefcolor gcolor gpolyline gdraw gmove
 gpolymarker gmarker gareafill gimage gtext gwindow gviewport
@@ -520,8 +524,12 @@ ggetmatrix gsetmatrix gperspective gc3d gc3dlevels
 
 \section{Library interface}
 
-MATC may be embedded in another program. Most of the public entry points are
-declared in \texttt{elmer/fnames.h}; all are implemented in \texttt{matc.c}:
+MATC may be embedded in another program. The \texttt{mtc\_compile},
+\texttt{mtc\_eval}, \texttt{mtc\_free\_compiled} and
+\texttt{mtc\_set\_real\_array} entry points are declared in
+\texttt{elmer/fnames.h}; \texttt{mtc\_init} and \texttt{mtc\_domath} are
+implemented in \texttt{matc.c} but are not declared in that header. All of
+the following are implemented in \texttt{matc.c}:
 \begin{description}
 \item[\texttt{void mtc\_init(FILE *in, FILE *out, FILE *err)}] Initialise
 the interpreter and bind its input, output and error streams.
