@@ -1,16 +1,17 @@
-Documentation for ElmerFEM software suite
-=========================================
+ElmerFEM Documentation
+======================
 
-Full documentation is available in pdf and zip formats in:
+Note: Full documentation compiled from this repository available in: \
 https://elmercsc.github.io/elmerfem-manuals/
 
-
-* This repository includes the source files for building most of the Elmer documentation.
-  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual and Elmer Tutorials are provided.
+* This repository includes the source files for building the complete Elmer documentation.
+  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, ElmerGUI Manual, Elmer Tutorials and Get Started manual are provided.
 * The documentation here is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), see the file LICENSE.
-* Elmer Models Manuals and ElmerSolver manuals have been held in a closed repository till Dec 2026. They
-  are also provided under the same license but additionally CSC witholds the copyright such that the documentation
-  may be provided under different licences in the future. 
+* Elmer Models Manual and ElmerSolver Manual have been held in a closed repository till Dec 2026. They
+  are here also provided under the same license but additionally CSC witholds the copyright such that the documentation
+  may be provided under different licences if needed.
+
+
 
 Content of the directories
 --------------------------
@@ -25,6 +26,13 @@ Content of the directories
 * tutorials-GUI - latex input files to build tutorials manual where ElmerGUI is used
 * tutorials-CL-files - sample input output files related to the tutorials without using the graphical user interface 
 * tutorials-GUI-files - sample input output files related to using ElmerGUI for the tutorials
+
+
+Contributing 
+------------
+Elmer documentation tends to be partly outdated and lagging. Contributions to imrove the documentation are welcome! When creating a pull request you will be prompted with information about the pull request to help in the review process.
+
+
 
 Building in Linux
 -----------------
