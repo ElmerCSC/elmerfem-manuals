@@ -507,7 +507,7 @@ Sometimes a conforming mesh is required and sometimes a non-conforming mesh is r
 
 \section{ElmerGrid Conforming/Non-Conforming Meshes Check}
 
-ElmerGrid is used to convert meshes into Elmer mesh format.  ElmerGrid includes a mesh conformance check as part of a mesh conversion (it is skipped with the \texttt{-silent} option).  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
+ElmerGrid is used to convert meshes into Elmer mesh format.  ElmerGrid includes a mesh conformance check as part of a mesh conversion.  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
 
 Running ElmerGrid on the conforming mesh in the first tutorial produces this console output:
 
