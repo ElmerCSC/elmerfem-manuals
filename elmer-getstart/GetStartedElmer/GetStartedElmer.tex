@@ -336,6 +336,8 @@ We used a 2D example, so the choice of Isocontours made sense.  If we had used a
 
 As promised, ElmerVTK is fairly simple to use, and will make some pretty nice graphics in a short amount of time.
 
+The ElmerVTK window also includes an ECMAScript console, opened from the \texttt{Edit} menu as \texttt{ECMAScript console...}.  It can be used for scripted post-processing; the prompt is \texttt{qs>}.  In builds against Qt5 the console is based on QtScript, while Qt6 builds use QJSEngine.  The separate PythonQt console is only available in Qt4 builds, because PythonQt is not supported with Qt5 or Qt6.
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \chapter{More Information -- Elmer}
@@ -505,7 +507,7 @@ Sometimes a conforming mesh is required and sometimes a non-conforming mesh is r
 
 \section{ElmerGrid Conforming/Non-Conforming Meshes Check}
 
-ElmerGrid is used to convert meshes into Elmer mesh format.  Recently ElmerGrid was extended to include a mesh conformance check as part of every mesh conversion.  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
+ElmerGrid is used to convert meshes into Elmer mesh format.  ElmerGrid includes a mesh conformance check as part of every mesh conversion.  The check consists of checking each node and determining what piece of the mesh each node belongs inside.  A conforming mesh will have one mesh piece, while a non-conforming mesh will have more than one mesh piece.  When converting any mesh using ElmerGrid, it's a good practice to inspect the console output for messages.\\
 
 Running ElmerGrid on the conforming mesh in the first tutorial produces this console output:
 
@@ -1487,6 +1489,19 @@ The exported mesh will load and display, as shown in Figure~\ref{fg:gmsh-35}.  B
 
 We can stop now, as long as we are happy with the mesh as displayed by ElmerGUI.
 
+\section{Elmer mesh files and binary formats}
+
+The native Elmer mesh is written by ElmerGrid as four files, \texttt{mesh.header}, \texttt{mesh.nodes}, \texttt{mesh.elements} and \texttt{mesh.boundary}, plus the optional \texttt{mesh.names} file for names.  These are ASCII by default.  For large meshes ElmerGrid can write the native format in binary instead:
+
+\ttbegin
+elmergrid 14 2 mesh -bin
+elmergrid 14 2 mesh -sbin
+\ttend
+
+\noindent The option \texttt{-bin} writes the Elmer mesh in binary double precision, and \texttt{-sbin} writes it in binary single precision (see the ElmerGrid usage text in \texttt{elmergrid/src/egnative.c}).  The options apply when the output format is the native Elmer format, that is format 2.  ElmerSolver detects and reads ASCII, binary and single-precision binary meshes automatically; it first tries the ASCII format and falls back to the binary formats (\texttt{fem/src/MeshIO.F90}).
+
+Elmer also has the 18-node quadratic wedge element, element type 718.  It consists of the 15 nodes of the quadratic wedge plus the centre node on each of the three quadrilateral faces.  ElmerGrid keeps element type 718 when converting a mesh, and ElmerSolver has integration, element and output support for it (\texttt{elmergrid/src/egmesh.c}, \texttt{fem/src/ElemInfo.F90}, \texttt{fem/src/SaveUtils.F90}).
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \chapter{Elmerfem Wiki}
@@ -1938,6 +1953,23 @@ print('</Collection>')
 print('</VTKFile>')
 \end{verbatim}
 
+\subsection{ADIOS2 and Fides output}
+
+If Elmer was built with ADIOS2 support (\texttt{-DWITH\_ADIOS2=ON}, with the environment variable \texttt{ADIOS2\_ROOT} pointing to the ADIOS2 installation), the \texttt{ADIOS2OutputSolver} can write selected fields to an ADIOS2 dataset and also write Fides metadata for them.  A minimal solver section is:
+
+\begin{verbatim}
+Solver 4
+  Exec Solver = after timestep
+  Equation = String "Save ADIOS2"
+  Procedure = File "ADIOS2OutputSolver" "ADIOS2OutputSolver"
+  Vector Field 1 = Velocity
+  Scalar Field 1 = Pressure
+  Output File Name = String "results.bp"
+End
+\end{verbatim}
+
+\noindent The output name is the ADIOS2 dataset; with ADIOS2 2.8 and later the default engine is BP5.  Fields are listed with \texttt{Scalar Field n} and \texttt{Vector Field n}.  The solver writes the Fides description as \texttt{elmer\_fields.json} inside the output dataset directory (\texttt{fem/src/modules/ADIOS2OutputSolver.F90}).  Linear systems can also be written in ADIOS2 format by adding both \texttt{Linear System Save = Logical True} and \texttt{Linear System Save ADIOS2 = Logical True} to a solver section.
+
 \subsection{Paraview node numbering}
 
 ParaView uses C-Style numbering, beginning at 0 and ending at Number\_of\_nodes-1. Thus, the node numbers in ParaView are always one below the numbers in Elmer. 
@@ -2320,6 +2352,68 @@ Elmer is also distributed as a Flatpak on Flathub, which works on most Linux dis
 \texttt{flatpak install flathub fi.csc.Elmer}\\
 
 and start ElmerGUI with \texttt{flatpak run fi.csc.Elmer}.  Note that the Flathub package is community maintained and is not provided by CSC.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Other Platforms and Building from Source}
+
+\section{Windows Subsystem for Linux (WSL)}
+
+A prebuilt Elmer distribution for the Windows Subsystem for Linux is maintained in a separate repository:
+
+\url{https://github.com/ElmerCSC/elmer-wsl}
+
+\noindent That repository contains the distribution and the import instructions.  It is a convenient way to get a Linux installation of Elmer, ElmerGrid and the solver on a Windows machine without installing a full virtual machine.
+
+\section{Docker}
+
+The Elmer source repository includes a Dockerfile at \texttt{docker/elmer.dockerfile}.  It is based on Ubuntu and builds Elmer/Ice with MPI, MUMPS and Lua into \texttt{/usr/local/Elmer-devel}; ElmerGUI is not included.  To build and run it:
+
+\ttbegin
+git clone https://github.com/ElmerCSC/elmerfem
+cd elmerfem
+docker build -f docker/elmer.dockerfile -t elmer .
+docker run -it elmer
+\ttend
+
+\noindent The image sets \texttt{PATH} to include both \texttt{/usr/local/Elmer-devel/bin} and the solver module directory \texttt{/usr/local/Elmer-devel/share/elmersolver/lib}.
+
+\section{Building Elmer from source}
+
+The build system is CMake.  In addition to CMake 3.12 or newer, the build needs Fortran, C and C++ compilers and the BLAS and LAPACK libraries.  MPI is enabled by default in CMake; a serial build is made with \texttt{-DWITH\_MPI=OFF}.  A minimal Linux build and install is:
+
+\ttbegin
+git clone https://github.com/ElmerCSC/elmerfem
+cd elmerfem
+mkdir build
+cd build
+cmake .. -DCMAKE_INSTALL_PREFIX=$HOME/elmer -DWITH_MPI=ON -DWITH_OpenMP=ON
+make -j
+make install
+\ttend
+
+\noindent The install puts the executables in \texttt{bin}, the \texttt{libelmersolver} shared library in \texttt{lib/elmersolver} (configurable with \texttt{ELMER\_INSTALL\_LIB\_DIR}), the solver modules in \texttt{share/elmersolver/lib}, and the Fortran module files in \texttt{share/elmersolver/include}.  The 2D mesh generator is built as \texttt{Mesh2D} and installed as \texttt{ElmerMesh2D}.  At run time ElmerSolver searches for solver modules in the current directory, then in \texttt{ELMER\_LIB}, then in \texttt{\$ELMER\_HOME/share/elmersolver/lib}, and it also honours \texttt{ELMER\_MODULES\_PATH}.
+
+When Elmer is built with MPI, the solver executable is called \texttt{ElmerSolver\_mpi}.  On Unix the install also creates an \texttt{ElmerSolver} symbolic link to it, and on Windows it copies the binary under the generic name.  A build without MPI provides \texttt{ElmerSolver} only.
+
+Some of the most useful CMake options are:
+
+\begin{itemize}
+\item \texttt{WITH\_MPI}, \texttt{WITH\_OpenMP}: MPI and OpenMP parallelization.
+\item \texttt{WITH\_ELMERGUI}, \texttt{WITH\_QT6}, \texttt{WITH\_VTK}, \texttt{WITH\_OCC}, \texttt{WITH\_MATC}, \texttt{WITH\_QWT}, \texttt{WITH\_PARAVIEW}: ElmerGUI and its post-processing and CAD import features.  ElmerGUI supports Qt5 or Qt6 and VTK 9; with Qt6 the ElmerVTK ECMAScript console uses QJSEngine, while the PythonQt console is only available in Qt4 builds.
+\item \texttt{WITH\_ElmerIce}, \texttt{WITH\_Mumps}, \texttt{WITH\_Hypre}, \texttt{WITH\_Trilinos}, \texttt{WITH\_CHOLMOD}, \texttt{WITH\_UMFPACK}: Elmer/Ice and additional linear algebra libraries.
+\item \texttt{WITH\_MMG}, \texttt{WITH\_PARMMG}, \texttt{WITH\_Zoltan}: mesh adaptation and repartitioning.
+\item \texttt{WITH\_ADIOS2}, \texttt{WITH\_NETCDF}, \texttt{WITH\_XIOS}: additional input and output libraries.
+\item \texttt{WITH\_CUDSS}, \texttt{WITH\_ROCALUTION}, \texttt{WITH\_AMGX}: GPU-accelerated linear algebra.
+\item \texttt{WITH\_LUA}: Lua expressions in the solver input file.
+\item \texttt{INCLUDE\_ELMER\_MODULES}: a semicolon-separated list used to compile only selected solver modules.
+\end{itemize}
+
+\noindent The directory \texttt{compilation\_instructions} in the source repository contains distro-specific notes for Ubuntu, macOS, Windows with MSYS2, and Nix; the repository also includes Nix expressions (\texttt{flake.nix}, \texttt{default.nix}) and the CPack rules used to build the Windows installer and the macOS bundle (\texttt{cpack/}).
+
+\section{macOS}
+
+macOS builds are made from source with Homebrew.  The project CI builds and tests this configuration with Homebrew GCC, Open MPI, Qt6, Qwt, VTK and OpenCASCADE; no separate macOS binary installer is advertised in the source repository.  See \texttt{compilation\_instructions/macOS.md} and the Homebrew build workflow in \texttt{.github/workflows/build-macos-homebrew.yaml} for the package list and the CMake configuration.
 
 
 
