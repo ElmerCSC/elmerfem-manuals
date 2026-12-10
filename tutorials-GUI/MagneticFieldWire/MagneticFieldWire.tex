@@ -12,8 +12,10 @@
 This case demonstrates the simplest case on how to utilize the edge element based solvers
 for computation of magnetic and electric fields.
 
-Consider a simple copper wire with radius $R=0.001$~m and length $R=0.01$~m. A potential difference of 1~V/m is applied
-over the wire. We want to know the magnetic field strength around the wire.  
+Consider a simple copper wire with radius $R=0.001$~m and length $L=0.01$~m.
+An electric field of 1~V/m is applied along the wire, which corresponds to a
+potential difference of 0.01~V over its length. We want to know the magnetic field
+strength around the wire.
 
 For steady state we have a simple analytical solution for reference.
 \begin{equation}
@@ -37,7 +39,8 @@ We can solve the current from Ohms law to obtain the maximum field value at $r=R
 \begin{equation}
   | \vec{B} | = \frac{1}{2} \mu_0 R \sigma | \vec{E} |   
 \end{equation}
-Using electric conductivity of copper ($\sigma$=59.59e6 A/m$^2$V) we obtain 0.0374~T.
+Using the electric conductivity of copper ($\sigma=59.59\times10^6$~S/m) we
+obtain 0.0374~T.
 
 We are interested in what happens when the voltage is applied sinusoidally with a frequency of 100~kHz.
 The harmonic case is unfortunately much more difficult to solve and no simple analytical expression exists.

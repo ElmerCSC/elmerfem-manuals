@@ -88,8 +88,9 @@ The ElmerGrid plug-in of ElmerGUI will read the mesh and convert it to a format 
 
 After we have the mesh we start to go through the Model menu from the top to bottom. 
 In the Setup we choose things related to the whole simulation such as file names, 
-time stepping, constants etc.  Currently the permeability of vacuum is not given
-in the ElmerGUI. To set other than the default value for it, the free text box can be used. 
+time stepping, constants etc.  The permeability of vacuum is predefined in the
+Constants section in SI units. To use another value, for example in a different
+unit system, change it in the Constants section.
 The steady-state simulation is carried out in rotationally symmetric 2-dimensional 
 coordinates which must be changed.
 
@@ -125,6 +126,14 @@ Model
     Add 
     OK
 \ttend        
+Note that the MgDyn2DPost definition shipped with ElmerGUI uses the
+\texttt{BSolver} routine of the \texttt{MagnetoDynamics2D} module to compute the
+derived fields. The routine still works, but it is marked obsolete in the solver
+source, where \texttt{MagnetoDynamicsCalcFields} is recommended instead. The
+ElmerGUI definition that uses \texttt{MagnetoDynamicsCalcFields} is
+\texttt{MgDynPost} in {\tt edf-extra/magnetodynamics.xml}; its field-selection
+options differ from those of \texttt{MgDyn2DPost}.
+
 The Material section includes all the material parameters. In this case we basically have two 
 different materials but the different magnetization must also be given as a material property.
 Hence we actually need to define four materials. The thermal properties are not needed at this stage as 
@@ -181,7 +190,7 @@ Model
   Body Force
     Name = CurrentSource
     MgDyn2DHarmonic
-      Current Density = 2.5e5
+      Current Density = 1.0e6
     Add
     OK
 \ttend   
