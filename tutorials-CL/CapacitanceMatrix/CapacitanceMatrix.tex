@@ -54,9 +54,17 @@ Header
 End
 \ttend
 
+The permittivity of vacuum is defined in the Constants section:
+
+\ttbegin
+Constants
+  Permittivity of Vacuum = Real 8.8542e-12
+End
+\ttend
+
 The simulation of the problem is carried out in a 2D Cartesian geometry.
-The different permutation are computed within the non-linear iterations of the solver and therefore only one
-steady state iteration is needed.
+The different permutations are computed with the constraint modes machinery
+of the solver and therefore only one steady state iteration is needed.
 
 \ttbegin
 Simulation
@@ -69,8 +77,7 @@ Simulation
 End
 \ttend
 
-In the solver section the keyword {\tt Calculate Capacitance Matrix} must be set to {\tt True}. 
-We also have to define the number of the bodies in our system. 
+In the solver section the keyword {\tt Calculate Capacitance Matrix} must be set to {\tt True}.
 The calculated matrix is saved to file cmatrix.dat.
 
 \ttbegin
@@ -80,8 +87,7 @@ Solver 1
   Variable = "Potential"
   Variable DOFs = 1
   Calculate Capacitance Matrix = Logical True
-  Capacitance Bodies = 4
-  Minimum CoEnergy = 1e-10
+  Calculate Electric Energy = Logical True
   Capacitance Matrix Filename = "cmatrix.dat"
   Linear System Convergence Tolerance = 1.0E-8
   Linear System Solver = "Iterative"
@@ -97,21 +103,19 @@ Solver 1
 End
 \ttend
 
-The body section is defined as follows
+The keyword {\tt Calculate Electric Energy} in the solver block also
+writes the electric energy density to the result file.
+
+The body and equation blocks are defined as follows
 
 \ttbegin
 Body 1
   Equation = 1
   Material = 1
 End
-\ttend                                      
 
-If we want to write the electric energy density in the result file, the keyword {\tt Calculate Electric Energy} has to be set to {\tt True}.      
-
-\ttbegin                                                           
 Equation 1
   Active Solvers =  1
-  Calculate Electric Energy = Logical True
 End
 \ttend
 
@@ -124,10 +128,9 @@ End
 \ttend
 
 The final task is to specify the needed boundary conditions.
-The keyword {\tt Capacitance Body} indicates whether the capacitance will be calculated or not.
-The bodies, in which the capacitance is going to be computed, should number from 1 up to the value of the
-{\tt Capacitance Bodies} in the solver section.
-The ground may be given with value 0 for this keyword (or by setting the potential to zero).  
+The keyword {\tt Capacitance Body} numbers the conductors that take part
+in the capacitance matrix. The ground is given the value 0 (or a zero
+potential).
 
 \ttbegin
 Boundary Condition 1
@@ -165,7 +168,7 @@ End
 
 Elmer writes the capacitance matrix to file cmatrix.dat.
 Note that if the capacitance has been calculated between two different bodies, the calculated value appears two times in the matrix.
-The field results are written to {\tt 4\_holes.vtu}, which can be opened with
+The field results are written to {\tt mesh/4\_holes\_t0001.vtu}, which can be opened with
 ParaView (or another VTK-based viewer); ElmerPost has been discontinued.
 In the original version of this tutorial the calculated capacitances were also
 listed on the screen. The listing below is kept as a historical reference from

@@ -7,7 +7,7 @@
 
 \subsection*{Case definition}
 This tutorial uses boundary element method (\Idx{BEM}) to solve Poisson equation.
-Even though Elmer is primarily a finite element software the are limited
+Even though Elmer is primarily a finite element software there is limited
 support also for BEM computation. One should however note that Elmer does not
 include any multilevel strategies essential for a good performance.
 For more details about BEM check the Elmer Models Manual.
@@ -57,8 +57,8 @@ End
 \ttend
 The simulation uses 2D Cartesian geometry, searches a steady state and since
 there is no coupled solvers only one iteration is needed.
-Numerical results for restart are written to file {\tt BEM\_Temperature.result}
-and file for Paraview visualization is {\tt BEM\_Temperature\_t0001.vtu}.
+Numerical results for restart are written to file {\tt heater/BEM\_Temperature.result}
+and file for Paraview visualization is {\tt heater/BEM\_Temperature\_t0001.vtu}.
 \ttbegin
 Simulation
   Coordinate System =  Cartesian 2D
