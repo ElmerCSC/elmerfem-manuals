@@ -296,28 +296,4 @@ suffix:
 ElmerGrid 16 2 model.2dm
 \end{verbatim}
 
-\section{Experimental readers}
-
-The following readers are compiled in but hidden from the normal help text.
-They should be treated as experimental.
-\begin{description}
-\item[Nastran, mode 17] Looks for a \texttt{.nas} file. Nodal coordinates
-and the three-dimensional solid element types \texttt{TETRA},
-\texttt{PYRAM}, \texttt{PENTA} and \texttt{CHEXA} are read.
-\item[CGsim, mode 18] Looks for a \texttt{.plt} file written by CGsim. No
-boundary elements are created, so boundary conditions must be added later.
-\item[GEO, mode 19] Reads a simple ASCII geometry with
-\texttt{COORDINATES}, \texttt{ELEMENTS} and \texttt{BOUNDARIES} blocks. Only
-all-tetrahedra meshes are implemented, and the boundary block is not
-implemented yet.
-\item[Cedrat Flux 2D, mode 20] Reads a \texttt{.TRA} file, including region
-names and boundary nodes.
-\item[Cedrat Flux 3D, mode 21] Reads a \texttt{.PF3} file.
-\end{description}
-For example:
-\begin{verbatim}
-ElmerGrid 17 2 model
-ElmerGrid 20 2 model
-\end{verbatim}
-
 

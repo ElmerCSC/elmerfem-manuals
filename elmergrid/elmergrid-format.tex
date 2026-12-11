@@ -274,9 +274,6 @@ Echo the lines read by the parser. This is a debugging aid only.
 Reduce the element order in the given material interval. This is the
 geometry-file equivalent of the \texttt{-reduce} command-line option.
 %
-\sifitem{Plane Elements}{Integer}
-An alias for \texttt{Surface Elements}.
-%
 \sifitem{Verify Density}{Logical}
 Refine the element division so that the requested local element densities
 are better satisfied. This may add elements. The default is \texttt{False}.
@@ -372,10 +369,10 @@ attached with an appropriate suffix.
 The name of the Input mode or the corresponding integer. 
 The choices are ElmerGrid, ElmerSolver, ElmerPost,
 Ansys, Ideas, Abaqus, Fidap, UNV, Comsol, Fieldview,
-Triangle, Medit, GID, Gmsh, Partitioned, FVCOM, Nastran,
+Triangle, Medit, GID, Gmsh, FVCOM, Nastran,
 CGsim, GEO, Flux2D and Flux3D,
 corresponding to the integers 1--21. The last five are experimental
-and are not listed in the normal help text.
+and are not listed in the normal help text but you may try.
 %
 \sifitem{Output Mode}{String/Integer}
 The name of the Output mode or the corresponding integer. 
@@ -524,19 +521,11 @@ $(x,y,z) := (z,x,y)$.
 Renumbers the materials on the given interval to be of desired type.
 Each renumbering is an a separate line
 and the field should be ended with \texttt{End}.
-\emph{Currently broken:} the command-file implementation does not read the
-following lines and instead repeats the first line
-\texttt{MAXBOUNDARIES} times. Use \texttt{Bulk Type Mappings} or the inline
-\texttt{-bulktype} option instead.
 %
 \sifitem{Renumber Boundary}{}
 Renumbers the boundaries on the given interval to be of desired type.
 Each renumbering is an a separate line
 and the field should be ended with \texttt{End}.
-\emph{Currently broken:} the command-file implementation does not read the
-following lines and instead repeats the first line
-\texttt{MAXBOUNDARIES} times. Use \texttt{Boundary Type Mappings} or the
-inline \texttt{-boundtype} option instead.
 %
 \sifitem{Reorder Material}{Logical}
 Renumber material types from one so that every number is used.

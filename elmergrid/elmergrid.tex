@@ -120,13 +120,6 @@ Partitioned Elmer results created by parallel computing.
 \item \texttt{16) .2dm      : FVCOM mesh format} \\
 2D triangular format for the Unstructured Grid Vinite Volume Community Ocean Model, FVCOM.
 
-\item \texttt{17)--21)} Experimental formats \\
-Nastran (\texttt{.nas}), CGsim (\texttt{.plt}), GEO and Cedrat Flux 2D
-(\texttt{.TRA}) and 3D (\texttt{.PF3}) readers exist in the code and are
-selected by the integers 17--21 (or the names given by
-\texttt{InMethods} in \texttt{egnative.c}). They are hidden from the normal
-help text and should be considered experimental; the CGsim reader in
-particular does not create boundary elements.
   
 \end{description}
 
@@ -176,24 +169,10 @@ Also one could use Gmsh as a tool to export meshes from Elmer project to a more 
 This format may be read by software utilizing the VTK library such as Paraview. 
 The format could be useful for studying the mesh prior to actual solution.
 
-\item \texttt{6)  .inp      : Abaqus input format} \\
-Experimental writer (\texttt{SaveAbaqusInput}).
 
-\item \texttt{7)  .fidap    : Fidap neutral format} \\
-Experimental writer (\texttt{SaveFidapOutput}).
-
-\item \texttt{22) .mesh.*   : ElmerSolver FEM/BEM format} \\
-Writes the ordinary ElmerSolver files but keeps bulk elements of mixed
-dimension, as needed for FEM/BEM coupling. Partitioning is not supported.
-
-\item \texttt{101) boundary files} \\
-Writes each created boundary separately using \texttt{SaveBoundary}. This
-is a special-purpose debug format.
 
 \end{description}
 
-The formats 6, 7, 22 and 101 are not printed by the help text and are not
-promised to be stable.
 
 \subsection{ElmerSolver mesh files}
 
@@ -207,7 +186,7 @@ types, followed by one line per type with the type code and its count.
 \texttt{index -1 x y z}. The \texttt{-1} is an obsolete partition index.
 \item[\texttt{mesh.elements}] One line per bulk element:
 \texttt{index material type node\ldots}. The type is the Elmer element type
-code (for example 303, 404 or 808).
+code (for example 303, 404, 706 or 808).
 \item[\texttt{mesh.boundary}] One line per boundary element:
 \texttt{index bc parent1 parent2 type node\ldots}. The two parent indexes
 identify the bulk elements on either side of the boundary (zero if there is
@@ -729,18 +708,19 @@ communication depending on the network connecting the nodes.
 Number the nodes continuously partitionwise. Some linear solvers, such as Hypre, need this 
 property. May be obsolete since this can be taken care by ElmerSolver also. 
 
-\sifitem{-partzbc / -partconnect}{Integer}         
+\sifitem{-partzbc}{Integer}         
 Partition connected boundaries separately to partitions in z-direction. Thereafter apply the main 
 strategy (e.g. Metis) to the other elements. \texttt{-partconnect} is an
-alias for \texttt{-partzbc}.
+alias for this.
 %
 \sifitem{-partrbc}{Integer}         
 Partition connected boundaries separately to partitions in r-direction. Thereafter apply the main 
 strategy (e.g. Metis) to the other elements. 
 %
-\sifitem{-metisbc / -metisconnect}{Integer}         
+\sifitem{-metisbc}{Integer}         
 Partition connected BCs separately to partitions by Metis. This requires a
-Metis-enabled build.
+Metis-enabled build. \texttt{-metisconnect} is an
+alias for this.
 %
 
 \sifitem{-partlayers}{}          
@@ -748,20 +728,6 @@ When using either two of the hybrid partitioning routines where boundary is part
 partitioning to several layers of bulk elements using this flag. 
 \sifend
 
-
-These are keywords related to ElmerPost and are more or less obsolete. 
-\sifbegin
-\sifitem{-partjoin}{Integer}
-Gives the number of partitions in the data to be joined. This relates only to the input format 
-15 (partitioned ElmerPost data) where individual \texttt{.ep.i} files are joined. 
-
-\sifitem{-saveinterval}{Integer[3]}
-In conjunction with the previous work gives the index of first and last timestep, and the
-timestep interval that should be used in the merging. 
-
-\sifitem{-nobound}{}
-Disable saving of boundary elements in ElmerPost format.
-\sifend
 
 
 
