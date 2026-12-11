@@ -50,8 +50,12 @@ but the pointer to the location may always be found at \URL{https://www.elmerfem
 
 The distribution of Elmer comes in three different parts: sources, binaries, and documentation.
 Unix users are encouraged to 
-compile the software themselves. The compilation instructions are given at the www-page.
-For Windows and Macintosh a precompiled binary version of the code is also provided. 
+compile the software themselves. The compilation instructions are given at the www-page and
+in the \texttt{compilation\_instructions} directory of the source repository.
+Precompiled Windows installers, a WSL distribution, Ubuntu packages, a Flatpak and a
+VirtualBox virtual machine are also available, and the source tree includes a Dockerfile.
+macOS builds are made from source with Homebrew; the source repository does not advertise a
+separate macOS binary package.
 The documentation of the software is already quite extensive, but unfortunately still not complete.
 
 \subsection*{Contributing}
@@ -78,12 +82,15 @@ The following list summarizes the capabilities of Elmer in specialized fields.
   \item Fluid flow: the Navier-Stokes, Stokes and Reynolds equations, k-$\varepsilon$ model
   \item Species transport: generic convection-diffusion equation
   \item Elasticity: general elasticity equations, dimensionally reduced models for plates and shells
+  \item Structural dynamics: rigid-body reduction and Craig-Bampton component mode synthesis
   \item Acoustics: the Helmholtz equation, linearized Navier--Stokes equations in the frequency domain and
     large-amplitude wave motion of an ideal gas
   \item Electromagnetism: electrostatics, magnetostatics, the A-V formulation, magnetic induction, the vectorial Helmholtz equation 
   \item Microfluidics: slip conditions, the Poisson-Boltzmann equation
   \item Levelset method: Eulerian free boundary problems 
   \item Quantum Mechanics: density functional theory (Kohn-Sham)
+  \item Particle methods: Lagrangian particle advection and particle dynamics with particle-particle and particle-wall interaction
+  \item Circuits: circuit equations coupled to field equations
 \end{itemize}
 
 \subsection*{Numerical methods in Elmer}
@@ -99,14 +106,18 @@ of degree $k \le 3$ (1D and 2D) or $k \le 2$ (3D).
   \item Triangular, quadrilateral, tetrahedral and hexahedral div-conforming (face) finite elements of the lowest degree  
   \item Time integration schemes for the first and second order equations
   \item Solution methods for eigenvalue problems
-  \item Direct linear system solvers (Lapack, Umfpack \& MUMPS)
+  \item Direct linear system solvers (Lapack banded, UMFPACK, MUMPS, CHOLMOD/SPQR, SuperLU, Pardiso and the GPU-based cuDSS)
   \item Iterative Krylov subspace solvers for linear systems
   \item Multigrid solvers (GMG and AMG) for some basic equations
+  \item GPU-accelerated iterative solution with rocALUTION and AMGX, and GPU sparse direct solution with cuDSS
   \item ILU preconditioning of linear systems
-  \item Parallelization of iterative methods
-  \item The discontinuous Galerkin method
+  \item Parallelization of iterative methods, including domain decomposition with FETI4I and PERMON
+  \item The discontinuous Galerkin method, plus CutFEM support in the \texttt{ModelPDECutFEM} module
   \item Stabilized finite element formulations, including the methods of residual free bubbles and SUPG
-  \item Adaptivity in 2D and 3D, including mesh adaptation with the MMG library
+  \item Adaptivity in 2D and 3D, including mesh adaptation with MMG and ParMMG and repartitioning with Zoltan
+  \item Optimization, including parameter optimization and SIMP topology optimization
+  \item Lua expressions and user-defined functions in the solver input file
+  \item Parallel I/O and coupling through ADIOS2/Fides, NetCDF, XIOS and OpenFOAM interfaces, plus an experimental parallel-only XDMF/HDF5 writer in \texttt{misc/xdmf}
   \item BEM solvers (without multipole acceleration)
 \end{itemize}
 
@@ -161,7 +172,8 @@ ElmerGUI does not include any geometry definition tools so for defining the
 original geometry some other software must be used. However, the large number of supported formats should make
 the mesh import straightforward. With ElmerGUI the problem setup may be done easily using programmable 
 menu structures that make the modification of the GUI very simple. ElmerGUI also controls the execution of the ElmerSolver and
-includes a real-time convergence monitor. The development of ElmerGUI was started in early 2008. 
+includes a real-time convergence monitor. ElmerGUI can be built against Qt5 or Qt6 and, when VTK is
+enabled, includes the ElmerVTK postprocessor with an ECMAScript console. The development of ElmerGUI was started in early 2008. 
 
 \sifitem{ElmerSolver}{}
 ElmerSolver is a program executable forming the solver of Elmer. 
@@ -169,11 +181,16 @@ It is the soul of the Elmer software and the part where most of the development 
 directed to. ElmerSolver includes a large number of finite element library tools
 which enable the user to write new equation solvers economically. The specific equation
 solvers are mainly available as dynamical libraries that have standard interfaces and can
-be linked to the main program on request. These solver libraries are installed in the
-subdirectory containing the other shared libraries of ElmerSolver.
+be linked to the main program on request. These solver modules are installed in
+\texttt{share/elmersolver/lib}, while the \texttt{libelmersolver} library itself is
+installed in \texttt{lib/elmersolver}. ElmerSolver searches for a module in the current
+directory, then in the directory named by \texttt{ELMER\_LIB} if it is set (otherwise in
+\texttt{\$ELMER\_HOME/share/elmersolver/lib}, or in the compiled-in install location if
+\texttt{ELMER\_HOME} is unset), and additionally in \texttt{ELMER\_MODULES\_PATH}.
 When the solver is compiled with MPI support, the executable is called
-\texttt{ElmerSolver\_mpi} and the name \texttt{ElmerSolver} is a symbolic link to it,
-whereas a build without MPI support provides \texttt{ElmerSolver} only.
+\texttt{ElmerSolver\_mpi}; on Unix the name \texttt{ElmerSolver} is a symbolic link to it,
+and on Windows it is installed as a copy under the generic name. A build without MPI
+support provides \texttt{ElmerSolver} only.
 
 \sifitem{ElmerPost}{}
 ElmerPost is the original postprocessor of the Elmer suite. It is no longer developed
@@ -188,31 +205,57 @@ Use ParaView or the VTK postprocessor of ElmerGUI instead.
 ElmerGrid provides functionality for the generation of simple structured meshes and may also be used 
 for mesh manipulation and transformation tasks of many kinds. For example, ElmerGrid may be used
 to partition the mesh for parallel runs or to import meshes written by other mesh generators. 
-The ElmerGrid command file is to be written using a text editor. 
+It reads ElmerGrid, Elmer, Ansys, Abaqus, Gambit, universal (UNV), Comsol, Gmsh and several other
+formats, and writes native Elmer meshes, Gmsh meshes or VTU files. The native Elmer mesh can be
+written in ASCII by default or in binary with the options \texttt{-bin} (double precision) and
+\texttt{-sbin} (single precision). The ElmerGrid command file is to be written using a text editor. 
 
 \sifitem{ElmerFront}{}
 ElmerFront is the old graphical user interface for creating setups for simple problems. 
 ElmerFront is not developed anymore and its source codes have been removed from the Elmer package.
 The replacement of ElmerFront is ElmerGUI. 
 
-\sifitem{Mesh2D}{}
-This is a Delaunay triangulator that was originally called by ElmerFront but it may also be called independently.
-It is the default mesh generation tool used for adaptive computations.
+\sifitem{ElmerMesh2D}{}
+This is a Delaunay triangulator that was originally called by ElmerFront but it may also be called
+independently. It is built under the target name \texttt{Mesh2D} and installed under the name
+\texttt{ElmerMesh2D}. The 2D adaptive remeshing code in ElmerSolver invokes a command called
+\texttt{Mesh2D}; when only the installed \texttt{ElmerMesh2D} is available, either create a
+\texttt{Mesh2D} link or give the remeshing command explicitly with \texttt{Mesh Command} in the
+solver section.
 
 \sifitem{matc}{}
 This is a command line interpreter of the MATC language. The same interpreter is built into 
 ElmerSolver, where it is used for evaluating the mathematical expressions of the command file, 
-and it may also be used by ElmerGUI and ElmerGrid. The MATC language is documented in the 
-MATC manual.
+and it may also be used by ElmerGUI and ElmerGrid when those are configured with MATC support.
+ElmerGrid has MATC disabled by default and enables it with the CMake option
+\texttt{ELMERGRID\_WITH\_MATC}. The MATC language is documented in the MATC manual.
 
 \sifitem{elmerf90}{}
-This is a wrapper script for compiling user-defined subroutines and solver modules into shared 
-libraries that may be loaded by ElmerSolver at run time. 
+This is a wrapper program for compiling user-defined subroutines and solver modules into shared 
+libraries that may be loaded by ElmerSolver at run time. It uses \texttt{ELMER\_LIB} or
+\texttt{ELMER\_HOME} to locate the solver headers and libraries and
+\texttt{ELMER\_Fortran\_COMPILER} to select the compiler.
+
+\sifitem{elmerld}{}
+This is the companion wrapper for linking solver plugins as shared libraries. It uses the same
+environment variables as \texttt{elmerf90} and is installed alongside it.
 
 \sifitem{ViewFactors}{}
 This is a program for the computation of view factors that need to be determined in some radiation 
-problems. Usually there is no need to call this independently as it is automatically called 
-within ElmerSolver.
+problems. Usually there is no need to call this independently as it is invoked automatically by
+ElmerSolver when view factors are needed.
+
+\sifitem{Radiators}{}
+This is a program for computing radiation factors between radiators. Like \texttt{ViewFactors} it is
+normally invoked by ElmerSolver rather than run by hand.
+
+\sifitem{ElmerGUIlogger}{}
+An optional data logger for ElmerGUI, compiled with the CMake option
+\texttt{WITH\_ELMERGUILOGGER}.
+
+\sifitem{ElmerGUItester}{}
+An optional test driver for ElmerGUI, compiled with the CMake option
+\texttt{WITH\_ELMERGUITESTER}.
 \sifend
 
 
@@ -247,12 +290,19 @@ program executables while others are only used for creating program libraries.
 Basically knowing the module interdependencies is unnecessary unless the user wants to 
 setup only a partial system.
 
-The build system of Elmer is based on CMake. In addition to the compilers the build requires
-the BLAS and LAPACK libraries. MPI parallelization is a build option (\texttt{WITH\_MPI}),
-as are a number of optional components and external libraries, such as Hypre, MUMPS,
-Trilinos, MMG and Zoltan. ElmerGUI and Elmer/Ice are likewise compiled only when
-they are included in the configuration. The set of features available in a given
-installation therefore depends on how it was configured.
+The build system of Elmer is based on CMake (version 3.12 or newer). In addition to the
+Fortran, C and C++ compilers the build requires the BLAS and LAPACK libraries. MPI
+parallelization is a build option (\texttt{WITH\_MPI}), as are a number of optional
+components and external libraries, such as Hypre, MUMPS, CHOLMOD, MMG, ParMMG,
+Zoltan, ADIOS2, NetCDF/XiOS, FETI4I/PERMON, cuDSS, rocALUTION and AMGX. ElmerGUI and
+Elmer/Ice are likewise compiled only when they are included in the configuration. The set
+of features available in a given installation therefore depends on how it was configured.
+
+The equation solvers are built as shared libraries, one per module, by the
+\texttt{add\_elmer\_module} macro in \texttt{cmake/Modules/AddModules.cmake}. They are
+installed in \texttt{share/elmersolver/lib} and loaded by name from the solver input file,
+for example \texttt{Procedure = File "HeatSolve" "HeatSolver"}. The list of modules to
+build can be restricted with the CMake variable \texttt{INCLUDE\_ELMER\_MODULES}.
 
 \sifbegin
 \sifitem{elmergrid}{}	
@@ -283,6 +333,13 @@ is configured to include it.
 \sifitem{contrib}{}
 Contributed code, such as the Lua interpreter and the Zoltan mesh repartitioning library,
 which are compiled only when the corresponding features are enabled.
+\sifitem{docker}{}
+Dockerfiles for building Elmer/Ice images.
+\sifitem{cpack}{}
+CMake packaging rules, including the Windows installer and Linux packages.
+\sifitem{ElmerWorkflows}{}
+Helper scripts for importing data from Ansys and GiD and for batch meshing with FreeCAD.
+These are not part of the compiled Elmer executables.
 \sifend
 
 
@@ -329,9 +386,16 @@ This webpage includes sub-folders for documents, slides, and webinars.  The curr
 	examples related to the ElmerGrid documentation are included in the manual itself.
 \sifitem{MATCManual.pdf}{}
 	Manual of the MATC language built in ElmerSolver and optionally utilized by ElmerGUI and ElmerGrid.
+\sifitem{TexStart.pdf}{}
+	A short guide to the LaTeX and TeXworks features used when editing or creating Elmer tutorials.
+\sifitem{TexTemplate.pdf}{}
+	A template for writing new ElmerGUI tutorials in the same style as the existing tutorials.
 \sifitem{ElmerOverview.pdf}{}
 	This paper.
 \sifend
+The documentation directory also contains \texttt{ElmerParamManual.pdf} and
+\texttt{ElmerProgrammersTutorial.pdf}. Their TeX sources are not part of this manual
+repository, so they are not rebuilt together with the manuals listed above.
 In addition to these manuals there are separate documentation for some input interfaces (GiD) and
 for visualization tasks (making animations). Look at the www-pages for more information on these
 documents. The following documents are now more or less obsolete but may still contain some 
@@ -405,8 +469,12 @@ The solver of Elmer reads the mesh from four different files \texttt{mesh.nodes}
 which all should be located in a single mesh directory. In addition, the optional file
 \texttt{mesh.names} may be used to store the names of the materials, boundaries and bodies.
 The mesh files may be created using 
-ElmerGrid, ElmerGUI, or by external mesh generators such as Netgen, GiD or Gmsh. A program executable
-Mesh2D which is the 2D mesh generator included in the package may also be called independently.
+ElmerGrid, ElmerGUI, or by external mesh generators such as Netgen, GiD or Gmsh. The 2D mesh
+generator included in the package is installed as \texttt{ElmerMesh2D} (built as
+\texttt{Mesh2D}) and may also be called independently. The mesh files are ASCII by default,
+but ElmerGrid can also write the nodes, elements and boundary data in binary; \texttt{-bin}
+selects binary double precision for the nodes and \texttt{-sbin} binary single precision.
+ElmerSolver reads the ASCII, binary and single-precision binary forms.
 The file format of the mesh files is compatible with ElmerSolver and ElmerGrid.
 
 \sifitem{ElmerSolver result file}{*.result}
@@ -421,6 +489,20 @@ section of the command file, and it was read by ElmerPost.
 The file is used mainly for visualization purposes.
 ElmerPost has been discontinued and the file format is retained mainly for backward compatibility.
 Many people have written their own workflows using this simple ascii format. 
+
+\sifitem{Experimental XDMF/HDF5 result files}{*.xmf, *.h5}
+The directory \texttt{misc/xdmf} contains an experimental, parallel-only result writer module,
+\texttt{XdmfWriter.f90}, which is not compiled by the normal Elmer build. It is a user-compiled
+module: compile it with \texttt{elmerf90} and the HDF5 Fortran libraries (adapt
+\texttt{misc/xdmf/compile.sh} to the local HDF5 installation) and load it with
+\texttt{Procedure = "XdmfWriter" "XdmfWriter"}. The writer stores the data in
+\texttt{<base>.h5} and an XML description in \texttt{<base>.xmf}, where \texttt{<base>} is set with
+\texttt{Base File Name} (default \texttt{results}). Fields are selected with
+\texttt{Scalar Field n} and \texttt{Vector Field n}, and
+\texttt{Single Precision = Logical True} selects single-precision reals. Only
+\texttt{ElmerSolver\_mpi} is supported. ParaView can open the \texttt{.xmf} file, which references
+the \texttt{.h5} data. The directory also contains sample solver input files
+(\texttt{steadystate.sif}, \texttt{transient.sif} and \texttt{elasticity.sif}).
 
 \sifitem{ElmerGrid mesh definition file}{*.grd}
 This file is used to define 1D, 2D or 3D structured meshes. 
@@ -451,8 +533,9 @@ This file defines a 2D geometry using primitives such as points and lines.
 It was read by the now obsolete ElmerFront program, which is no longer part of the package.
 
 \sifitem{Elmer mesh generator input file}{*.mif}
-This is the file that Mesh2D uses to create Delaunay triangulations. 
-It was usually written by ElmerFront but it may easily be modified using an editor.
+This is the file that the 2D Delaunay mesher (\texttt{ElmerMesh2D}, built as \texttt{Mesh2D})
+uses to create triangulations. It was usually written by ElmerFront but it may easily be
+modified using an editor.
 
 
 \sifend 
