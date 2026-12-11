@@ -127,10 +127,10 @@ The mapping may be performed in the $xy$-plane or out of the plane.
 The number of the mappings is calculated automatically and therefore 
 the field should be ended by \texttt{End}.
 
-If the mode of the mapping is 50 or more then 
-the mapping is performed out of plane while mappings 
-in the plane is the default.
-Mapping out of the plane makes the 2D plates to become 3D shells.
+If the absolute value of the mapping mode is 50 or more then
+the mapping is performed out of plane, while mappings
+in the plane are the default.
+Mapping out of the plane makes the 2D plates become 3D shells.
 
 This keyword activates mappings as in the case of mappings in plane 
 but now the mapping is performed 
@@ -259,10 +259,27 @@ cubic elements.
 The elements are initially always topologically rectangles and
 may have 4, 5, 8, 9, 12 or 16 nodes. 
 %
-\sifitem{Element Midpoints}{Logical}
+\sifitem{Element Innernodes}{Logical}
 For higher order elements the user may choose whether to
 create nodes inside the elements. For example a second order rectangle 
 may have 8 or 9 nodes. The default is \texttt{False}.
+%
+\sifitem{Elementcode}{Integer}
+An alias for \texttt{Elementtype}.
+%
+\sifitem{Debug IO}{Logical}
+Echo the lines read by the parser. This is a debugging aid only.
+%
+\sifitem{Reduce Order Interval}{Integer[2]}
+Reduce the element order in the given material interval. This is the
+geometry-file equivalent of the \texttt{-reduce} command-line option.
+%
+\sifitem{Plane Elements}{Integer}
+An alias for \texttt{Surface Elements}.
+%
+\sifitem{Verify Density}{Logical}
+Refine the element division so that the requested local element densities
+are better satisfied. This may add elements. The default is \texttt{False}.
 %
 \sifitem{Triangles}{Logical}
 ElmerGrid makes originally structured quadrilateral meshes.
@@ -347,7 +364,7 @@ The default name the same as the name of the command file (if any)
 attached with an appropriate suffix. 
 %
 \sifitem{Output File}{String}
-The name of the input file.
+The name of the output file or directory.
 The default name is the same as the name of the input file
 attached with an appropriate suffix. 
 %
@@ -355,25 +372,40 @@ attached with an appropriate suffix.
 The name of the Input mode or the corresponding integer. 
 The choices are ElmerGrid, ElmerSolver, ElmerPost,
 Ansys, Ideas, Abaqus, Fidap, UNV, Comsol, Fieldview,
-Triangle, Medit, GID, Gmsh, Partitioned and FVCOM,
-corresponding to the integers 1--16.
+Triangle, Medit, GID, Gmsh, Partitioned, FVCOM, Nastran,
+CGsim, GEO, Flux2D and Flux3D,
+corresponding to the integers 1--21. The last five are experimental
+and are not listed in the normal help text.
 %
 \sifitem{Output Mode}{String/Integer}
 The name of the Output mode or the corresponding integer. 
 The choices are ElmerGrid, ElmerSolver, ElmerPost,
 Gmsh and VTU, corresponding to the integers 1--5.
+The experimental writers 6 (Abaqus), 7 (Fidap), 22 (ElmerSolver
+FEM/BEM) and 101 (individual boundaries) may also be selected by number.
 %
 \sifitem{Decimals}{Integer}
 The number of decimals in output.
 %
+\sifitem{Boundary Offset}{Integer}
+Add an offset to all boundary condition indexes.
+%
 \sifitem{Triangles}{Logical}
 Divide rectangles into triangles.
+%
+\sifitem{Triangles Critical Angle}{Real}
+Do not divide a rectangle unless its largest angle exceeds this value
+(in degrees). A zero value divides all rectangles.
 %
 \sifitem{Merge Nodes}{Real}
 Merges nodes close to one another, $|\vec{r}-\vec{r}_0| < \varepsilon$.
 %
 \sifitem{Unite}{Logical}
 Unite different meshes, default is \texttt{False}.
+%
+\sifitem{Unitenooverlap}{Logical}
+Unite different meshes and renumber entities so that the numbering of the
+meshes does not overlap.
 %
 \sifitem{Order Nodes}{Real[DIM]}
 Orders the nodes using $\vec{c}\cdot\vec{r}$ as the measure.
@@ -384,7 +416,10 @@ Scale the mesh coordinates.
 \sifitem{Translate}{Real[DIM]}
 Translate the mesh with the given vector.
 %
-\sifitem{Rotate}{Real[DIM]}
+\sifitem{Centralize}{Logical}
+Move the center of the bounding box to the origin.
+%
+\sifitem{Rotate Mesh}{Real[DIM]}
 Rotate the mesh around the main axis with the given degrees.
 %
 \sifitem{Clone}{Integer[DIM]}
@@ -406,13 +441,6 @@ Reduces the element degree in the given interval.
 \sifitem{Increase Degree}{Logical}
 Increase the degree. Default is \texttt{False}.
 %
-\sifitem{Power Elements}{}
-This keyword activates the p-elements. 
-There may be several p-element definition. Is 
-has a separate line and defines with three integers the interval
-on which the p-element is applied and the power of the element.
-The field should be ended with \texttt{End}.
-%
 \sifitem{Partition}{Integer[DIM]}
 Activates the simple mesh partitioning.
 Gives the number of divisions in each coordinate 
@@ -421,11 +449,52 @@ direction.
 \sifitem{Partition Order}{Real[DIM]}
 The ordering used in making the simple partitioning.
 %
+\sifitem{Partition Dual}{Logical}
+Use the dual (elemental) graph in the Metis partitioning. When no Metis
+option is given it also selects the node-based variant of the simple
+partitioning.
+%
 \sifitem{Metis}{Integer}
 Activates the Metis partitioning.
 %
+\sifitem{Metis Option}{Integer}
+Selects the Metis partitioning strategy.
+%
+\sifitem{Partjoin}{Integer}
+Number of partitions in ElmerPost data to be joined. Used with input mode
+15 (partitioned ElmerPost data).
+%
 \sifitem{Periodic}{Integer}
 Enforces periodic boundary conditions with the partitioning algorithms.
+%
+\sifitem{Halo}{Logical}
+Create a halo of nearest neighbours for the partitioning.
+%
+\sifitem{Boundary Halo}{Logical}
+\emph{Currently non-functional in the command file.} The parser tests the
+generic \texttt{Halo} keyword first, so this line sets the ordinary halo
+(mode 1). Use the command-line option \texttt{-halobc} instead.
+%
+\sifitem{Extruded Halo}{Logical}
+\emph{Currently non-functional in the command file.} It is matched by the
+generic \texttt{Halo} test and sets mode 1. Use \texttt{-haloz} or
+\texttt{-halor} instead.
+%
+\sifitem{Edge Halo}{Logical}
+Create a halo containing elements that share an edge with the partition.
+This keyword is handled before the generic halo test and works; the
+command-line equivalent is \texttt{-haloedge}.
+%
+\sifitem{Greedy Halo}{Logical}
+\emph{Currently non-functional in the command file.} It is matched by the
+generic \texttt{Halo} test and sets mode 1. Use \texttt{-halogreedy}
+instead.
+%
+\sifitem{Partbw}{Logical}
+Minimize the bandwidth of partition-partition couplings.
+%
+\sifitem{Parthypre}{Logical}
+Number the nodes continuously partitionwise.
 %
 \sifitem{Material Boundary}{}
 Define boundaries between materials. 
@@ -437,15 +506,60 @@ Define boundaries between boundaries.
 Each boundary is an a separate line
 and the field should be ended with \texttt{End}
 %
+\sifitem{Bulk Type Mappings}{}
+Define material type mappings. Each line has three integers: the first and
+last material of the interval and the new type. The field is ended with
+\texttt{End}.
+%
+\sifitem{Boundary Type Mappings}{}
+Define boundary type mappings. Each line has three integers: the first and
+last boundary type of the interval and the new type. The field is ended with
+\texttt{End}.
+%
+\sifitem{Coordinate Mapping}{Integer[3]}
+Permute the coordinate components, e.g.\ \texttt{3 1 2} gives
+$(x,y,z) := (z,x,y)$.
+%
 \sifitem{Renumber Material}{}
 Renumbers the materials on the given interval to be of desired type.
 Each renumbering is an a separate line
-and the field should be ended with \texttt{End}
+and the field should be ended with \texttt{End}.
+\emph{Currently broken:} the command-file implementation does not read the
+following lines and instead repeats the first line
+\texttt{MAXBOUNDARIES} times. Use \texttt{Bulk Type Mappings} or the inline
+\texttt{-bulktype} option instead.
 %
-\sifitem{Renumber Boundary}{Integer[3]}
+\sifitem{Renumber Boundary}{}
 Renumbers the boundaries on the given interval to be of desired type.
 Each renumbering is an a separate line
-and the field should be ended with \texttt{End}
+and the field should be ended with \texttt{End}.
+\emph{Currently broken:} the command-file implementation does not read the
+following lines and instead repeats the first line
+\texttt{MAXBOUNDARIES} times. Use \texttt{Boundary Type Mappings} or the
+inline \texttt{-boundtype} option instead.
+%
+\sifitem{Reorder Material}{Logical}
+Renumber material types from one so that every number is used.
+%
+\sifitem{Reorder Boundary}{Logical}
+Renumber boundary types from one so that every number is used.
+%
+\sifitem{Remove Lower Dimensional Boundaries}{Logical}
+Remove boundary elements that are two or more dimensions lower than the
+highest dimensional bulk elements.
+%
+\sifitem{Remove Internal Boundaries}{Logical}
+Remove internal boundaries that reside between two bulk elements.
+%
+\sifitem{Remove Unused Nodes}{Logical}
+Remove nodes that do not belong to any element.
+%
+\sifitem{No Mesh Names}{Logical}
+Disable the reading of names for the ElmerSolver input format and the
+Fidap reader. Other readers ignore this setting.
+%
+\sifitem{Dimension}{Integer}
+Set the space dimension to 1, 2 or 3.
 %
 \sifitem{Isoparametric}{Logical}
 Sets the intermediate nodes in elements to be in between 
@@ -454,6 +568,21 @@ the corner nodes.
 \sifitem{No Boundary}{Logical}
 Disables the saving of boundary information.
 Default is \texttt{False}.
+%
+\sifitem{Layered Boundaries}{Logical}
+Enable or disable layered boundary conditions in the geometry file.
+%
+\sifitem{Boundary Layer}{}
+Create a boundary layer on an existing 2D mesh. Each line contains
+five integers/reals: boundary type, number of layers, total thickness,
+growth ratio and the parent boundary (zero if not used). The field is ended
+with \texttt{End}.
+%
+\sifitem{Boundary Layer Move}{Integer}
+Number of Jacobi smoothing sweeps applied to the created boundary layer.
+%
+\sifitem{Boundary Layer Epsilon}{Real}
+Tolerance used by the boundary-layer smoothing.
 %
 \sifitem{Extruded Divisions}{Integer} 
 A two-dimensional mesh may be extruded to multiple layers. This
@@ -465,6 +594,21 @@ The number of elements in each extruded layer.
 \sifitem{Extruded Ratios}{Real[$n_3$]}
 Defines the ratio of the first and last element in the particular
 subcell in the extruded direction.
+\sifitem{Extruded Sizes}{Real[$n_3$]}
+The thicknesses of the extruded layers, given as increments.
+\sifitem{Extruded Densities}{Real[$n_3$]}
+Relative element densities of the extruded layers.
+\sifitem{Extruded BC Offset}{Integer}
+Give deterministic indexes to the boundaries created on the extruded
+layers.
+\sifitem{Extruded Max Material}{Integer}
+Largest material index used by the extruded material mappings.
+\sifitem{Extruded Material Mappings}{}
+For each extruded layer give one line with the mapping from the 2D
+materials to the extruded materials. The field is ended with \texttt{End}.
+\sifitem{Extruded Helicity}{Real}
+Give a constant skew (in degrees over the extruded distance) to the
+extruded mesh.
 \sifitem{Extruded Structure}{}
 Functionality as in the \texttt{ElmerGrid} geometry format.
 %

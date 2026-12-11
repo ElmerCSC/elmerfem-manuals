@@ -211,3 +211,113 @@ subdirectory \texttt{tri}.
 \end{figure}
 
 
+\section{Abaqus and Fidap}
+
+Abaqus input files created by the Ideas preprocessor are read with input
+mode 5, and Abaqus result files with mode 6. The reader is not a general
+Abaqus parser; it understands the subset that Ideas writes.
+\begin{verbatim}
+ElmerGrid 5 2 model.inp
+ElmerGrid 6 2 model.fil
+\end{verbatim}
+
+Fidap neutral files (also written by Gambit) are read with input mode 7.
+ElmerGrid looks for a file with the suffix \texttt{.fidap} or
+\texttt{.FDNEUT}. Bulk and boundary types are renumbered automatically.
+\begin{verbatim}
+ElmerGrid 7 2 model
+\end{verbatim}
+
+
+\section{Universal and Fieldview formats}
+
+Universal (UNV) files are read with input mode 8. The reader handles the
+most common finite element datasets: nodes (2411), elements (2412), groups
+(2467) and a few related sets. Files written by I-DEAS normally work
+directly:
+\begin{verbatim}
+ElmerGrid 8 2 model.unv
+\end{verbatim}
+
+Fieldview \texttt{.dat} files, typically created by Gridgen, are read with
+input mode 10. Only three-dimensional meshes are supported by this reader.
+\begin{verbatim}
+ElmerGrid 10 2 model.dat
+\end{verbatim}
+
+
+\section{Gmsh}
+
+Gmsh files are read with input mode 14. The following versions of the Gmsh
+format are supported:
+\begin{itemize}
+\item Gmsh 2.x, both ASCII and binary,
+\item Gmsh 4.0 (ASCII),
+\item Gmsh 4.1, both ASCII and binary.
+\end{itemize}
+Gmsh 1 files are handled only by a legacy fallback and are not recommended;
+Gmsh 3 files are not supported. Physical groups are used for
+material and boundary numbers when they exist; otherwise the geometric
+entity numbers are used. Physical group names are read into
+\texttt{mesh.names}. Binary files written on a machine with the opposite
+byte order are rejected.
+\begin{verbatim}
+ElmerGrid 14 2 model.msh
+\end{verbatim}
+If the file contains lower-dimensional blocks that are not boundaries,
+add \texttt{-multidim} to keep them as bulk elements.
+
+\section{Medit and GiD}
+
+Medit files (\texttt{.mesh}) are read with input mode 12. The current reader
+supports vertices and triangles only; tetrahedra and other Medit element
+types are not read.
+\begin{verbatim}
+ElmerGrid 12 2 model.mesh
+\end{verbatim}
+
+GiD files (\texttt{.msh}) are read with input mode 13. The reader supports
+triangles, tetrahedra and linear (two-node) elements in two and three
+dimensions. Quadrilaterals and hexahedra are not handled by the current
+reader. The file is read twice because the GiD format does not give the
+number of nodes and elements in advance.
+\begin{verbatim}
+ElmerGrid 13 2 model.msh
+\end{verbatim}
+
+\section{FVCOM}
+
+FVCOM two-dimensional triangular meshes are read with input mode 16. The
+reader understands the \texttt{MESH2D}, \texttt{ND}, \texttt{E3T} and
+\texttt{NS} records; the \texttt{NS} records become boundary conditions.
+The file name must be given explicitly, including the \texttt{.2dm}
+suffix:
+\begin{verbatim}
+ElmerGrid 16 2 model.2dm
+\end{verbatim}
+
+\section{Experimental readers}
+
+The following readers are compiled in but hidden from the normal help text.
+They should be treated as experimental.
+\begin{description}
+\item[Nastran, mode 17] Looks for a \texttt{.nas} file. Nodal coordinates
+and the three-dimensional solid element types \texttt{TETRA},
+\texttt{PYRAM}, \texttt{PENTA} and \texttt{CHEXA} are read.
+\item[CGsim, mode 18] Looks for a \texttt{.plt} file written by CGsim. No
+boundary elements are created, so boundary conditions must be added later.
+\item[GEO, mode 19] Reads a simple ASCII geometry with
+\texttt{COORDINATES}, \texttt{ELEMENTS} and \texttt{BOUNDARIES} blocks. Only
+all-tetrahedra meshes are implemented, and the boundary block is not
+implemented yet.
+\item[Cedrat Flux 2D, mode 20] Reads a \texttt{.TRA} file, including region
+names and boundary nodes.
+\item[Cedrat Flux 3D, mode 21] Reads a \texttt{.PF3} file.
+\end{description}
+For example:
+\begin{verbatim}
+ElmerGrid 17 2 model
+ElmerGrid 20 2 model
+\end{verbatim}
+
+

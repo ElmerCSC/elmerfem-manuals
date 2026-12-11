@@ -119,6 +119,14 @@ Partitioned Elmer results created by parallel computing.
 
 \item \texttt{16) .2dm      : FVCOM mesh format} \\
 2D triangular format for the Unstructured Grid Vinite Volume Community Ocean Model, FVCOM.
+
+\item \texttt{17)--21)} Experimental formats \\
+Nastran (\texttt{.nas}), CGsim (\texttt{.plt}), GEO and Cedrat Flux 2D
+(\texttt{.TRA}) and 3D (\texttt{.PF3}) readers exist in the code and are
+selected by the integers 17--21 (or the names given by
+\texttt{InMethods} in \texttt{egnative.c}). They are hidden from the normal
+help text and should be considered experimental; the CGsim reader in
+particular does not create boundary elements.
   
 \end{description}
 
@@ -168,9 +176,62 @@ Also one could use Gmsh as a tool to export meshes from Elmer project to a more 
 This format may be read by software utilizing the VTK library such as Paraview. 
 The format could be useful for studying the mesh prior to actual solution.
 
+\item \texttt{6)  .inp      : Abaqus input format} \\
+Experimental writer (\texttt{SaveAbaqusInput}).
 
+\item \texttt{7)  .fidap    : Fidap neutral format} \\
+Experimental writer (\texttt{SaveFidapOutput}).
+
+\item \texttt{22) .mesh.*   : ElmerSolver FEM/BEM format} \\
+Writes the ordinary ElmerSolver files but keeps bulk elements of mixed
+dimension, as needed for FEM/BEM coupling. Partitioning is not supported.
+
+\item \texttt{101) boundary files} \\
+Writes each created boundary separately using \texttt{SaveBoundary}. This
+is a special-purpose debug format.
 
 \end{description}
+
+The formats 6, 7, 22 and 101 are not printed by the help text and are not
+promised to be stable.
+
+\subsection{ElmerSolver mesh files}
+
+With output method 2 ElmerGrid creates a directory (named after the output
+prefix) containing the following files:
+\begin{description}
+\item[\texttt{mesh.header}] The first line gives the number of nodes, bulk
+elements and boundary elements. The second line gives the number of element
+types, followed by one line per type with the type code and its count.
+\item[\texttt{mesh.nodes}] One line per node:
+\texttt{index -1 x y z}. The \texttt{-1} is an obsolete partition index.
+\item[\texttt{mesh.elements}] One line per bulk element:
+\texttt{index material type node\ldots}. The type is the Elmer element type
+code (for example 303, 404 or 808).
+\item[\texttt{mesh.boundary}] One line per boundary element:
+\texttt{index bc parent1 parent2 type node\ldots}. The two parent indexes
+identify the bulk elements on either side of the boundary (zero if there is
+no such parent).
+\item[\texttt{mesh.names}] Optional names, written as
+\texttt{\$ name = index} lines when the input format supplied names.
+\end{description}
+
+With \texttt{-bin} the node, element and boundary files are instead named
+\texttt{mesh.nodes.bin}, \texttt{mesh.elements.bin} and
+\texttt{mesh.boundary.bin}; with \texttt{-sbin} the node file is
+\texttt{mesh.nodes.sbin}. In binary files the leading \texttt{-1} column is
+not written for nodes, while the element file stores the element index,
+a \texttt{-1} partition field, material, type and topology.
+
+When the mesh is partitioned, the directory is named
+\texttt{partitioning.N} and the files are \texttt{part.i.header},
+\texttt{part.i.nodes}, \texttt{part.i.elements}, \texttt{part.i.boundary}
+and \texttt{part.i.shared}. The header lists bulk and boundary element types
+separately and ends with a line giving the number of shared nodes. The
+shared file has one line per shared node:
+\texttt{node sharecount owner other-partitions\ldots}, where \texttt{owner}
+is the partition that owns the node and the remaining indexes are the other
+partitions that need it.
 
 
 
@@ -191,6 +252,20 @@ ElmerSolver files to a folder named \texttt{angle}:\\
 All other arguments are optional.
 
 \sifbegin
+\sifitem{-silent}{}
+\sifitem{-verbose}{}
+These options are accepted by the command-line parser but currently have no
+effect. The parser stores a \texttt{silent} flag in the \texttt{ElmergridType}
+structure, but no code reads it, and the caller's \texttt{info} flag that
+controls the printed messages is unchanged. Use output redirection if the
+messages are a problem.
+%
+\sifitem{-sidefind}{Integer[]}
+\sifitem{-findbound}{Integer[]}
+These options are accepted by the command-line parser but currently have no
+effect: the parsed values are never used by the mesh generation or conversion
+code. They are retained only for backward compatibility.
+%
 \sifitem{-out}{String}
 Gives an alternative name for the output file or directory. 
 The default name is the same as the name of the input file
@@ -208,10 +283,31 @@ ascii files, and sometimes more digits may be needed if the elements are
 small compared to the absolute values of the coordinates.
 %
 \sifitem{-bin}{}
-Saves the ElmerSolver mesh in binary format.
+Saves the ElmerSolver mesh in binary format. The files are named
+\texttt{mesh.nodes.bin}, \texttt{mesh.elements.bin} and
+\texttt{mesh.boundary.bin}. Each record is written with native binary
+integers and double precision reals.
 %
 \sifitem{-sbin}{}
-Saves the ElmerSolver mesh in binary single precision format.
+Saves the ElmerSolver mesh in binary single precision format. Only the
+node coordinates are single precision; the file names are
+\texttt{mesh.nodes.sbin}, \texttt{mesh.elements.bin} and
+\texttt{mesh.boundary.bin}.
+%
+\sifitem{-nonames}{}
+Do not read the optional \texttt{mesh.names} file when the input is in the
+ElmerSolver format, and also disable names read by the Fidap reader. Other
+format readers ignore this option and will still write \texttt{mesh.names}
+when they supply names.
+%
+\sifitem{-noelements}{Integer}
+\sifitem{-nonodes}{Integer}
+For an extruded 3D mesh these set the desired total number of volume
+elements or nodes. ElmerGrid iteratively adjusts the 2D element density
+(up to five times) until the extruded mesh is within one percent of the
+requested value. They are normally not needed since the same effect may be
+obtained with the \texttt{Volume Elements} and \texttt{Volume Nodes}
+keywords of the geometry file.
 %
 \sifitem{-relh}{Real}
 Gives a relative density of the mesh. Value of one will have no effect
@@ -252,6 +348,12 @@ it is usually not necessary to renumber the nodes within ElmerGrid.
 %
 \sifitem{-centralize}{}
 Sets the center of the mesh to origin. The bounding box is used to define the size of the mesh. 
+%
+\sifitem{-metisorder}{}
+Reorder the nodes using the Metis nested dissection ordering
+(\texttt{METIS\_NodeND}) and remap the element topology accordingly. This
+requires that ElmerGrid was compiled with the Metis library. It is an
+alternative to the geometric ordering of \texttt{-order}.
 %
 %\sifitem{-autoorder}{}
 %This uses heuristic ordering methods to optimize the bandwidth. The same
@@ -305,6 +407,12 @@ tell over which axis the mesh should be mirrored. If all three axis
 are active then the original mesh will be eight times the size of the original one.
 Note that the origin is assumed to be at zero in all directions.
 %
+\sifitem{-mirrorbc}{Integer}
+Number of the boundary condition type that acts as the symmetry plane when
+using \texttt{-mirror}. Boundary elements of this type are removed from the
+mesh, including the original part, while the other boundary types keep
+their original indexes.
+%
 \sifitem{-unite}{}
 This option unites the ElmerGrid meshes. In every other format its currently
 not possible to create more than one mesh at a time.
@@ -345,10 +453,25 @@ different bodies. To account for such discontinuities the mesh should
 have duplicate nodes over the discontinuity. This feature does exactly that
 and saves the boundary conditions for both sides.
 %
-\sifitem{-connect}{Integer}
-Makes the boundary to have internal connections between among its elements. This
-will enable connections in the resulting finite element matrices. The feature could 
-be used in setting constraints in the finite element solution. 
+\sifitem{-connect}{Integer[]}
+Marks the nodes of the listed boundary condition types as one connectivity
+group. The list continues until the next option. Constrained elements are
+kept together and are omitted from the dual graph used by Metis. The total
+number of listed boundary types is limited by \texttt{MAXBOUNDARIES}
+(1000); the simple partitioning path treats all \texttt{-connect} options as
+one group.
+%
+\sifitem{-connectall}{}
+A shorthand for connecting every boundary element that has a parent bulk
+element (both free and internal boundaries).
+%
+\sifitem{-connectint}{}
+A shorthand for connecting internal boundaries, i.e.\ boundary elements
+that have two parent bulk elements.
+%
+\sifitem{-connectfree}{}
+A shorthand for connecting free boundaries, i.e.\ boundary elements that
+have one parent bulk element but no second parent.
 %
 \sifitem{-removelowdim}{}
 Removes boundary elements that are two or more dimensions lower than the 
@@ -360,8 +483,8 @@ that reside between two bulk elements.
 %
 \sifitem{-multidim}{}
 Keeps lower dimensional entities even if they are not boundaries.
-This is used, for example, in the import of Gmsh meshes where
-lower dimensional blocks may be given as bulk elements.
+Currently only the Gmsh reader uses this option; lower dimensional
+blocks in a Gmsh file may then be given as bulk elements.
 %
 \sifitem{-removeunused}{}
 Removes unused nodes from the mesh. In some mesh formats there are control nodes 
@@ -570,6 +693,11 @@ As the previous one but creates a halo only in radial direction.
 \sifitem{-halogreedy}{}
 Create halo being greedy over the partition interfaces. 
 
+\sifitem{-haloedge}{}
+Create a halo that also contains elements sharing an edge with the
+partition. This may be needed, for example, by flux-corrected transport
+(FCT) schemes in 3D.
+
 \sifitem{-periodic}{Integer[3]} 
 If the solution of the mesh is known to be periodic ElmerSolver uses
 a special kind of boundary condition. Also in partitioned meshes
@@ -601,16 +729,19 @@ communication depending on the network connecting the nodes.
 Number the nodes continuously partitionwise. Some linear solvers, such as Hypre, need this 
 property. May be obsolete since this can be taken care by ElmerSolver also. 
 
-\sifitem{-partzbc}{}         
+\sifitem{-partzbc / -partconnect}{Integer}         
 Partition connected boundaries separately to partitions in z-direction. Thereafter apply the main 
-strategy (e.g. Metis) to the other elements. 
-
-\sifitem{-partrbc}{}         
+strategy (e.g. Metis) to the other elements. \texttt{-partconnect} is an
+alias for \texttt{-partzbc}.
+%
+\sifitem{-partrbc}{Integer}         
 Partition connected boundaries separately to partitions in r-direction. Thereafter apply the main 
 strategy (e.g. Metis) to the other elements. 
-
-\sifitem{-metisbc}{}         
-Partition connected BCs separately to partitions by Metis.
+%
+\sifitem{-metisbc / -metisconnect}{Integer}         
+Partition connected BCs separately to partitions by Metis. This requires a
+Metis-enabled build.
+%
 
 \sifitem{-partlayers}{}          
 When using either two of the hybrid partitioning routines where boundary is partitioned first we may extend this
@@ -621,8 +752,8 @@ partitioning to several layers of bulk elements using this flag.
 These are keywords related to ElmerPost and are more or less obsolete. 
 \sifbegin
 \sifitem{-partjoin}{Integer}
-Gives the number of partitions in the data to be joined. This relates only to the output format 
-15 where individual .ep files are joined. 
+Gives the number of partitions in the data to be joined. This relates only to the input format 
+15 (partitioned ElmerPost data) where individual \texttt{.ep.i} files are joined. 
 
 \sifitem{-saveinterval}{Integer[3]}
 In conjunction with the previous work gives the index of first and last timestep, and the
