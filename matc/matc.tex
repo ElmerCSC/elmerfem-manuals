@@ -283,7 +283,7 @@ Execute commands from file given name. The file name must be a string.
 First form of the command gives list of available commands. Second form gives help on a specific routine; the routine name must be a string. 
 
 \ttitem{r = fread(fp,n)}
-Read n bytes from file given by fp. File pointer fp should have been obtained from a call to fopen or freopen, or be the standard input file stdin. Data is returned as function value.  \\
+Read n bytes from file given by fp. File pointer fp should have been obtained from a call to fopen or freopen, or be the standard input file stdin. Data is returned as function value. The byte count should be a multiple of the size of a double: the result has \texttt{ceil(n/8)} elements, and a non-multiple leaves the tail of the last element uninitialised. \\
 SEE ALSO: fopen,freopen,fgets,fscanf,matcvt,cvtmat. 
 
 \ttitem{vec = fscanf(fp,fmt)}
