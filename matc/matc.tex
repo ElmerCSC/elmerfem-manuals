@@ -107,7 +107,7 @@ Yet one example of creating a variable (or affecting its values) is
   x(0:9) = 1 2 3 4
 \]
  Variable $x$ will be a $1 \times 10$ matrix, if not previously created and bigger. 
-It's elements are 1 2 3 4 1 2 3 4 1 2.
+Its elements are 1 2 3 4 1 2 3 4 1 2.
 The example shows that you don't have to give the row index if it's zero, and that when scanning for values for elements, the values end, they are repeated from the beginning. 
 
 A row vector may also be built by concatenating existing row vectors with
@@ -352,9 +352,10 @@ Return eigenvalues of given square matrix. The expression r(n,0) is real part of
 
 \ttitem{r = jacob(a,b,eps)}
 Solve the generalized symmetric positive definite eigenvalue problem
-$a x = \lambda b x$ by Jacob iteration, with convergence tolerance
+$a x = \lambda b x$ by Jacobi iteration, with convergence tolerance
 \texttt{eps}. Return values are the eigenvalues. A variable \texttt{eigv} is
-created containing the eigenvectors as columns.
+created containing the eigenvectors as columns. The function name
+\texttt{jacob} is the historical spelling.
 
 \ttitem{r = lud(matrix)} 
 Return value is LUD decomposition of given matrix. 
