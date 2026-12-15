@@ -77,9 +77,9 @@ case (or \texttt{Structure-Structure Coupling} for the structural case), finds
 a solver marked with \texttt{Solid Solver},
 \texttt{Shell Solver}, \texttt{Plate Solver} or \texttt{Beam Solver}, and fills
 in \texttt{Block Solvers}, \texttt{Structure Solver Index} and
-\texttt{Pre Solvers}. The second solver is set to \texttt{Exec Solver = never}
-and \texttt{Linear System Solver Disabled = True}. If no structure solver can be
-found, the run stops with a fatal error.
+\texttt{Pre Solvers}. The coupled structure solver is set to
+\texttt{Exec Solver = never} and \texttt{Linear System Solver Disabled = True}.
+If no structure solver can be found, the run stops with a fatal error.
 If the automated approach works, there might not be reason to read further.
 
 
@@ -167,8 +167,9 @@ block preconditioning is
 Block preconditioning is the default mode. Setting the keyword to
 \texttt{False} selects the block-standard iteration, in which the blocks are
 solved one by one with their own linear solvers (block Jacobi or Gauss-Seidel
-iteration). It does not select a monolithic solve; the monolithic path is
-chosen with \texttt{Block Monolithic = Logical True}.
+iteration), provided \texttt{Block Monolithic} is not set. It does not select a
+monolithic solve; the monolithic path is chosen with
+\texttt{Block Monolithic = Logical True}.
 
 \noindent
 Since the section for the master solver is also used to specify a linear
@@ -206,15 +207,22 @@ in the master solver section:
    Block Prec Reuse = Logical True
 \ttend
 \texttt{Block Gauss-Seidel} selects Gauss-Seidel iteration over the blocks
-instead of the default diagonal block preconditioner. \texttt{Block Order}
-gives the order in which the blocks are visited; its size must equal the number
-of blocks. \texttt{Block Relaxation Factor} under-relaxes the block updates.
-\texttt{Block Scaling} scales the diagonal blocks before they are used.
-\texttt{Block Prec Reuse} copies the preconditioner of the first block to the
-other blocks or components. A Schur complement preconditioner is selected with
-\texttt{Block Schur = Logical True} or by giving keywords with the
-\texttt{Schur Operator} prefix; \texttt{Schur Multiplier $i$} may then scale
-the contribution of block $i$.
+instead of the default block Jacobi preconditioner. \texttt{Block Order}
+gives the order in which the blocks are visited; for block preconditioning its
+size must equal the number of blocks. \texttt{Block Relaxation Factor}
+(default \texttt{1.0}) scales the block updates after the first iteration in
+the block-standard iteration (\texttt{Block Preconditioner = False}).
+\texttt{Block Scaling} performs block-row equilibration and scales the
+corresponding right-hand sides before block solves; \texttt{Block Scaling
+Diagonal} computes the scaling from the diagonal blocks only, and
+\texttt{Block Scaling PrecMatrix} uses the preconditioning matrix of the
+diagonal block instead of the system matrix. \texttt{Block Prec Reuse} reuses the ILU
+preconditioner topology of the first visited block for the other blocks or
+components (when the matrix sizes match). A Schur-complement operation is selected per
+block with \texttt{Schur Operator $i$} = \texttt{Integer $j$} (the
+\texttt{Block Schur} logical alone does not enable it);
+\texttt{Schur Multiplier $i$} then scales the resulting contribution for block
+$i$.
 
 \subsection{Applications: Fluid-Structure Interaction}
 
