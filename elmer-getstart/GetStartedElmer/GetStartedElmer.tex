@@ -1654,9 +1654,9 @@ The parallel solution within Elmer utilizes the Message Passing Interface (MPI) 
 
 \section{Using the SaveLine solver for parallel computations}
 
-The SaveLine solver module allows the extraction of one or multiple data sets along lines through the complete geometric domain. Such a line may cross concurrently calculated partition boundaries. By default the data output from the SaveLine solver is dumped into different data sets, named accordingly anyhow.dat.0, anyhow.dat.1. etc., the end number representing the partition domain of the parallel run. Setting \texttt{Parallel Reduce = Logical True} in the SaveLine solver section instead merges the data from all partitions into a single file, which is usually more convenient.
+The SaveLine solver module allows the extraction of one or multiple data sets along lines through the complete geometric domain. Such a line may cross concurrently calculated partition boundaries. By default the data output from the SaveLine solver is dumped into different data sets, named accordingly anyhow.dat.0, anyhow.dat.1. etc., where the final number is the MPI partition index (starting from zero). Setting \texttt{Parallel Reduce = Logical True} in the SaveLine solver section instead collects the data from all partitions into a single file, which is usually more convenient. The data are gathered on the partition that owns most of the data, and data carrying a position along a line are sorted by that position before writing.
 
-The user or rather the evaluation program then has to take care that the data of the individual calculation domains have to be recombined into one display. An example is given for a quad-core calculation of the time dependent temperature profiles in a brick wall: 
+When the default partitioned output is used, the evaluation program must therefore take care that the data from the individual calculation domains are recombined into one display. An example is given for a quad-core calculation of the time dependent temperature profiles in a brick wall: 
 
 \begin{figure}[H]
 \centering
