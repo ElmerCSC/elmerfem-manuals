@@ -80,6 +80,11 @@ precedence over \texttt{Nonlinear System Norm Dofs}.
 Evaluate the norm from the nodal values instead of the raw unknown vector. This is useful
 when the unknown vector contains constraint or other extra degrees of freedom.
 %
+\sifitem{Nonlinear System Consistent Norm}{Logical [False]}
+In parallel runs, count each shared degree of freedom only once using the mesh or matrix
+owner information, so that the norm does not depend on the partitioning. Ignored with a
+message if owner information is not available for all values.
+%
 \sifitem{Nonlinear System Convergence Absolute}{Logical}
 This keyword may be used to enforce absolute convergence measures rather than relative. 
 The default is \texttt{False}. The legacy name \texttt{Use Absolute Norm for Convergence}
@@ -138,12 +143,38 @@ Apply the relaxation to the solution before the linear solve instead of after it
 the extra nonlinear iteration otherwise needed to propagate the relaxed values.
 %
 \sifitem{Nonlinear System Relaxation After}{Integer}
-Start the relaxation only after this nonlinear iteration. If the iteration index is smaller,
-the relaxation factor is ignored.
+Relaxation is disabled while the nonlinear iteration index is at most this value; it starts on
+the following iteration.
 %
 \sifitem{Nonlinear System Aitken Relaxation}{Logical [False]}
 Use Aitken dynamic relaxation. The relaxation factor is then updated from the previous
 changes instead of being the constant given by \texttt{Nonlinear System Relaxation Factor}.
+The update is controlled by the \texttt{Aitken Relaxation Factor} keywords below; they are
+shared with \texttt{Steady State Aitken Relaxation}.
+%
+\sifitem{Aitken Relaxation Factor After Iterations}{Integer [1]}
+The Aitken factor is updated only once the iteration index exceeds this value. With the
+default it is updated from the second iteration on.
+%
+\sifitem{Aitken Relaxation Component}{Integer}
+For a vector-valued variable with more than one component, the component used in the Aitken
+update. The default 0 uses all components.
+%
+\sifitem{Aitken Relaxation Factor Relaxation}{Real}
+Smoothing factor $s$ between the suggested and previous factor:
+$r_{\mathrm{new}} = s\,r_{\mathrm{suggested}} + (1-s)\,r_{\mathrm{old}}$.
+%
+\sifitem{Aitken Relaxation Factor Minimum}{Real}
+Lower bound for the updated Aitken relaxation factor.
+%
+\sifitem{Aitken Relaxation Factor Maximum}{Real}
+Upper bound for the updated Aitken relaxation factor.
+%
+\sifitem{Aitken Relaxation Factor Increase}{Real}
+Maximum relative increase of the Aitken relaxation factor compared to its previous value.
+%
+\sifitem{Aitken Relaxation Factor Decrease}{Real}
+Maximum relative decrease of the Aitken relaxation factor compared to its previous value.
 %
 \sifitem{Nonlinear System Convergence Without Constraints}{Logical}
 This keyword may be used to study the convergence and norms of a constrained system
@@ -165,13 +196,17 @@ Otherwise the iteration is marked diverged (which may trigger adaptive time step
 convergence control).
 %
 \sifitem{Nonlinear System Exit Condition}{Real}
-If given a positive value, the nonlinear iteration is declared converged unconditionally.
-This is a switch used by special solvers, not a tolerance compared against the change.
+If given a positive value, the nonlinear iteration is declared finished by the exit condition
+(\texttt{NonlinConverged = 3}) regardless of the change; \texttt{Nonlinear System Min Iterations}
+is still enforced. This is a switch used by special solvers, not a tolerance compared against
+the change.
 %
 \sifitem{Nonlinear System Set Average Solution}{Logical [False]}
-After the nonlinear iteration, shift the solution so that its mean equals
+In steady-state solves, after the nonlinear iteration, shift the solution so that its mean equals
 \texttt{Average Solution Value} (default 0). \texttt{Average Solution Weight Variable} may
-give a nodal weight field. Serial runs only.
+give a nodal weight field. In transient solves the corresponding keyword is
+\texttt{Linear System Set Average Solution}. Serial runs only; the solver stops in parallel if
+active.
 %
 \sifitem{Nonlinear System Acceleration}{Logical [False]}
 Use Anderson acceleration for the nonlinear iteration. The acceleration is built from the
@@ -182,10 +217,14 @@ Number of previous iterates used in the Anderson acceleration. At least one of t
 \texttt{Linear System Acceleration Interval} must be positive when acceleration is active.
 %
 \sifitem{Nonlinear System Acceleration Relaxation}{Real}
-Relaxation applied to the accelerated iterate when the basis has only one vector.
+If present, enables relaxed Anderson mixing: the acceleration is applied after each linear solve
+and the result is blended with the current iterate by this factor. With only one history vector
+this reduces to classical relaxation with this factor. If the keyword is absent, pure Anderson
+acceleration is performed periodically.
 %
 \sifitem{Nonlinear System Acceleration First Iteration}{Integer}
-First nonlinear iteration at which the acceleration is applied.
+Minimum number of history vectors before the acceleration is applied (acceleration is skipped
+while the available basis is smaller than this value).
 %
 \sifitem{Nonlinear System Acceleration Scaled}{Logical [False]}
 Perform the acceleration in the scaled linear system instead of the physical one.
