@@ -165,7 +165,9 @@ good load balancing but optimal communication only for simple geometries (simila
 Option \texttt{"uniform"} distributes elements to cells of constant size. This may
 be ideal for structured uniform meshes (similar to \texttt{-partcell} in ElmerGrid).
 The method may also be given in an Equation or Boundary Condition section to
-use a different strategy for that entity.
+override the Simulation-level method for that section's partition set (for
+example, when the section has its own \texttt{Partition Set} or the boundary
+set is formed by \texttt{Partition Connected BCs}).
 \sifitem{Number of Partitions}{Integer}
 Number of partitions may be given. This is only needed for serial jobs where we want to
 study or debug the partitionings. Otherwise the number of partitions is inherited from
@@ -176,16 +178,17 @@ When the method is \texttt{"uniform"} or \texttt{"directional"} and
 \texttt{Number of Partitions} is not given, the number of partitions is taken
 as the product of the entries (entries smaller than one count as one).
 \sifitem{Partition Nodes}{Logical}
-For the geometric methods, partition nodes instead of elements. This tends to
+For the directional method, partition nodes instead of elements. This tends to
 produce partitions with straight interfaces at the cost of element balance.
 \sifitem{Partition Mesh Merge Boundaries}{Logical}
-Merge the boundary partitions created for separate boundary sets after the
-boundary partitioning step.
+Merge boundary partitions that share a node after the boundary partitioning
+step, before the boundary partition is inherited by the bulk.
 \sifitem{Partition Mesh Extend Layers}{Integer}
 Extend the boundary partition by this many element layers into the bulk.
 \sifitem{Partition Equation Balance}{Logical}
-Reuse the partition indices of different equations cyclically so that the
-equations are distributed evenly over the available partitions.
+Partition each equation separately and then fold the resulting partition
+indices cyclically onto the same set of partitions, so each equation is
+balanced independently.
 \sifitem{Partition Equation Interface}{Logical}
 Partition the bulk so that the interfaces between equations become partition
 interfaces. This cannot be combined with separate boundary sets.
@@ -195,23 +198,32 @@ boundary group its own partition set instead of combining them into one set.
 Without \texttt{Partition Connected BCs} it has no effect.
 \sifitem{Partition Connected BCs}{Logical}
 Group boundary conditions connected by mortar, contact, periodic, conforming or
-discontinuous conditions into the same partition set.
+discontinuous conditions, or marked with \texttt{Discontinuous Boundary} or
+\texttt{Partition BC}, into the same partition set.
 \sifend
 \sifend
 
 The boundary partitioning has its own variants of the most important keywords:
 \texttt{Boundary Partitioning Method}, \texttt{Boundary Number of Partitions},
 \texttt{Boundary Partition Nodes}, \texttt{Boundary Partitioning Maximum
-Fraction}, \texttt{Boundary Partition Halo}, \texttt{Boundary Bounding Box Halo}
-and \texttt{Boundary Partition Halo Master}. A boundary condition may also
-carry \texttt{Partition Set} (integer) to force it into a given set, or
-\texttt{Partition BC} (logical) to request a separate partition set.
+Fraction}, \texttt{Boundary Partition Halo}, \texttt{Boundary Partition Halo
+Width}, \texttt{Boundary Bounding Box Halo} and \texttt{Boundary Partition Halo
+Master}. Width limits the partition-neighbour halo to partitions whose indices
+differ by at most that amount. A boundary condition may carry
+\texttt{Partition Set} (integer) to assign it to that boundary partition set.
+With \texttt{Partition Connected BCs} enabled, \texttt{Partition BC} (logical)
+marks a boundary condition to be included in a boundary partition set; combine
+this with \texttt{Partitioning Separate Boundary Set} to give each such
+boundary group its own set.
 
 Two further Simulation-level keywords control how an existing partitioned mesh
 is read. \texttt{Single Mesh} (logical) makes every process read the whole
 primary mesh; this is useful for special solvers but duplicates the mesh in
-memory. \texttt{Parallel Mesh Modulo} (integer) reads and reuses only that many
-partitions cyclically, and the number of MPI processes must be divisible by it.
+memory. \texttt{Parallel Mesh Modulo} (integer) loads the mesh partitioned into
+that many pieces and maps the MPI processes cyclically onto those partition
+files, offsetting the global node and element numbering between groups; the
+number of MPI processes must be divisible by it. It is required, for example,
+by internal mesh extrusion in parallel when \texttt{Single Mesh} is not used.
 
 To compile with Zoltan you need to enable it in the CMake configuration
 \ttbegin
@@ -440,7 +452,7 @@ by PMIS using the interior C-points generated as its first independent set)\\
 \sifitem{BoomerAMG Cycle Type}{Integer} For a V-cycle (default) give the value \texttt{1} for a W-cycle \texttt{2}
 \sifitem{BoomerAMG Num Functions}{Integer} has to be equal to the value given in \texttt{Variable DOFs}
 \sifitem{BoomerAMG Strong Threshold}{Real} strength threshold for the coarsening (default \texttt{0.25})
-\sifitem{Hypre Assemble Row By Row}{Logical} Assemble the matrix into Hypre row by row. This is slower but can be useful with very large matrices.
+\sifitem{Hypre Assemble Row By Row}{Logical} Assemble the matrix into Hypre row by row instead of in one local block. The default block assembly is faster; use this if the bulk assembly overflows for very large matrices.
 \sifend
 The defaults are \texttt{BoomerAMG Relax Type = 3},
 \texttt{BoomerAMG Coarsen Type = 0}, \texttt{BoomerAMG Num Sweeps = 1},
@@ -462,9 +474,9 @@ Pardiso can be linked in, and \texttt{cpardiso} provides a cluster version of
 Pardiso. The default direct method is \texttt{banded}, which is not intended for
 large parallel problems.
 
-There are certain limits what comes to memory consumption, as for the time being the analysis phase is done
-on a master process. As a rule of thumb, about 100k elements distributed on a quad core machine with 2 Gb
-of memory per process still works, but does not work fast. 
+There are no fixed size limits, but the memory required for the factors can be
+large and depends strongly on the problem size and ordering, as with any direct
+solver.
 
 MUMPS is invoked by choosing \texttt{Linear System Solver = Direct} in combination with
 \texttt{Linear System Direct Method = Mumps}. A typical call could hence simply read like this:
@@ -480,7 +492,8 @@ End
 
 The method name \texttt{mumps} is the distributed parallel direct solver. It
 uses a distributed matrix and a distributed solution, and with MUMPS 5.3 or
-newer and \texttt{HAVE\_MUMPS\_DIST\_RHS} it also uses a distributed right-hand
+newer and the \texttt{HAVE\_MUMPS\_DIST\_RHS} build flag (controlled by the CMake
+option \texttt{ELMER\_MUMPS\_DIST\_RHS}) it also uses a distributed right-hand
 side. The variant \texttt{mumpslocal} is a partition-local solver: each rank
 runs a separate MUMPS instance with \texttt{MPI\_COMM\_SELF} and centralized
 matrix and solution data. It is intended for local/block solves, not as a
@@ -518,19 +531,22 @@ The results of each partition are written as separate \texttt{.vtu} files and
 a single \texttt{.pvtu} file which is a wrapper for the parallel pieces. With
 $N=4$ the files are named
 \ttbegin
-parallelrun_4np0.vtu
 parallelrun_4np1.vtu
 parallelrun_4np2.vtu
 parallelrun_4np3.vtu
-parallelrun_4np.pvtu
+parallelrun_4np4.vtu
+parallelrun.pvtu
 \ttend
-where the last file is the \texttt{.pvtu} wrapper. When using \texttt{ParaView},
-it suffices to open the wrapper file and proceed with the visualization in the
+where the last file is the \texttt{.pvtu} wrapper. Setting
+\texttt{Partition Numbering = Logical True} adds the \texttt{\_4np} suffix to
+the wrapper (and \texttt{.pvd}) name as well. When using \texttt{ParaView}, it
+suffices to open the wrapper file and proceed with the visualization in the
 standard manner.
 
-For backward compatibility, a \texttt{Post File} ending in \texttt{.vtu} in the
-Simulation section still creates an internal VTU output solver. This shortcut
-does not accept other formats.
+For backward compatibility, a \texttt{Post File} in the Simulation section
+whose name contains \texttt{.vtu} (normally ending in it) still creates an
+internal VTU output solver. This shortcut does not accept other formats; other
+\texttt{Post File} names produce ElmerPost-format output.
 
 The native Elmer result format is written by \texttt{Output File} in the
 Simulation section. For example
@@ -558,6 +574,24 @@ serial runs. Communication between processes is being taken care of within the b
 such that the single solver does not really "see" anything from the parallel environment it is running on.
 In special cases a few lines of code might be necessary to deal with differences imposed by parallel runs.
 Those are explained in section \ref{parallel:UDF}.% of chapter \ref{parallel}.
+
+Some partitions may contain no active elements for a solver, for example when
+the solver is active only on a subset of the mesh or when halo-only partitions
+are skipped with \texttt{Skip Halo Only Partitions}. ElmerSolver does not call
+the normal solver procedure on such passive partitions. If the solver creates
+variables inside its main procedure rather than in its \texttt{\_init}
+procedure, those variables can be missing on the passive partitions (for
+example breaking VTU output). A solver may therefore provide a companion
+procedure whose name is obtained by appending \texttt{\_passive} to the
+\texttt{Procedure} name; ElmerSolver calls it on passive partitions so that it
+can allocate matching dummy variables. The port solver currently provides such
+a procedure (\texttt{EMPortSolver\_passive}).
+
+Element definitions of the form \texttt{Element = n:k} with \texttt{k > 1}
+(multiple nodal DOFs per node) are accounted for in the parallel matrix
+numbering. The \texttt{Port Mode Projection} feature of the vector Helmholtz
+solver is available in parallel with its default augmented formulation;
+\texttt{Port Mode Projection Augmented = False} is available in serial only.
 %-----------------------------------------------
 %\subsection{Paraview\label{parallel:postprocessing:Paraview}}
 
