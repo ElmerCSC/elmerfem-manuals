@@ -54,10 +54,10 @@ files themselves for more details.
 All the  equation solvers in Elmer have the following common interface
 \ttbegin
 SUBROUTINE PoissonSolver( Model, Solver, dt, TransientSimulation )
-  USE SolverUtils
+  USE DefUtils
 
-  TYPE(Model) :: Model
-  TYPE(Solver_t), POINTER :: Solver
+  TYPE(Model_t) :: Model
+  TYPE(Solver_t) :: Solver
   REAL(KIND=dp) :: dt
   LOGICAL :: TransientSimulation
 
@@ -81,52 +81,52 @@ where the first string in the right hand side is the file name of the compiled
 code, and second argument is the name of the subroutine to look for in the given file.
 
 In the Solver section one also gives the name of the field variable
-(here Poisson) and the DOFs/node (here 1).
+(here Potential) and the DOFs/node (here 1).
 
 The basic duty of the equation solver is to solve one or more field variables inside
 the time progressing- or steady state iteration-loop of ElmerSolver.  Here we use
-FEM to discretize the Poisson equation and finally solve the equation by calling
-ElmerSolver utility SolveSystem.
+FEM to discretize the Poisson equation and finally solve the linear system with the
+default solver utilities.
 
-The solution progresses the following way:
+The solution in {\tt Poisson.f90} progresses the following way:
 
 \begin{itemize}
-\item Get the space for variables and temporaries from ElmerSolver and compiler.
-The matrix structure and space for solution and RHS vector have already been
-allocated for you before you enter the equation solver.
-
-The matrix is of type Matrix\_t and may be obtained from the arguments as
+\item The system matrix and vectors have already been allocated before the
+equation solver is entered. In the example the assembly is initialized with
+\ttbegin
+CALL DefaultInitialize()
+\ttend
+At a lower level the same is done with
+{\tt InitializeToZero(StiffMatrix,ForceVector)}. The matrix is of type
+Matrix\_t and may be obtained as
 \ttbegin
 TYPE(Matrix_t), POINTER :: StiffMatrix
 StiffMatrix => Solver % Matrix
 \ttend
 Usually one doesn't need to know the internal storage scheme or the fields
 of the Matrix type, but one just passes this pointer further to ElmerSolver
-utility routines.
-
-Similarly, the force vector may be accessed as follows:
+utility routines. The force vector is obtained as
 \ttbegin
 REAL(KIND=dp), POINTER :: ForceVector(:)
 ForceVector => StiffMatrix % RHS
 \ttend
 
-The solution vector is obtainable similarly
+The solution is stored in the {\tt Variable\_t} structure
 \ttbegin
 TYPE(Variable_t), POINTER :: Solution
 Solution => Solver % Variable
 \ttend
-
-The Variable\_t structure contains the following fields
+which contains, for example, the following fields
 \begin{itemize}
 \item DOFs: the number of degrees of freedom for one node. This value is for
-information only and should'nt be modified.
+information only and should not be modified.
 \item Perm: an integer array that is nonzero for nodes that belong
-to computational volume for this equation. The entry $Perm(i)$ holds
+to the computational volume for this equation. The entry $Perm(i)$ holds
 the index of the global matrix row  (for 1 DOF) for nodal point i.
-This array  should'nt be modified by the equation solver.
-\item Values: Space for the solution vector values.
+This array  should not be modified by the equation solver.
+\item Values: space for the solution vector values.
 Note that the values
-are ordered the same way as the matrix rows, .i.e. the value of Potential at node
+are ordered the same way as the matrix rows, {\em i.e.} the value of Potential at node
 n is stored at
 \ttbegin
   val = Solution % Values( Solution % Perm(n) )
@@ -134,35 +134,31 @@ n is stored at
 \end{itemize}
 
 
-\item Initialize the global system to zero. Calling the utility routing
-\ttbegin
-CALL InitializeToZero( StiffMatrix, ForceVector )
-\ttend
-is usually enough.
-
-
-\item Go trough the elements for which this equation is to 
+\item Go through the elements for which this equation is to
 be solved, get the elemental matrices and vectors and add them to
 the global system:
 
 \ttbegin
-DO i=1,Solver % NumberOfActiveElements
-   CurrentElement => Solver % Mesh % Elements( Solver % ActiveElements(i) )
-      ...
-   CALL LocalMatrix( ... )
-   CALL UpdateGlobalEquations( ... )
+DO t=1,Solver % NumberOfActiveElements
+   Element => GetActiveElement(t)
+   n = GetElementNOFNodes()
+
+   BodyForce => GetBodyForce()
+   IF ( ASSOCIATED(BodyForce) ) &
+      Load(1:n) = GetReal( BodyForce, 'Source', Found )
+
+   CALL LocalMatrix( STIFF, FORCE, LOAD, Element, n )
+   CALL DefaultUpdateEquations( STIFF, FORCE )
 END DO
-CALL FinishAssembly( ... )
+CALL DefaultFinishAssembly()
 \ttend
 
+The lower-level alternatives to the two last calls are
+{\tt UpdateGlobalEquations} and {\tt FinishAssembly}.
+
 Here the LocalMatrix is your own subroutine computing elemental matrices and vectors.
-In the example code LocalMatrix uses three routines from ElmerSolver utilities. The function 
-\ttbegin
-  dim = CoordinateSystemDimension()
-\ttend
-returns the dimension of the current coordinate system, i.e. the return value is 
-1, 2 or 3 depending on the input file setting of keyword "Coordinate System". The function
-GaussPoints returns structure containing the integration point local coordinates and weights
+It first reads the element nodes with {\tt GetElementNodes}. The function
+GaussPoints returns a structure containing the integration point local coordinates and weights
 \ttbegin
   TYPE(GaussIntegrationPoints_t) :: IntegStuff
   IntegStuff = GaussPoints( Element )
@@ -197,10 +193,18 @@ element defined by structures Element and Nodes.
 
 Refer to the code for more details.
 
-\item Set boundary conditions. Here only dirichlet boundary conditions are used. These
-may be set by using the utility routine SetDirichletBoundaries.
+\item Set boundary conditions. Here only Dirichlet boundary conditions are used.
+In the example these are applied with
+\ttbegin
+CALL DefaultDirichletBCs()
+\ttend
+The lower-level alternative is {\tt SetDirichletBoundaries}.
 
-\item Solve the system by calling utility routine SolveSystem.
+\item Solve the system and return the change norm with
+\ttbegin
+Norm = DefaultSolve()
+\ttend
+The lower-level alternative is {\tt SolveSystem}.
 \end{itemize}
 
 
