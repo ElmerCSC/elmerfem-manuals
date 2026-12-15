@@ -22,16 +22,18 @@ MATC may also be used in the command window of the discontinued ElmerPost progra
 \section{Running MATC}
 
 The stand-alone \texttt{matc} program reads statements from standard input and
-prints the value of each expression that is not an explicit assignment. It may
+prints the result of each expression that is not an explicit assignment. It may
 also be given a script file:
 \begin{verbatim}
 matc input.mc
 matc < input.mc
 \end{verbatim}
 With a file argument the statements are read from that file; without one they
-are read from standard input. A run terminates at end-of-file or when a
-\texttt{quit} or \texttt{exit} command is executed. The quit command may also
-appear in a semicolon-separated statement, for example \texttt{x = 1; quit}.
+are read from standard input. If a file named \texttt{mc.ini} exists in the
+current directory, it is executed at startup. A run terminates at end-of-file
+or when a \texttt{quit} or \texttt{exit} command is executed. The quit command
+may also appear in a semicolon-separated statement, for example
+\texttt{x = 1; quit}.
 %
 \begin{verbatim}
 x = 2
@@ -63,7 +65,7 @@ operating system and its standard output is printed. For example,
 \item[\texttt{then}] The keyword \texttt{then} may optionally follow the
 condition of an \texttt{if} statement.
 \item[String escapes] Strings enclosed in double quotes recognise
-\texttt{\textbackslash n} (carriage return and newline),
+\texttt{\textbackslash n} (carriage return followed by newline),
 \texttt{\textbackslash t}, \texttt{\textbackslash v},
 \texttt{\textbackslash b}, \texttt{\textbackslash r},
 \texttt{\textbackslash f}, \texttt{\textbackslash e} (escape) and
@@ -108,14 +110,14 @@ Yet one example of creating a variable (or affecting its values) is
 Its elements are 1 2 3 4 1 2 3 4 1 2.
 The example shows that you don't have to give the row index if it's zero, and that when scanning for values for elements, the values end, they are repeated from the beginning. 
 
-A row vector may also be built by concatenating existing row vectors with
-white space. If \texttt{a} and \texttt{b} are row vectors of the same
-height, then
+Expressions separated by white space are concatenated into a single row vector.
+For example, if \texttt{a} and \texttt{b} are row vectors, then
 \[
   c = a\ b
 \]
-appends \texttt{b} to \texttt{a}. Numeric literals can be concatenated in
-the same way, so \texttt{x = 1 2 3} creates a $1 \times 3$ matrix.
+appends \texttt{b} to \texttt{a}; matrices with several rows are flattened in
+row-major order. Numeric literals can be concatenated in the same way, so
+\texttt{x = 1 2 3} creates a $1 \times 3$ matrix.
 
 Size of the variables are dynamic. If variable $x$ is non-existent the statement 
 \[
@@ -273,8 +275,8 @@ SEE ALSO: fread, matcvt.
 \ttitem{r = eval(str)}
 Evaluate the content of the string \texttt{str}. Another form of this command
 is \texttt{@str}. Variables created or updated by the evaluated expression
-remain available afterwards. Use \texttt{source} to execute a file whose
-definitions should persist.
+remain available afterwards. Use \texttt{source} to execute statements from a
+file.
 
 \ttitem{source("name")}
 Execute commands from file given name. The file name must be a string. 
@@ -283,7 +285,7 @@ Execute commands from file given name. The file name must be a string.
 First form of the command gives list of available commands. Second form gives help on a specific routine; the routine name must be a string. 
 
 \ttitem{r = fread(fp,n)}
-Read n bytes from file given by fp. File pointer fp should have been obtained from a call to fopen or freopen, or be the standard input file stdin. Data is returned as function value. The byte count should be a multiple of the size of a double: the result has \texttt{ceil(n/8)} elements, and a non-multiple leaves the tail of the last element uninitialised. \\
+Read n bytes from file given by fp. File pointer fp should have been obtained from a call to fopen or freopen, or be the standard input file stdin. Data is returned as function value. The result has \texttt{ceil(n/8)} elements (one element per eight bytes); if n is not a multiple of 8, the remaining bytes of the last element are zero. \\
 SEE ALSO: fopen,freopen,fgets,fscanf,matcvt,cvtmat. 
 
 \ttitem{vec = fscanf(fp,fmt)}
@@ -310,8 +312,8 @@ Write string str to file fp. File pointer fp should have been obtained from a ca
 Open file given name and access mode. The most usual modes are ''r'' for reading and ''w'' for writing. Return value fp is used in functions reading and writing the file. \\
 SEE ALSO: freopen. 
 
-\ttitem{fp = freopen(fp,name,mode)} 
-Reopen file given previous file pointer, name and access mode. The most usual modes are ''r'' for reading and ''w'' for writing. Return value fp is used in functions reading and writing the file. \\
+\ttitem{freopen(fp,name,mode)}
+Reopen file given previous file pointer, name and access mode. The most usual modes are ''r'' for reading and ''w'' for writing. The reopened file is assigned a free file number, normally the previous one; the function has no return value. \\
 SEE ALSO: fopen. 
 
 \ttitem{fclose(fp) }
@@ -404,14 +406,16 @@ written without parentheses.
 %
 \ttitem{format(precision[, mode])}
 Set the number of significant digits used when printing values in MATC.
-The initial value is 3. The optional second argument is the string
-\texttt{"input"} or \texttt{"rowform"}. With \texttt{"input"} the output is
-printed in a form that can be read back by MATC (the size is included);
-with \texttt{"rowform"} each row is printed on a single line.
+The initial value is 3; values outside 1--19 are ignored. The optional second
+argument is the string \texttt{"input"} or \texttt{"rowform"}. With
+\texttt{"input"} the size is included and the output can be read back using
+\texttt{source}; with \texttt{"rowform"} each row is printed on a single
+line.
 %
 \ttitem{quit}
 \ttitem{exit}
-Terminate the MATC program.
+Terminate the stand-alone MATC program; in embedded use the current evaluation
+stops.
 \sifend
 
 
@@ -521,28 +525,26 @@ ggetmatrix gsetmatrix gperspective gc3d gc3dlevels
 
 \section{Library interface}
 
-MATC may be embedded in another program. The public entry points
-\texttt{mtc\_init}, \texttt{mtc\_compile}, \texttt{mtc\_eval},
-\texttt{mtc\_free\_compiled}, \texttt{mtc\_set\_real\_array} and
-\texttt{mtc\_domath} are declared in \texttt{elmer/fnames.h}. All of the
-following are implemented in \texttt{matc.c}:
-\begin{description}
-\item[\texttt{void mtc\_init(FILE *in, FILE *out, FILE *err)}] Initialise
-the interpreter and bind its input, output and error streams.
-\item[\texttt{void *mtc\_compile(char *str)}] Compile one or more MATC
-statements and return an opaque handle, or \texttt{NULL} on error.
-\item[\texttt{char *mtc\_eval(void *handle)}] Evaluate a compiled handle and
-return the text that MATC would print.
-\item[\texttt{void mtc\_free\_compiled(void *handle)}] Release a handle
-created by \texttt{mtc\_compile}.
-\item[\texttt{void mtc\_set\_real\_array(const char *name, double *values,
-int n)}] Create or update a real $1 \times n$ variable directly, bypassing
-the parser. This is the fast path for feeding changing data into a compiled
-expression.
-\item[\texttt{char *mtc\_domath(const char *str)}] Evaluate a string in the
-current interpreter and return the result as a string. This is the entry
-point used by ElmerGrid.
-\end{description}
+MATC may be embedded in another program. Its public entry points are declared
+in \texttt{elmer/fnames.h}; all of the following are implemented in
+\texttt{matc.c}:
+\sifbegin
+\ttitem{void mtc\_init(FILE *in, FILE *out, FILE *err)}
+Initialise the interpreter and bind its input, output and error streams.
+\ttitem{void *mtc\_compile(char *str)}
+Compile one or more MATC statements and return an opaque handle, or
+\texttt{NULL} on error.
+\ttitem{char *mtc\_eval(void *handle)}
+Evaluate a compiled handle and return the text that MATC would print.
+\ttitem{void mtc\_free\_compiled(void *handle)}
+Release a handle created by \texttt{mtc\_compile}.
+\ttitem{void mtc\_set\_real\_array(const char *name, double *values, int n)}
+Create or update a real $1 \times n$ variable directly, bypassing the parser.
+This is the fast path for feeding changing data into a compiled expression.
+\ttitem{char *mtc\_domath(const char *str)}
+Evaluate a string in the current interpreter and return the result as a
+string. This is the entry point used by ElmerGrid.
+\sifend
 The caller is responsible for calling \texttt{mtc\_init} before any other
 function. A typical loop compiles the expression once with
 \texttt{mtc\_compile}, updates its inputs with \texttt{mtc\_set\_real\_array}
