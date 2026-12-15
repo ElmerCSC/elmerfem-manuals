@@ -37,28 +37,30 @@ These keywords are located in the Solver section of each solver, if required at 
 \sifbegin
 \sifitem{Nonlinear System Convergence Measure}{String} 
 The change of solution between two consecutive iterations may be estimated by a number 
-of different measures which are invoked by values \texttt{norm}, \texttt{solution} and
-\texttt{residual}. The default way of checking for convergence is to test the 
-change of norm
+of different measures which are invoked by values \texttt{norm}, \texttt{solution},
+\texttt{residual} and \texttt{linear system residual}. The default way of checking for
+convergence is to test the change of norm, i.e.\ the value \texttt{norm}.
 \begin{equation}
   \delta =  2*||u_i|-|u_{i-1}|| / (|u_i|+|u_{i-1}|).
 \end{equation}
 This measure is rather liberal since the norm of two solutions may be the same
 even though the solutions would not. Therefore it is often desirable to look at the 
-norm of change,
+norm of change (the value \texttt{solution}),
 \begin{equation}
   \delta = 2*|u_i-u_{i-1}| / (|u_i|+|u_{i-1}|).
 \end{equation}
-The third choice is to use a backward norm of the residual 
+The third choice, \texttt{residual}, is to use a backward norm of the residual 
 where the old solution is used with the new
 matrix. 
 \begin{equation}
   \delta = |Ax_{i-1}-b| / |b|.
 \end{equation}
 In the current implementation this norm lags one step behind and therefore always 
-performs one extra iteration.
+performs one extra iteration. Finally, \texttt{linear system residual} uses the current
+linear-system residual $b-Ax$, with the current right-hand side and iterate, instead of
+the lagged one.
 %
-\sifitem{Nonlinear System Norm Degree}{Integer}
+\sifitem{Nonlinear System Norm Degree}{Integer [2]}
 The choice of norms used in the evaluation of the convergence measures is not self evident.
 The default is the $L2$ norm. This keyword may be used to replace this by $Ln$ norm 
 where value $n=0$ corresponds to the infinity (i.e. maximum) norm.
@@ -67,23 +69,44 @@ where value $n=0$ corresponds to the infinity (i.e. maximum) norm.
 For vector valued field variables by default all components are used in the computation of
 the norm. However, sometimes it may be desirable only to use some of them. This keyword 
 may be used to give the number of components used in the evaluation. For example, in the 
-Navier-Stokes equations the norm is only taken in respect to the velocity components while 
-pressure is omitted.
+Navier-Stokes equations the norm is only taken in respect to the velocity components while
+pressure is omitted. The first \texttt{n} components are used.
+%
+\sifitem{Nonlinear System Norm Components}{Integer array}
+Gives the explicit list of components used in the norm, e.g.\ \texttt{1 2 3}. Takes
+precedence over \texttt{Nonlinear System Norm Dofs}.
+%
+\sifitem{Nonlinear System Nodal Norm}{Logical [False]}
+Evaluate the norm from the nodal values instead of the raw unknown vector. This is useful
+when the unknown vector contains constraint or other extra degrees of freedom.
+%
+\sifitem{Nonlinear System Consistent Norm}{Logical [False]}
+In parallel runs, count each shared degree of freedom only once using the mesh or matrix
+owner information, so that the norm does not depend on the partitioning. Ignored with a
+message if owner information is not available for all values.
 %
 \sifitem{Nonlinear System Convergence Absolute}{Logical}
 This keyword may be used to enforce absolute convergence measures rather than relative. 
-The default is \texttt{False}.
+The default is \texttt{False}. The legacy name \texttt{Use Absolute Norm for Convergence}
+is accepted as a fallback.
 %
 \sifitem{Nonlinear System Convergence Tolerance}{Real} 
 \index{Convergence Tolerance}
 This keyword gives a criterion to
 terminate the nonlinear iteration after the relative change of the norm of the field variable
 between two consecutive iterations is small enough $\delta < \epsilon$,
-where $\epsilon$ is the value given with this keyword.
+where $\epsilon$ is the value given with this keyword. If it is not given, no convergence
+test on the change is made.
 %
 \sifitem{Nonlinear System Max Iterations}{Integer}
 The maximum number of nonlinear iterations the
 solver is allowed to do.
+%
+\sifitem{Nonlinear System Min Iterations}{Integer [0]}
+The minimum number of nonlinear iterations after the iteration has been marked diverged
+(\texttt{NonlinConverged = 2}) or terminated by the exit condition
+(\texttt{NonlinConverged = 3}). The minimum is not applied after a normal convergence
+(\texttt{NonlinConverged = 1}), so it does not force extra iterations after convergence.
 %
 \sifitem{Nonlinear System Newton After Iterations}{Integer} 
 Change the nonlinear solver type to
@@ -115,6 +138,44 @@ $$
 where $\lambda$ is the factor given with this keyword. The default value for the relaxation factor
 is unity. 
 %
+\sifitem{Nonlinear System Relaxation Before}{Logical [True]}
+Apply the relaxation to the solution before the linear solve instead of after it. This avoids
+the extra nonlinear iteration otherwise needed to propagate the relaxed values.
+%
+\sifitem{Nonlinear System Relaxation After}{Integer}
+Relaxation is disabled while the nonlinear iteration index is at most this value; it starts on
+the following iteration.
+%
+\sifitem{Nonlinear System Aitken Relaxation}{Logical [False]}
+Use Aitken dynamic relaxation. The relaxation factor is then updated from the previous
+changes instead of being the constant given by \texttt{Nonlinear System Relaxation Factor}.
+The update is controlled by the \texttt{Aitken Relaxation Factor} keywords below; they are
+shared with \texttt{Steady State Aitken Relaxation}.
+%
+\sifitem{Aitken Relaxation Factor After Iterations}{Integer [1]}
+The Aitken factor is updated only once the iteration index exceeds this value. With the
+default it is updated from the second iteration on.
+%
+\sifitem{Aitken Relaxation Component}{Integer}
+For a vector-valued variable with more than one component, the component used in the Aitken
+update. The default 0 uses all components.
+%
+\sifitem{Aitken Relaxation Factor Relaxation}{Real}
+Smoothing factor $s$ between the suggested and previous factor:
+$r_{\mathrm{new}} = s\,r_{\mathrm{suggested}} + (1-s)\,r_{\mathrm{old}}$.
+%
+\sifitem{Aitken Relaxation Factor Minimum}{Real}
+Lower bound for the updated Aitken relaxation factor.
+%
+\sifitem{Aitken Relaxation Factor Maximum}{Real}
+Upper bound for the updated Aitken relaxation factor.
+%
+\sifitem{Aitken Relaxation Factor Increase}{Real}
+Maximum relative increase of the Aitken relaxation factor compared to its previous value.
+%
+\sifitem{Aitken Relaxation Factor Decrease}{Real}
+Maximum relative decrease of the Aitken relaxation factor compared to its previous value.
+%
 \sifitem{Nonlinear System Convergence Without Constraints}{Logical}
 This keyword may be used to study the convergence and norms of a constrained system
 without considering the constraints. This means that Lagrange multipliers will not be accounted
@@ -124,6 +185,57 @@ for when studying convergence.
 This keyword gives a limit for the norm when the nonlinear iteration
 is deemed to have diverged. Otherwise the code could just go on for a long time
 even though the end-user knows that the iteration has diverged. 
+%
+\sifitem{Nonlinear System Abort Not Converged}{Logical [False]}
+If \texttt{True}, stop the simulation with a fatal error when the maximum number of nonlinear
+iterations is reached without meeting the convergence tolerance.
+%
+\sifitem{Nonlinear System Abort Diverged}{Logical [False]}
+If \texttt{True}, stop the simulation with a fatal error when the divergence limit is exceeded.
+Otherwise the iteration is marked diverged (which may trigger adaptive time stepping or
+convergence control).
+%
+\sifitem{Nonlinear System Exit Condition}{Real}
+If given a positive value, the nonlinear iteration is declared finished by the exit condition
+(\texttt{NonlinConverged = 3}) regardless of the change; \texttt{Nonlinear System Min Iterations}
+is still enforced. This is a switch used by special solvers, not a tolerance compared against
+the change.
+%
+\sifitem{Nonlinear System Set Average Solution}{Logical [False]}
+In steady-state solves, after the nonlinear iteration, shift the solution so that its mean equals
+\texttt{Average Solution Value} (default 0). \texttt{Average Solution Weight Variable} may
+give a nodal weight field. In transient solves the corresponding keyword is
+\texttt{Linear System Set Average Solution}. Serial runs only; the solver stops in parallel if
+active.
+%
+\sifitem{Nonlinear System Acceleration}{Logical [False]}
+Use Anderson acceleration for the nonlinear iteration. The acceleration is built from the
+latest iterates and may also be used to generate the initial guess of the linear solver.
+%
+\sifitem{Nonlinear System Acceleration Interval}{Integer [0]}
+Number of previous iterates used in the Anderson acceleration. At least one of this and
+\texttt{Linear System Acceleration Interval} must be positive when acceleration is active.
+%
+\sifitem{Nonlinear System Acceleration Relaxation}{Real}
+If present, enables relaxed Anderson mixing: the acceleration is applied after each linear solve
+and the result is blended with the current iterate by this factor. With only one history vector
+this reduces to classical relaxation with this factor. If the keyword is absent, pure Anderson
+acceleration is performed periodically.
+%
+\sifitem{Nonlinear System Acceleration First Iteration}{Integer}
+Minimum number of history vectors before the acceleration is applied (acceleration is skipped
+while the available basis is smaller than this value).
+%
+\sifitem{Nonlinear System Acceleration Scaled}{Logical [False]}
+Perform the acceleration in the scaled linear system instead of the physical one.
+%
+\sifitem{Nonlinear System Acceleration Keep Vectors}{Logical [False]}
+Keep the acceleration basis between calls instead of restarting it.
+%
+\sifitem{Nonlinear System Compute Change in Scaled System}{Logical [False]}
+Compute the nonlinear change from the scaled linear system. With
+\texttt{Linear System FCT = True} the request is ignored with a warning and the change
+is computed in the physical system.
 \sifend
 
 
@@ -134,13 +246,24 @@ reference value for the current solution $u_i$ is the last converged value of th
 before starting a new loosely coupled iteration cycle. Otherwise the explanations given above are valid.
 \sifbegin
 \sifitemnt{Steady State Convergence Measure}{String} 
-\sifitemnt{Steady State Norm Degree}{Integer}
-\sifitemnt{Steady State Norm Dofs}{Integer}
 \sifitemnt{Steady State Convergence Tolerance}{Real}
 \sifitemnt{Steady State Convergence Absolute}{Logical}
 \sifitemnt{Steady State Relaxation Factor}{Real}
+\sifitemnt{Steady State Relaxation Before}{Logical}
+\sifitemnt{Steady State Relaxation After}{Integer}
+\sifitemnt{Steady State Aitken Relaxation}{Logical}
+\sifitemnt{Steady State Nodal Norm}{Logical}
 \sifitemnt{Steady State Divergence Limit}{Real} 
-\sifend 
+\sifitemnt{Steady State Exit Condition}{Real}
+\sifend
+There are no \texttt{Steady State Norm Degree}, \texttt{Norm Dofs} or
+\texttt{Norm Components} keywords; the norm settings of the nonlinear system are used in the
+steady-state convergence check as well. Likewise the steady-state average solution is
+controlled by \texttt{Nonlinear System Set Average Solution}. There are no
+\texttt{Steady State Abort Not Converged} or \texttt{Steady State Abort Diverged} keywords:
+exceeding the steady-state divergence limit only marks the iteration diverged. The
+\texttt{Steady State Min Iterations} keyword is described below with the other
+Simulation-section keywords. 
 Additionally these keywords are located in the \texttt{Simulation} section
 of the command file.
 \sifbegin
