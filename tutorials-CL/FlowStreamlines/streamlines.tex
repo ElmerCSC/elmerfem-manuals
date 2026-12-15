@@ -6,7 +6,8 @@
 \modinfo{Dimensions}{2D}
 
 \subsection*{Case definition}
-The case definition is the same as in the incompressible flow passing a step.
+The geometry is a two-dimensional channel with a backward-facing step.
+The flow enters from the left and leaves through the outlet on the right.
 The mathematical definition of the stream function $\psi$ is
 \begin{equation}
 u \, = \, \frac{\partial \psi}{\partial y} \, , \quad
@@ -137,12 +138,11 @@ Solver 2
 End  
 \ttend
 Finally we give the boundary conditions.
-The condition 1 is for the lower and upper side of the step 
-($\Gamma_1$,$\Gamma_2$,$\Gamma_3$,$\Gamma_5$ in case definition).
-Here both velocities are zero.
-The condition 2 is for the output edge ($\Gamma_4$). Here vertical velocity is zero. 
-The condition 3 is for the input edge ($\Gamma_6$). Here horizontal velocity is 1 and 
-vertical velocity is zero.
+Boundary condition 1 is applied to the solid walls of the step (boundary 1).
+Here both velocity components are zero.
+Boundary condition 2 is the outlet (boundary 2), where the vertical velocity is zero.
+Boundary condition 3 is the inlet (boundary 3), where the horizontal velocity is 1 and
+the vertical velocity is zero.
 \ttbegin
 Boundary Condition 1
   Target Boundaries = 1
