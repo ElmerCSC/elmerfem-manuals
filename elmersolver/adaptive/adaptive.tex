@@ -162,15 +162,17 @@ false. The keyword is read by the individual solver, so not every solver
 supports it.
 
 \sifitem{Adaptive Remesh}{Logical} If set to true, then a complete
-remeshing is performed after error estimation using an external mesh generator.
-The new mesh density is written in file ``bgmesh.nodes'' (or in a Gmsh
-background mesh if \texttt{Adaptive Remesh Use Gmsh} is set). If set to false,
-the built-in splitting strategy is applied to perform the refinements.
-The default is false.
+remeshing is performed after error estimation using an external mesh generator,
+or the MMG library when \texttt{Adaptive Remesh Use MMG} is set.
+For the external generator the new mesh density is written in file
+``bgmesh.nodes'' (or in a Gmsh background mesh if
+\texttt{Adaptive Remesh Use Gmsh} is set). If set to false, the built-in
+splitting strategy is applied to perform the refinements. The default is false.
 
 \sifitem{Adaptive Remesh Use MMG}{Logical} If set to true, remeshing is done
 with the MMG library instead of an external program. This requires that Elmer
 was compiled with MMG support; otherwise the run stops with an error.
+In parallel, 2D MMG remeshing is not available and stops with a fatal error.
 
 \sifitem{Adaptive Remesh Use Gmsh}{Logical} If set to true, write the
 background mesh in Gmsh format instead of the point-cloud \texttt{bgmesh.nodes}
@@ -180,18 +182,23 @@ file. A \texttt{Mesh Command} must then be given.
 the Gmsh background mesh in \texttt{.pos} format; otherwise a \texttt{.msh}
 file is written.
 
-\sifitem{Adaptive Remesh Serial}{Logical} If set to true, perform the
-external remeshing on one process and distribute the result afterwards.
+\sifitem{Adaptive Remesh Serial}{Logical [False]} Used only by the parallel 3D
+MMG remeshing path. If set to true, the mesh is gathered on one process,
+remeshed serially with MMG3D, and partitioned and redistributed afterwards.
 
-\sifitem{Adaptive Remesh Owner}{Integer} In parallel, select the process that
-owns the external remeshing step.
+\sifitem{Adaptive Remesh Owner}{Integer [0]} Used together with
+\texttt{Adaptive Remesh Serial}; the zero-based index of the process that
+performs the serial MMG3D remesh.
 
-\sifitem{Adaptive Scale Coordinates for MMG}{Logical} If set to true, scale
-the coordinates passed to MMG so that the anisotropic metric is consistent
-with the coordinate scaling.
+\sifitem{Adaptive Scale Coordinates for MMG}{Logical [False]} Used in the
+parallel distributed 3D MMG remeshing path (when \texttt{Adaptive Remesh
+Serial} is false). If set to true, the mesh coordinates and the metric are
+scaled together before remeshing so that the anisotropic metric is consistent,
+and scaled back afterwards.
 
-\sifitem{Adaptive Rebalance}{Logical [True]} If set to true, rebalance the
-mesh after adaptive remeshing in parallel.
+\sifitem{Adaptive Rebalance}{Logical [True]} Used after parallel distributed 3D
+MMG remeshing (when \texttt{Adaptive Remesh Serial} is false). If set to true,
+the remeshed mesh is rebalanced with Zoltan before being redistributed.
 
 \sifitem{Mesh Command}{String} The command used to run the external mesh
 generator. If this is not given, the legacy \texttt{Mesh2D} or \texttt{Mesh3D}
@@ -233,28 +240,31 @@ the adaptive solution process. The default is 3.0.
 \sifitem{Adaptive Coarsening}{Logical [True]} If set to false, the adaptive
 mesh is only refined and never coarsened.
 
-\sifitem{Adaptive Min Depth}{Integer} Minimum adaptive depth before the
-convergence test is applied. The default is zero.
+\sifitem{Adaptive Min Depth}{Integer} The convergence test is applied only
+when the current adaptive depth exceeds this value. The default is zero, so
+the coarsest mesh is always refined at least once.
 
 \sifitem{Adaptive Max Depth}{Integer} Maximum adaptive depth. When the
 current depth exceeds this value, the mesh is marked finished and no further
-refinement is done.
+refinement is done. If the keyword is not given, no maximum depth is imposed.
 
 \sifitem{Adaptive Interpolate}{Logical [True]} If set to true, the solution
 is interpolated from the old mesh to the new mesh. Interpolation is relatively
 expensive in parallel, but disabling it may lose the solution history.
 
-\sifitem{Adaptive Output}{Logical} If set to true, the adaptive fields
-\texttt{Hvalue}, \texttt{hConvergence}, \texttt{perror}, \texttt{eRef} and
-\texttt{hRef} are marked for output.
+\sifitem{Adaptive Output}{Logical [False]} If set to true, the adaptive
+fields \texttt{Hvalue}, \texttt{hConvergence}, \texttt{<VarName>.perror},
+\texttt{<VarName>.eRef} and \texttt{hRef} are marked for output, where
+\texttt{<VarName>} is the name of the solver variable. The field
+\texttt{<VarName>.error} is created regardless and is output by default.
 
 \sifitem{Adaptive Error Histogram}{Logical} If set to true, print a histogram
 of the elementwise error indicators.
 
 \sifitem{Flux Recovery}{Logical} If set to true, use flux recovery instead of
 the residual-based estimator. This requires an \texttt{RTFlux} variable
-created by a flux solver, together with its \texttt{Material Parameter Name}
-and \texttt{Body Force Name} settings.
+created by a flux solver; the section of that solver must define
+\texttt{Material Parameter Name} and \texttt{Body Force Name}.
 
 \sifitem{Adaptive Max Error Scale}{Real [1.0]} Scale factor for the maximum
 element error in the convergence test.
@@ -266,19 +276,28 @@ global error estimate in the convergence test.
 elements exceeding the error limit. If this is not given, no outlier
 filtering is applied.
 
-\sifitem{Adaptive Use Nodal Error As Limit}{Logical} If set to true, use the
-maximum nodal error instead of the maximum element error in the convergence
-test.
+\sifitem{Adaptive Use Nodal Error As Limit}{Logical [False]} If set to true,
+use the maximum nodal error instead of the maximum element error in the
+convergence test. In the current implementation the nodal maximum is computed
+only in parallel runs; in serial this keyword should not be used because the
+value is not assigned.
 
 \sifitem{Adaptive Final Refinement}{Real} If given, perform one final
 refinement with the error limit multiplied by this value after convergence.
 
 \sifitem{Adaptive H Limit Scale}{Real [1.0]} Scale factor applied to the
-element size limit used when computing the desired mesh density.
+element size limit used when computing the desired mesh density. Used only by
+the MMG remeshing path.
 
 \sifitem{Adaptive Element Count}{Real} Desired total number of elements,
 given as a function of the adaptive iteration count. If positive, the mesh
-density is scaled to approach this count.
+density is scaled to approach this count. Used only by the MMG remeshing path.
+
+\noindent
+\texttt{Adaptive H Limit Scale} and \texttt{Adaptive Element Count} are read
+only when \texttt{Adaptive Remesh} and \texttt{Adaptive Remesh Use MMG} are
+both true; they are ignored by the built-in splitter and by the
+external-command remeshing path.
 
 \sifend
 
