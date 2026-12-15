@@ -231,8 +231,9 @@ M'_{ii} = M_{ii}\frac{\sum_i\sum_j M_{ij}}{\sum_i M_{ii}}.
 The keywords related to the adaptive time-stepping may only be given in the Simulation section
 of the solver input file. When the adaptive time-stepping strategy is used, a set of trial 
 time steps is defined using the keywords introduced above. 
-The adaptive procedure is executed for each of these trial steps. Note that
-the adaptive time-stepping is possible only in the case of the first order BDF scheme.
+The adaptive procedure is executed for each of these trial steps. It is available for
+transient runs in general; the default predictor error estimator uses BDF solution history
+and falls back to step doubling when the history is not long enough or for other methods.
 
 \sifbegin
 \sifitem{Adaptive Timestepping}{Logical [false]}
@@ -250,7 +251,8 @@ identically zero at the start do not force the step to zero.
 
 \sifitem{Adaptive Error Type}{String [predictor]}
 Selects the error estimator: {\tt predictor} (local truncation error estimated from the
-solution history, one solve per try), {\tt weighted} (weighted RMS difference of the full
+solution history, one solve per try; step doubling is used until enough BDF history is
+available and for non-BDF methods), {\tt weighted} (weighted RMS difference of the full
 step and two half steps) or {\tt norm} (relative change of the solution norms).
 
 \sifitem{Adaptive Error Measure}{Real}
@@ -269,8 +271,20 @@ is compared to the threshold value given by the {\tt Adaptive Time Error} keywor
 to determine whether the use of the current time step is 
 accepted. If several systems of field equations are solved, all the solutions must
 satisfy the similar criterion.
-If this keyword is not used, the default criterion is based on comparing 
-the norms of the solution fields. It is used by the {\tt norm} error type.
+This keyword is the primary measure for the {\tt norm} error type; if it is not used there,
+the default criterion is based on comparing the norms of the solution fields. With the
+{\tt weighted} and {\tt predictor} error types the measure is combined with the distributed
+error estimate as an additional (maximum) criterion.
+
+\sifitem{Adaptive Initial Timestep}{Real}
+Initial substep size for the weighted and predictor error types. It is clamped to the range
+between {\tt Adaptive Min Timestep} and {\tt Adaptive Max Timestep}. If it is not given, a
+small probe step may be used to determine the initial size (see {\tt Adaptive Initial Probe}).
+
+\sifitem{Adaptive Initial Probe}{Logical [True]}
+When the weighted or predictor error type starts without an initial step size, use a short
+probe step to estimate a starting step that meets {\tt Adaptive Time Error}. Setting it to
+{\tt False} starts directly from {\tt Adaptive Max Timestep}.
 
 \sifitem{Adaptive Min Timestep}{Real [1.0e-8 $\times$ max]}
 Using this keyword one can limit the subsequent division of the trial time steps 
@@ -282,35 +296,53 @@ Cap for the time step. It is read inside the per-timestep loop: if given, the ca
 that step is the smaller of this value and the current step size; if omitted, the cap is the
 current step size. It is therefore not a fixed initial-step value.
 
+\sifitem{Adaptive Timestep Request}{Real}
+Normally set by a solver during a substep to request a smaller timestep (for example from a
+UMAT; ElasticSolve uses this interface). The adaptive controller rejects the trial if the
+request is below the tried step (or its half step with step doubling) and limits the next
+step to the request.
+
 \sifitem{Adaptive Keep Smallest}{Integer [0]}
 Number of consecutive accepted steps at the reduced size after a rejection before the step
 length is allowed to grow again. With the default 0 growth is allowed immediately; with
 $n>1$ the scheme keeps the step at most at the accepted size for $n$ steps.
 
 \sifitem{Adaptive Increase Coefficient}{Real [2.0]}
-Factor by which an accepted step may be increased.
+Upper bound for the error-based step increase ({\tt weighted} and {\tt predictor} error
+types) and the fixed factor by which an accepted step is increased with the {\tt norm}
+error type.
 
 \sifitem{Adaptive Decrease Coefficient}{Real [0.5]}
-Factor by which a rejected step is decreased.
+Lower bound for the error-based step reduction ({\tt weighted} and {\tt predictor} error
+types) and the fixed factor by which a rejected step is decreased with the {\tt norm}
+error type.
 
 \sifitem{Adaptive Safety Factor}{Real [0.9]}
-Safety factor applied to the error-based step prediction.
+Safety factor applied to the error-based step prediction of the {\tt weighted} and
+{\tt predictor} error types.
 
 \sifitem{Adaptive Timestep Stretch}{Real [0.1]}
-Relative stretch allowed in the end-of-interval look-ahead: if the remaining interval is at
-most $(1+\texttt{Adaptive Timestep Stretch})$ times the wanted step (and within the solver's
-stretch limit), the step is lengthened to land exactly on the interval end instead of leaving
-a sliver. It is not a general error-based growth limit.
+Relative stretch allowed in the end-of-interval look-ahead of the {\tt weighted} and
+{\tt predictor} error types: if the remaining interval is at most
+$(1+\texttt{Adaptive Timestep Stretch})$ times the wanted step, within the solver's stretch
+limit and not immediately after a rejected step, the step is lengthened to land exactly on
+the interval end instead of leaving a sliver. It is not a general error-based growth limit,
+and it is disabled when {\tt Adaptive Smart Timestep} or {\tt Adaptive Rough Timestep} is given.
 
 \sifitem{Adaptive Rough Timestep}{Logical [False]}
-Use a rough step control that changes the step by fixed factors instead of the
-error-based prediction.
+Allow the last substep to overshoot the end of the timestep interval instead of splitting it
+to reach the interval end. The time written for the solution is the actual one, and the
+overshoot is subtracted from the next nominal step so that the nominal times are kept on
+average. The error-based step size control itself is unchanged.
 
 \sifitem{Adaptive Smart Timestep}{Logical [False]}
-Use the smart step control of the adaptive scheme.
+Select the older end-of-interval handling: disable the look-ahead that stretches or halves a
+step to hit the interval end, and split the remaining interval into two equal substeps when
+one step would not reach the end.
 
 \sifitem{Adaptive Reject Not Converged}{Logical [False]}
 Reject a step whose nonlinear iteration did not converge and retry it with a smaller step.
+A step marked diverged (\texttt{NonlinConverged = 2}) is rejected also without this keyword.
 \sifend
 
 \begin{versiona}
