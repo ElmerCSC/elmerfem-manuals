@@ -3,9 +3,7 @@ Header
 End
  
 Constants
-  Stefan Boltzmann = 5.6704E-08
-!  Permittivity of Vacuum = Real 8.8542E-12
-  Permittivity of Vacuum = Real 1
+  Permittivity of Vacuum = Real 8.8542E-12
 End
 
 Simulation
@@ -23,7 +21,7 @@ Solver 1
   Variable = "Potential"
   Variable DOFs = 1
   Calculate Capacitance Matrix = Logical True
-  Capacitance Bodies = 4
+  Calculate Electric Energy = Logical True
   Capacitance Matrix Filename = "cmatrix.dat"
 
   Linear System Convergence Tolerance = 1.0E-8
@@ -50,7 +48,6 @@ End
                                                                                 
 Equation 1
   Active Solvers =  1
-  Calculate Electric Energy = Logical True
 End
                                                                                   
 Boundary Condition 1
