@@ -869,6 +869,10 @@ Besides the primary subroutine named in the \texttt{Procedure} keyword, Elmer
 looks up optional companion subroutines that share the same prefix and have a
 suffix appended to the procedure name:
 \begin{itemize}
+\item \texttt{\_Init0} is called during model input loading, before the solvers
+are numbered, for every solver that has a \texttt{Procedure}.  It may adjust
+solver keywords or even add solvers; the core assigns solver identifiers only
+after all \texttt{\_Init0} routines have run.
 \item \texttt{\_Init} is called once during solver setup on every partition, and
 can be used to create variables and other structures that must exist also on
 partitions where the primary solver does not run.
