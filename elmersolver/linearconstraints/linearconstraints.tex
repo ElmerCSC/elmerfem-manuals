@@ -80,29 +80,38 @@ in Section~\ref{Mortar_Conditions_Section}.
 \sifitem{Apply Contact BCs}{Logical [False]}
 This flag introduces contact BCs that results in linear constraints.
 \sifitem{Mortar BCs Additive}{Logical [False]}
-Sums the constraint rows of several mortar conditions that share degrees of freedom instead of
-letting the last condition overwrite the previous ones. This is required for a well-posed
-constrained system when the constraints overlap. It is enabled automatically when more than
-one mortar matrix is present and \texttt{Eliminate Linear Constraints} is active. It is also
-enabled automatically when \texttt{Apply Conforming BCs} is active, even when only one
-mortar matrix is present.
+Combines overlapping constraint equations from several mortar conditions into shared rows
+instead of creating a separate constraint row for every projector row. This avoids redundant
+or conflicting rows when different conditions constrain the same degrees of freedom. It is
+enabled automatically when more than one mortar matrix is present and
+\texttt{Eliminate Linear Constraints} is active. It is also enabled automatically when
+\texttt{Apply Conforming BCs} is active, even when only one mortar matrix is present.
 \sifitem{Apply Integral BCs}{Logical [False]}
-Introduces integral constraints. The constraint type is selected on the boundary with
-\texttt{Integral BC} for an integral (mean-value) constraint, or with
-\texttt{Flux Integral BC} for a Robin-type flux integral constraint. The latter also accepts
-\texttt{Flux Integral BC Axi Correction} to apply the axisymmetric metric correction.
+Introduces integral constraints. An integral constraint on a boundary or body is selected with
+the logical keyword \texttt{Integral BC} and its prescribed value is given for each variable
+component with \texttt{Integral BC Varname} (for example
+\texttt{Integral BC Velocity 1} for a component of a vector field). The value is the integral
+of the variable over the boundary (or body), not its mean value; the mesh metric is included
+in the integration. A Robin-type flux integral constraint is selected with the logical keyword
+\texttt{Flux Integral BC}; it automatically enables Lagrange multiplier export. For an
+axisymmetric or cylindrical coordinate system, \texttt{Flux Integral BC Axi Correction}
+activates the metric-corrected flux constraint. The keywords \texttt{Integral BC} and
+\texttt{Flux Integral BC} may also be given in a \texttt{Body Force} section for an integral
+over the bodies using that body force.
 \sifitem{Export Lagrange Multiplier}{Logical [False]}
 If linear constraints are involved, this defines whether the related Lagrange multipliers should be saved as a field.
-Often this field has a useful physical interpretation.
+Often this field has a useful physical interpretation. It is enabled automatically for flux
+integral constraints.
 \sifitem{Lagrange Multiplier Name}{String}
 Name of the Lagrange multiplier to be exported. The default is
 \texttt{Lagrange Multiplier <equation>}, where \texttt{<equation>} is the value of the
 \texttt{Equation} keyword of the solver.
-\sifitem{Use Transpose Values}{Logical}
+\sifitem{Use Transpose Values}{Logical [False]}
 Should we use the constraint matrix in a transposed form.
 This is set automatically when a biorthogonal basis is used and
-\texttt{Biorthogonal Dual Lagrange Coefficients} is \texttt{False}. It is rarely necessary
-to set it by hand.
+\texttt{Biorthogonal Dual Lagrange Coefficients} is \texttt{False} (it is set to
+\texttt{False} when that keyword is \texttt{True}). It is rarely necessary to set it by
+hand.
 \sifitem{Eliminate Linear Constraints}{Logical [False]}
 This specifies whether the Lagrange multipliers are eliminated. A sufficient condition for the elimination is that the
 slave part of the constraint matrix is diagonal. This may be obtained by either using a biorthogonal basis
@@ -120,10 +129,12 @@ This could be applicable if we use the keywords \texttt{Discontinuous Boundary} 
 and the constraint equation involves the diagonal. In this way both the Lagrange multiplier and the slave dofs
 can be eliminated.
 \sifitem{No Explicit Constrained Matrix}{Logical [False]}
-Avoids creating a separate explicit copy of the constraint matrix. The constraints are still
-assembled in \texttt{StiffMatrix \% ConstraintMatrix}; this flag attaches that matrix directly to
-the collection matrix instead of rebuilding an explicit collection block. It is used with
-\texttt{Eliminate Linear Constraints} for large problems where the extra copy would be expensive.
+Avoids adding the constraint equations as explicit rows of the collection matrix. Instead the
+collection matrix keeps a pointer to \texttt{StiffMatrix \% ConstraintMatrix}, and the
+iterative solvers that support an attached constraint matrix (for example BiCGStab(L) and GCR)
+solve for the multipliers together with the field equations. Because the constraint matrix is
+not placed in the collection matrix, the generic elimination branch in
+\texttt{SolveWithLinearRestriction} is bypassed when this flag is active.
 \sifitem{Nonlinear System Convergence Without Constraints}{Logical [False]}
 Taking into account the linear constraints (i.e.\ the Lagrange multipliers) in the nonlinear system norm may have
 a large impact on the value. Often it is preferable just to study the norm of the solution and neglect the
@@ -134,6 +145,6 @@ The same effect is obtained also by setting \texttt{Nonlinear System Consistent 
 \noindent
 The Lagrange multipliers are appended to the linear system after the primary degrees of freedom.
 The constraint matrix is stored in the \texttt{ConstraintMatrix} of the matrix and the multipliers
-are exported as a variable only on request. If the constraint matrix is not diagonal,
-the monolithic saddle-point system must be solved with a method that can handle an indefinite matrix,
-as discussed above.
+are exported as a variable only on request (or automatically for flux integral constraints). If
+the constraint matrix is not diagonal, the monolithic saddle-point system must be solved with a
+method that can handle an indefinite matrix, as discussed above.
