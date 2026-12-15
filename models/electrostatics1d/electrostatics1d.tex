@@ -1,0 +1,361 @@
+\chapter{Reduced Dimensional Electrostatics}
+
+\modinfo{Module name}{\Idx{StatElecBoundary}}
+\modinfo{Module subroutines}{\Idx{StatElecBoundaryForce}, \Idx{StatElecBoundaryEnergy}, \\ \Idx{StatElecBoundaryCharge}, \Idx{StatElecBoundarySpring}}
+%\modinfo{Module status}{Beta}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{18 Feb 2002}
+%\modindo{Document edited}{2 Jan 2011}
+
+
+\section{Introduction}
+
+In some applications the geometry is such that the 
+3D electrostatics may quite accurately be reduced to 
+a 1D problem. This is the case for nearly aligned planes.
+If the angle between the planes is $\varphi$ (in radians) the error of this
+approximation is roughly $2\varphi^2/3$.
+Therefore we may use an analytical solution that results 
+directly from the distance of the planes that are in different
+potential. The ideal model may be further developed by taking into account 
+perforated structures and dielectric layers.
+
+\section{Theory}
+
+It is assumed here that the electric field is stationary in the time-scale under study.
+The electric field $\vec{E}$ may be expressed 
+with an electric scalar potential $\phi$,
+\begin{equation}
+\vec{E} = \nabla \phi. 
+\end{equation}
+If there are no free charges, the scalar potential may be solved from 
+\begin{equation}
+  - \nabla \cdot \varepsilon \nabla \phi =  0 .
+\end{equation}
+
+When one dimension is much smaller than the other two we 
+may assume that the field is one-dimensional.
+Then the electric field resulting from 
+potential difference $\Phi = \Delta \phi$ is
+\begin{equation}
+  \vec{E} = E \vec{n} = \frac{\Phi}{d} \vec{n},     
+\end{equation}
+where $\vec{n}$ is the unit normal 
+and $d(\vec{r})$ is the height of
+the aperture. The energy density per unit area is now,
+\begin{equation}
+  e = \frac{1}{2} \varepsilon E^2 d =
+\frac{\varepsilon \Phi^2 }{2d} .
+  \label{eq_ee0}
+\end{equation}
+which corresponds to a induced charge density on the surface 
+\begin{equation}
+  q = \frac{\varepsilon \Phi }{d} .
+\end{equation}
+The force is obtained from the derivative of the energy, 
+\begin{equation}
+  f = \frac{\partial{e}}{\partial{d}} = 
+ - \frac{\varepsilon \Phi^2}{2d^2}, 
+\end{equation}
+and the spring constant from the derivative of the force,
+\begin{equation}
+  k = \frac{\partial{f}}{\partial{d}} = 
+ \frac{\varepsilon \Phi^2}{d^3}, 
+\end{equation}
+The forces and spring constants are always aligned in the direction of the surface normal since
+any other direction is incompatible with the original assumptions. 
+
+%The whole energy 
+%of the electric field is now
+%\begin{equation}
+%  E_e = \frac{1}{2} \varepsilon \int_A \Phi^2 \frac{1}{d} dA.
+%  \label{eq_ee}
+%\end{equation}
+%If the potential difference is constant the \Idx{capacitance} may
+%easily be calculated from the energy by
+%\begin{equation}
+%  C = \frac{2E}{\Phi^2} = \varepsilon \int_A \frac{1}{d} dA.
+%\end{equation}
+%The electric charge may be calculated from the 
+%relationship $E=\frac{1}{2} Q \Phi$ to be
+%\begin{equation}
+%  Q =  \varepsilon \int_A \Phi \frac{1}{d} dA.
+%\end{equation}
+
+%Assuming that the time scale of elasticity is larger than
+%that of electric fields we may use this equation also
+%in transient cases. 
+%In order to calculate the force acting on the capacitor we need
+%to know how it moves. Assume that the displacement field is 
+%$\vec{u}$ then 
+%\begin{equation}
+%  d = D + \vec{u} \cdot \vec{n} = D + u_n,
+%\end{equation}
+%where $D$ is the gap without displacement. 
+%For convenience we write the amplitude as a
+%product of normalized mode, $U=u_n / \max (u_n)$, 
+%and time-dependent maximum displacement $Z(t)$, thus
+%\begin{equation}
+%  d = D + Z(t) U.
+%\end{equation} 
+%This relationship may be used to enable analytical derivation of
+%the energy. A lumped force may be obtained from
+%\begin{equation}
+%  F_e = \frac{\partial{E_e}}{\partial{Z}} = 
+%- \frac{1}{2} \int_A \varepsilon \Phi^2
+%	\frac{U}{d^2} dA .
+%\end{equation}
+%Sensitivity of capacitance is also a useful quantity,
+%\begin{equation}
+%  \frac{\partial C}{\partial Z} = - \varepsilon \int_A  \frac{U}{d^2} dA.
+%\end{equation}
+%In some devices there is a net current, 
+%\begin{equation}
+%  I(t) = \frac{\partial (C\Phi)}{\partial t} 
+%= C\frac{\partial \Phi}{\partial t} + 
+%\Phi \frac{\partial C}{\partial Z}\frac{\partial Z}{\partial t}.
+%\end{equation}
+%The first term may be used directly to determine the position of the 
+%resonator whereas the second term gives the velocity of the resonator.
+
+%\index{spring constant!electric}
+%We may define the electric spring constant from the 
+%second derivative of energy, or from the first derivative of the 
+%force.
+%\begin{equation}
+%  K_e = \frac{\partial F_e}{\partial Z} = \int_A \varepsilon \Phi^2 
+%	\frac{U^2}{d^3} dA . \label{el_spring}
+%\end{equation}
+
+%\subsection{Electrostatic fringe fields} 
+
+%The plate capacitor approximation is valid only if the aperture is 
+%small compared to the diameter of the capacitor. If this is not the case 
+%the fringe field must be taken into account.
+%Feasible fringe field approximations have been derived by Timo Veijola and
+% given in the APLAC user manual~\cite{aplac}.
+
+%The \Idx{fringe capacitance} between infinite long thin strips is 
+%\begin{equation}
+%  \frac{\varepsilon l}{\pi} \left ( 1 + \log \frac{2 \pi a}{d} \right ),
+%\end{equation}
+%where $l$, $a$ and $d$ are the length, width and aperture of the strips.
+%Therefore the capacitance for unit length is 
+%\begin{equation}
+%  c(a,h) = \frac{\varepsilon}{\pi} \left ( 1 + \log \frac{2 \pi a}{d} \right ).
+%\end{equation}
+%The energy, force and spring constant densities may be computed directly from
+%the capacitance and its derivatives.
+%The first derivative yields
+%\begin{equation}
+%  \Der{c(a,h)}{d} = \frac{\varepsilon}{\pi} \left ( -\Inv{d} \right ).
+%\end{equation}
+%and the second one is 
+%\begin{equation}
+%  \Secder{c(a,h)}{d} = \frac{\varepsilon}{\pi} \left ( \Inv{d^2} \right ).
+%\end{equation}
+%The additional capacitance density resulting from the finite thickness $t$ of the 
+%stripes is approximately
+%\begin{equation}
+%  \frac{\varepsilon}{\pi} \left [0.657 \log \left (
+%\frac{2.158(t/d)}{0.153+(t/d)^{0.231}} + 1 \right ) \right ] .
+%\end{equation}
+%The derivatives of this require some less elegant manipulation.
+%The fringe field over an infinite plate may be obtained from the 
+%above model by using the density $2c(a,2d,t)$ instead $c(a,d,t)$.
+
+
+\subsection{Electrostatics of perforated structures}
+
+If there are holes or other imperfections in the structure they
+may be homogenized over the whole area. By computing the electric energy
+and force in the presence and absence of holes we get 
+correction factors 
+\begin{equation}
+ e_{holes} = \alpha e_{ideal}  
+\end{equation}
+and 
+\begin{equation}
+ f_{holes} = \beta f_{ideal}
+\end{equation}
+The correction terms may be precalculated for a given geometry. 
+However, if the relative change in the aperture is large 
+the correction terms should be modeled in some manner.
+we would also like to have similar expressions 
+for the spring constant
+\begin{equation}
+ k_{holes} =  \gamma k_{ideal} .
+\end{equation}
+If we assume that $e_{holes}$ is proportional to $1/d$ then the following 
+relations may easily be derived.
+\begin{equation}
+  \beta = \alpha - \alpha'd 
+\end{equation}
+and
+\begin{equation}
+  \gamma = \alpha - \alpha'd + \frac{1}{2}\alpha''d^2 ,
+\end{equation}
+where the derivation is done respect to $d$.
+
+Now we are only left with the problem of finding 
+a nice functional approximation for $\alpha$.
+The holes in the membrane may be expressed using three dimensionless
+variables 
+${\tilde d} = d/r$, 
+${\tilde b} = b/r$ and 
+${\tilde R} = R/r$.
+Here $r$ is the hole radius, $b$ the hole depth, $d$ the aperture and 
+$R$ the distance between holes. 
+When ${\tilde R}>> 1$ and $b>>1$ the correction depends only on ${\tilde d}$.
+
+Numerical computations
+suggest that the correction $\alpha({\tilde d})$ should approach unity as 
+the distance ${\tilde d}$ approaches unity. On the other hand, it should 
+approach $1-q$
+for small values of $d$.
+Here $q$ is the area fraction of the holes.
+
+Numerical calculations suggest that 
+a second order rational polynomial gives quite
+an accurate fit to the computed results, 
+\begin{equation}
+  \alpha (d) = 1 - q \frac{1}{1+a_1 d + a_2 d^2}.
+\end{equation}
+Fully analytical formulas are now more tedious but
+the values for $\beta$ and $\gamma$ are easily calculated 
+using the derivatives
+\begin{equation}
+  \alpha (d)' = q \frac{a_1 + 2a_2 d}{(1+a_1 d + a_2 d^2)^2},
+\end{equation}
+and
+\begin{equation}
+  \alpha (d)'' = 2q \frac{a_2- 2a_1^2 -3 a_1 a_2 d - 3a_2^2 d^2}{(1+ a_1 d + a_2 d^2)^3}.
+\end{equation}
+Least squares fitting to the 
+numerical computations suggest that 
+for cylindrical hole $a_1=4.2523$, $a_2 = 0.4133$, 
+for a rectangular slot $a_1=2.3198$, $a_2=0.2284$ 
+and for a square hole $a_1 = 3.8434$, $a_2 = 0.3148$. 
+When fitting the model the suggested constant term 
+diverged up to 4 \% from unity but the value one was enforced anyway because it 
+has the nice limiting value properties.
+       
+
+\subsection{Dielectric layer}
+
+If the conductor is covered with a \Idx{dielectric layer}
+we need to modify the equations. We assume that
+the aperture consists of two materials with 
+permittivities $\varepsilon_1$ and $\varepsilon_2$ and 
+thicknesses $d_1$ and $d_2$. Because the 
+flux must be the same this means that the fields are
+\begin{equation}
+E_1=\frac{\Phi}{d_1+\varepsilon_1 d_2 / \varepsilon_2}
+\end{equation}
+and
+\begin{equation}
+E_2=\frac{\Phi}{\varepsilon_2 d_1 / \varepsilon_1 + d_2}.
+\end{equation}
+Defining $d_x=d_1+ \varepsilon_1 d_2 / \varepsilon_2$ these become
+\begin{equation}
+E_1=\frac{\Phi}{d_x}
+\end{equation}
+and
+\begin{equation}
+E_2= \frac{\varepsilon_1}{\varepsilon_2} \frac{\Phi}{d_x}.
+\end{equation}
+The total energy density is then
+\begin{equation}
+  e = \frac{1}{2} \varepsilon_1 \Phi^2 \frac{d_1}{d_x^2} +
+  \frac{1}{2}\frac{\varepsilon_1^2}{\varepsilon_2} \Phi^2 \frac{d_2}{d_x^2} = 
+\frac{\varepsilon_1 \Phi^2}{2 d_x}.
+\end{equation}
+We assume that the resonator moves so that $d_1$ changes and
+$d_2$ remains constant. Then the force density is
+\begin{equation}
+  f = \frac{\partial e}{\partial d_1}= 
+\frac{\partial e}{\partial d_x}\frac{\partial d_x}{\partial d_1} = 
+-\frac{\varepsilon_1 \Phi^2}{2 d_x^2}.
+\end{equation}
+And similarly the spring constant density
+\begin{equation}
+  k = \frac{\partial f}{\partial d_1}= \frac{\varepsilon_1 \Phi^2}{d_x^3}.
+\end{equation}
+These expressions may be used inside the integral instead of 
+the constant field values to account for the dielectric layer.
+It may be noted that the equations are exactly the same 
+as for the case without the layer except that the 
+aperture $d$ is replaced with the efficient aperture 
+$d_x=d_1+\varepsilon_1 d_2/\varepsilon_2$.
+
+%In some materials the permittivity $\varepsilon$ may be 
+%imaginary which means that the electric field and 
+%electric flux have phase shift. This results to electrostatic 
+%dissipation. 
+
+
+\section{Implementation issues}
+
+This module is not a solver in itself. It only provides boundary conditions for real models. Natural models to combine with 
+these boundary conditions are models describing deformation in solid structures. For plates
+the conditions are applied to the leading dimension while for generic 3D solids the conditions are applied to the 
+boundaries. Therefore the same subroutines may be applied to
+either boundary or to material section. There is actually just one subroutine and the value it returns is defined
+by the name of the routine used to call it. 
+
+These routines here were historically developed for MEMS modeling in a different setting and were much later
+added to the open source publication as a lighter version. 
+
+
+\section{Keywords}
+
+
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Permittivity Of Vacuum}{Real [8.8542d-12]}
+The default is given in SI units. In other units the constant should 
+be changed appropriately.
+\sifend
+
+\sifitemnt{Boundary Condition}{bd id}
+\sifbegin
+\sifitem{Procedure}{"StatElecBoundary"\ "StatElecBoundaryForce"}
+Function that returns the nodal force density.
+\sifitem{Procedure}{"StatElecBoundary"\ "StatElecBoundaryCharge"}
+Function that returns the nodal charge density.
+\sifitem{Procedure}{"StatElecBoundary"\ "StatElecBoundaryEnergy"}
+Function that returns the nodal energy density.
+\sifitem{Procedure}{"StatElecBoundary"\ "StatElecBoundarySpring"}
+Function that returns the nodal spring density.
+\sifitem{Gap Height}{Real}
+Distance on which the 1D electrostatic model is applied for. May depend on displacement, for
+example, via MATC functions.
+\sifitem{Potential Difference}{Real}
+ Potential difference between the plates. 
+\sifitem{Relative Permittivity}{Real}
+Relative permittivity of the material between the plates.
+\sifitem{Layer Thickness}{Real}
+There may be a non-conducting layer on top of the plate. 
+If this keyword is not defined no layer is assumed.
+\sifitem{Layer Permittivity}{Real}
+Relative permittivity of the layer.
+\sifitem{Hole Type}{String [slot / round / square]}
+The 1D electrostatics can account also for perforated structures
+if the depth of the hole is large compared to the width of the hole.
+The different hole geometries are an infinite slot, a round hole and 
+a square hole.
+\sifitem{Hole Size}{Real}
+The size of the hole is for a round hole the radius, for a 
+square half the side and for a slot half of the width.
+\sifitem{Hole Fraction}{Real}
+The fraction of the holes on the surface.
+\sifitem{Hole Depth}{Real}
+The depth of the holes i.e. also the thickness of the perforated plate.
+\sifend
+\sifend
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}

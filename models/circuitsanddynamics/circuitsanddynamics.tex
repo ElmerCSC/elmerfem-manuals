@@ -1,0 +1,242 @@
+\Chapter{Circuits and Dynamics Solver}
+
+\modinfo{Module name}{CircuitsAndDynamics}
+\modinfo{Module subroutines}{\Idx{CircuitsAndDynamics}, \Idx{CircuitsAndDynamicsHarmonic}, \Idx{CircuitsOutput}}
+\begin{versiona}
+\modinfo{Module authors}{Eelis Takala, Juha Ruokolainen}
+\modinfo{Document authors}{Eelis Takala}
+%\modindo{Document created}{May 23, 2016}
+%\modindo{Document edited}{Oct 4, 2019}
+
+\section{Introduction}
+It may become necessary to connect a magnetoquasistatic model to circuit equations when modelling 
+electrical devices that are circuit-driven. Even if such model could in theory be handled without 
+introducing circuits, it can considerably simplify the model setup. In Elmer the circuit equations are added 
+into the system matrix of a magnetodynamics solver and thus they are solved in a strongly coupled manner together 
+with the finite element equations. One should note that adding the circuit equations may hinder 
+the parallel performance of the solver. In case this is a critical concern to the user, one should 
+pay attention to tuning the model \cite{takala1} (for example by using the so-called reduced support that can 
+bring great benefits \cite{takala2}). Here the module for adding the circuit equations to the system matrix 
+of the magnetoquasistatic solvers is presented. Note that this solver may (and needs to) be used together 
+with the modules \texttt{MagnetoDynamics} or \texttt{MagnetoDynamics2D}. 
+
+When the CircuitsAndDynamics module is used in a published academic work, please refer to \cite{takala1}. 
+When reduced support is used in order to achieve better parallel scalability, one may refer to \cite{takala2}.
+\section{Theory}
+In Elmer the magnetodynamic problems are currently solved by using the so-called $\tensor{a}$-$v$ formulation. This can be done in 2D or 3D 
+and with all simulation types (i.e., steady, harmonic, or transient). 
+The $\tensor{a}$-$v$ formulation \cite[p. 124]{gmeunier2008} may be presented as follows: find $\tensor{a}\in \mathrm{W_e ^1}$ and $v \in \mathrm{W_e ^0}$ 
+such that
+\begin{equation}
+\label{aequation}
+ (\nu \nabla \times \tensor{a}, \nabla \times \tensor{a}')_\Omega +  (\sigma \partial_t\tensor{a} , \tensor{a}')_{\Omega_{\mathrm{c}}} +  (\sigma \nabla v, \tensor{a}')_{\Omega_{\mathrm{c}}}  - (\tensor{j}_0, \tensor{a}')_\Omega + \langle \tensor{n}\times \tensor{h},\tensor{a}'\rangle_{\Gamma_{h}} = 0 \ \forall \tensor{a}' \in \mathrm{W_{e,0}^1}
+\end{equation}
+and 
+\begin{equation}
+  (\sigma \partial_t\tensor{a}, \nabla v')_{\Omega_{\mathrm{c}}} + (\sigma \nabla v, \nabla v')_{\Omega_{\mathrm{c}}} + \langle  \tensor{n}\cdot \tensor{j}, v' \rangle_{\Gamma_{c}} = 0 \ \forall v' \in \mathrm{W_{e,0}^0}, 
+\end{equation}
+where $\nu=\mu^{-1}$ is the reluctivity, $\tensor{a}$ is the magnetic vector 
+potential, $v$ is the electric scalar potential, $\tensor{j}_0$ is the source 
+current density, $\tensor{n}$ is the normal vector to the boundary $\Gamma{_h}$, and
+$\tensor{a}'$ and $v'$ are test functions. The domain $\Omega$ is the considered body, 
+$\Omega{_\mathrm{c}} \subset \Omega$ consists of a conductive material, and 
+$\Gamma_h$ and $\Gamma_c$ are boundaries where the magnetic field and the current density field
+are imposed, respectively. The edge finite element
+discretization$\ $\cite[p. 93]{gmeunier2008} generates approximations of the magnetic vector potential 
+$\tensor{a}$ and electric scalar potential $v$ functions in discrete versions of $\mathrm{W_e ^1}$ and 
+$\mathrm{W_e ^0}$. This formulation thus requires 
+a system matrix with two types of unknowns for expressing the 
+magnetic vector potential and the electric potential. For more information about the formulation in Elmer see the modules \texttt{MagnetoDynamics} or \texttt{MagnetoDynamics2D}. 
+
+\subsection{Component and Circuit network equations}
+The circuit equations are described as a general equation
+\begin{equation}
+	\mathbf{A}\dot{\mathbf{x}} + \mathbf{B}\mathbf{x} = \mathbf{f}
+\end{equation}
+where $\mathbf{x}$ is the circuit variable vector, $\mathbf{A}$ and $\mathbf{B}$ are the coefficient matrices and $\mathbf{f}$ is the force vector. In Elmer this equation can be described in 
+the solver input file (SIF) in MATC language.
+
+Circuit equations can be divided into two categories: 1) the component equations that determine the behaviour of a component, and 2) the circuit network equations that determine the 
+relationship between the components (the Kirchhoff I and II laws). 
+
+The component equations are further divided into two subcategories: 1) the circuit element equations that can be used to define ideal components (for example Ohm's law), and 2) FE component equations that are coupled to the 
+finite element equations (related to the finite elements which belong to the corresponding components). During the development of the CircuitsAndDynamics module a new section of keywords, 
+called "Component", was added. Within this section the user may control the component equation by specifying which bodies belong to the component and 
+what formulation should be used with it, together with specific component formulation input data (for example the number of turns). 
+
+The circuit network equations are further divided into two categories as well: 1) the Kirchhoff I law that is the current conservation law (every node in the network graph must conserve the current), and 
+2) the Kirchhoff II law that is the conservation of energy (the potential difference over every loop in the network graph must be zero).
+
+In Elmer the circuit equations are technically divided into two categories: 1) the automatically written equations, and 2) the manually written equations. This is due to the
+fact that it is convenient to write the FE component equations automatically once the formulation and its specific data are known while
+the rest of the equations can be manually written without any difficulties. Note that the ideal components could be automated as well (for example a resistor model); however such components
+do not exist at the moment and the user needs to write those equations manually.
+
+In the following sections three supported component formulations (massive, stranded, and foil winding) are presented. The type of the formulation can be chosen in SIF via "Coil Type" keyword in the "Component" section.
+
+\subsection{Massive coil}
+In some cases where the winding consists of only few turns the so-called massive inductor model \cite{pdular1999} may be used. Then the $\tensor{a}$-$v$ formulation takes the following form: for all massive inductor indices $j_\mathrm{m}$ (multiple instances may exist in one computation)
+\begin{equation}
+ (\nu \nabla \times \tensor{a}, \nabla \times \tensor{a}')_\Omega +  (\sigma\partial_t \tensor{a} , \tensor{a}')_{\Omega_{\mathrm{m}}} + \sum_{i\in\Gamma_{j_\mathrm{m}}} V_{j_\mathrm{m}}(\sigma \nabla v_0^i, \tensor{a}')_{\Omega_\mathrm{m}} = 0 
+\end{equation}
+and 
+\begin{equation}
+  (\sigma\partial_t \tensor{a}, \nabla s^i)_{\Omega_\mathrm{m}} + V_{j_\mathrm{m}}(\sigma \nabla v_0^i, \nabla s^i)_{\Omega_\mathrm{m}} = I_{j_\mathrm{m}}, 
+\end{equation}
+where  $\Omega_\mathrm{m}$ is the massive inductor domain, $\Gamma_{j_\mathrm{m}}$ lists nodes on the electrode boundaries, $V_{j_\mathrm{m}}$ is the voltage and 
+$I_{j_\mathrm{m}}$ is the total current through the electrodes. %$\Gamma_{j_\mathrm{m}}$.
+
+The source electric potential $v^i_0$ can be precomputed with an electrokinetic formulation (the Poisson equation) 
+by setting it $1$ at the positive electrode boundary and $0$ at the negative boundary. If the electrokinetic
+solver is not executed, then the reduced support is used.
+
+\subsection{Stranded coil}
+In the case of a coil with a small diameter wire that is densely packed, a stranded model could be used. The main line of models takes the form \cite{pdular2000}: for all stranded inductor index numbers $j_\mathrm{s}$
+\begin{equation}
+ (\nu \nabla \times \tensor{a}, \nabla \times \tensor{a}')_\Omega + I_{j_\mathrm{s}}(\tensor{j}_{s,{j_\mathrm{s}}}, \tensor{a}')_\Omega{_\mathrm{s}} = 0 
+\end{equation}
+and 
+\begin{equation}
+  (\partial_t\tensor{a}, \tensor{j}_{s,{j_\mathrm{s}}})_\Omega{_\mathrm{s}} + I_{j_\mathrm{s}}(\sigma^{-1}\tensor{j}_{s,{j_\mathrm{s}}}, \tensor{j}_{s,{j_\mathrm{s}}})_\Omega{_\mathrm{s}} = V_{j_\mathrm{s}},
+\end{equation}
+where $I_{j_\mathrm{s}}$ is the total current in the coil and $V_{j_\mathrm{s}}$ is the voltage in the coil. This is the preferred method for defining 
+the component equation for
+the so-called classical stranded inductor model \cite[p. 286]{gmeunier2008}, but the resistance of the coil can also be given explicitly \cite{pleonard1988, cgolovanov1998}. The classical model yields 
+\begin{equation}
+  \int_{\Omega_\mathrm{s}} \partial _t\tensor{a} \cdot \tensor{w}\ \mathrm{d}\Omega{_\mathrm{s}} + R I_{j_\mathrm{s}} = V_{j_\mathrm{s}},
+\end{equation}
+where $\tensor{w}$ is the wire density vector and $R$ is the resistance of the coil.
+
+\subsection{Foil winding model}
+In the case of a foil winding with a small layer thickness that is densely packed, a foil winding model could be used. It takes the following form \cite{hdgersem2001, pdular2002}: for all foil winding index numbers $j_\mathrm{f}$
+\begin{equation}
+ (\nu \nabla \times \tensor{a}, \nabla \times \tensor{a}')_\Omega +  (\sigma \partial_t\tensor{a} , \tensor{a}')_{\Omega_{\mathrm{f}}} + \sum_{i\in\Gamma_{j_\mathrm{f}}} (\sigma V_{j_\mathrm{f}} (\alpha) \nabla v_0^i, \tensor{a}')_{\Omega_{\mathrm{f}}} = 0 
+\end{equation}
+and 
+\begin{equation}
+  (\sigma \partial_t\tensor{a}, V'(\alpha) \nabla s^i)_{\Omega_{\mathrm{f}}} + (\sigma V_{j_\mathrm{f}} (\alpha) \nabla v_0^i, V'(\alpha) \nabla v')_{\Omega_{\mathrm{f}}} =  \frac{N_{j_\mathrm{f}}}{L_{j_\mathrm{f}}}I_{j_\mathrm{f}}\int_{\Omega_{\alpha,j_\mathrm{f}}} V'(\alpha)\ \mathrm{d}\alpha, 
+\end{equation}
+where $\Omega_\mathrm{f}$ is the foil winding domain, $\Gamma_{j_\mathrm{f}}$ lists the nodes on the electrode boundaries, $V_{j_\mathrm{f}}$ is the voltage and $I_{j_\mathrm{f}}$ is the total current through the electrodes. %$\Gamma_{j_\mathrm{f}}$.
+
+
+\section{Keywords}
+\end{versiona}
+
+The circuits and dynamics solver adds the circuit equations to the system matrix of the WhitneySolver or the MagnetoDynamics2D solver. Keywords are 
+needed to both of these solvers. 
+\subsection{CircuitsAndDynamics solver}
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Circuits}
+\sifitem{Procedure}{File "CircuitsAndDynamics"\ "CircuitsAndDynamics"}
+The procedure which includes the addition of circuit equations to the linear system of MagnetoDynamics and MagnetoDynamics2D solvers.
+\sifitem{No Matrix}{Logical True}
+This solver does not have it's own matrix. It only operates on the matrices of the magnetodynamics solvers.
+\sifend
+
+\sifitemnt{Component}{component id}
+\sifbegin
+\sifitem{Master Bodies}{Integer body ids}
+Body ids of the bodies which constitute a circuit component.
+\sifitem{Coil Type}{String type}
+If the circuit component is defined as a coil, it can be treated as a "stranded", "massive" or "foil winding".
+\sifitem{Resistance}{Real resistance}
+If the coil type is defined as stranded, then the resistance of the coil can explicitly be defined with this keyword.
+In case this keyword is not given the resistance is computed by using the electric conductivity of the 
+associated body materials.
+\sifitem{Electrode Area}{Real area}
+If the coil type is stranded and resistance is not explicitly given, then this keyword may be given to specify
+the area of the coil terminal. This is then used to compute the {\tt Resistance} parameter of the coil. Note that if neither {\tt Resistance} 
+nor {\tt Electrode Area} are given, then the area of the terminal is automatically computed. However, at the moment 
+this feature is not yet working in 3D.
+\sifend
+
+\sifitemnt{Body Force}{1}
+\sifbegin
+\sifitem{Source Name}{Real value}
+The circuit definitions may be used to give a freely chosen name to a source associated with a circuit component.
+For example, if the name {\tt "Source Name"} is used, this command can then be used to specify the source (function).
+%By defining this the source "Source Name" can be used in the circuit definitions. The name of the 
+%source can of course be freely chosen.
+\sifend
+\sifend
+
+\subsection{CircuitsAndDynamics output}
+This solver saves the results of all the variables that belong to the CircuitsAndDynamics solver, namely
+the currents and voltages of components (also those variables that are defined by the user). These can then 
+be saved into a text file by using the \texttt{SaveData} solver. 
+\sifbegin
+
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Max Output Level}{Integer Level}
+This determines what is shown on the standard output. Level 3 shows some information about what is happening 
+during the execution, Level 8 shows component variable results and Level 10 shows all the Circuit Variable results.
+All these variables are stored even if they are not shown in the standard output. The stored variables can be 
+saved with the SaveData routine.
+\sifend
+
+
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Circuits Output}
+\sifitem{Procedure}{File "CircuitsAndDynamics"\ "CircuitsOutput"}
+The procedure which outputs the results of the added circuits (currents, voltages, resistances, etc.).
+\sifend
+
+\sifend
+\subsection{Additional Keywords to the MagnetoDynamics or MagnetoDynamics2D solver}
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String WhitneySolver}
+\sifitem{Procedure}{File "MagnetoDynamics"\ "WhitneyAVSolver"}
+This is the WhitneySolver to whose system matrix the circuit equations are added. This procedure could be MagnetoDynamics2D as well.
+\sifitem{Export Lagrange Multiplier}{Logical True}
+The magnetodynamics solvers need this when circuit equations are added.
+\sifend
+\sifend
+
+
+\subsection{Circuit Definitions}
+
+The circuit definitions are written in MATC.
+
+\ttbegin
+$ nof_circuits = 1
+$ nof_variables = 6
+$ Circuits = nof_circuits
+ 
+$ !----- Circuit 1 ----
+$ ! Define variable count and initialize circuit matrices
+$ C.1.variables = nof_variables
+$ C.1.A = zeros(nof_variables, nof_variables)
+$ C.1.B = zeros(nof_variables, nof_variables)
+$ C.1.Mre = zeros(nof_variables, nof_variables)
+$ C.1.Mim = zeros(nof_variables, nof_variables)
+$ C.1.perm = zeros(nof_variables)
+
+$ ! Define variables
+$ C.1.name.1 = "var1"
+$ C.1.name.2 = "var2"
+
+$ ! Define component variables
+$ C.1.name.3 = "i_component(1)"
+$ C.1.name.4 = "v_component(1)"
+$ C.1.name.5 = "i_component(2)"
+$ C.1.name.6 = "v_component(2)"
+! The number in the parenthesis refers to 
+! the component id that is defined in sif.
+
+$ ! Define Sources:
+$ C.1.B(0,0) = 1
+$ C.1.source.1 = "Source Name"
+
+\ttend
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

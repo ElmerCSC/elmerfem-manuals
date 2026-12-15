@@ -1,0 +1,29 @@
+\modinfo{Module authors}{Mikko Lyly}
+\modinfo{Document authors}{Mikko Lyly}
+%\modindo{Document created}{11.02.2011}
+%\modindo{Document edited}{20.02.2011}
+
+\section{Introduction}
+
+This subroutine is intended for saving parallel results in Xdmf/HDF5 format. The
+advantages of the Xdmf/HDF5-format over the native parallel ep-format are the following:
+\begin{itemize}
+\item All results are stored in only two files (results.xmf and results.h5)
+\item The results are stored in a binary format with reduced storage requirements
+\item The results can be visualized on the fly during the solution
+\end{itemize}
+The result files written by XdmfWriter can be opened and visualized e.g. with Paraview.
+
+At the moment, the module is available for the parallel version of Elmer only. Because
+of this, it has been isolated from the main build system. The source code for XdmfWriter
+can be found from the source tree in  \texttt{misc/xdmf} and it should be compiled by the
+user as follows:
+\begin{small}
+\begin{verbatim}
+elmerf90 -I$HDF5/include -L$HDF5/lib -o XdmfWriter XdmfWriter.f90 -lhdf5_fortran -lhdf5
+\end{verbatim}
+\end{small}
+The environment variable \texttt{\$HDF5} defines the installation directory for the
+HDF5-library.
+
+\section{Keywords}

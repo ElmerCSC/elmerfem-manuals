@@ -1,0 +1,105 @@
+\Chapter{Structured projection to plane}
+ 
+\modinfo{Module name}{StructureProjectToPlane}
+\modinfo{Module subroutines}{\Idx{StructureProjectToPlane}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{4.4.2011}
+%\modindo{Document edited}{20.2.2021}
+
+
+
+\section{Introduction}
+
+For structured meshes some operations may be done much more effectively than for
+generic meshes. One such operation is mapping some values within the mesh to the 
+reduced dimensional surface of the mesh. In practice this could mean, for example, 
+mapping the values at the bottom of mesh to the top of mesh to determine the difference
+in value. Or to map some isosurface values to the top of the mesh.
+
+
+\section{Theory}
+
+The algorithm used for the mapping has two sweeps. Assume that we would like to perform mapping in
+direction $\vec{e}_z$. At the first sweep over all elements we would deduce pairwise information over nodes
+on which nodes are in \texttt{up} and \texttt{down} directions from each other. Then using this directional
+information recursively one can easily deduce which nodes are the \texttt{top} and \texttt{bottom} representatives
+of any node in the mesh. With this information mapping information to top or bottom nodes, or to the whole mesh
+becomes extremely cheap. 
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [StructuredProjectToPlane]} 
+The name of the equation.
+\sifitem{Procedure}{File "StructuredProjectToPlane"\ "StructuredProjectToPlane"}
+The name of the procedure.
+%
+\sifitem{Velocity Variable Name}{String}
+Name of the variable used to define the streamlines. 
+%
+\sifitem{Active Coordinate}{Integer}
+The direction in which the structured mapping is performed i.e. 1, 2 or 3. 
+%
+\sifitem{Project To Bottom}{Logical}
+Instead of projecting to the top of the active direction, project to the bottom. 
+%
+\sifitem{Projection Mask Variable}{String}
+By default the projection is performed assuming that the whole mesh is active. 
+This keyword may be used to choose the variable that chooses the active set of nodes
+user in the projections. 
+%
+\sifitem{Dot Product Tolerance}{Real}
+When determining the structure of the mesh in the active direction this tolerance is used to 
+decide that an element edge is aligned with the direction of the action.
+%
+\sifitem{Project to Everywhere}{Logical}
+By default the operators \texttt{height, depth, thickness, distance} and \texttt{index} are mapped to the whole
+mesh. The other operators are mapped to the top only, if not else specified. This keyword will always map all
+operators to the whole mesh. 
+%
+\sifitem{Variable i}{String}
+When applying the different projections, the variable to apply the projection to. 
+The resultant field will obtain as the name the name of the operator followed by the 
+initial variable name.
+%
+\sifitem{Operator i}{String}
+The operator to apply to the variable or just the geometry. The choices are
+\begin{itemize}
+\item \texttt{sum}: sum over all nodes on the structured line
+\item \texttt{int}: integral over the structured line using trapezoidal rule
+\item \texttt{min}: minimum value over the line
+\item \texttt{max}: maximum value over the line
+\item \texttt{bottom}: field value at the bottom layer
+\item \texttt{top}: field value at the top layer
+\item \texttt{middle}: field value at the middle layer
+\item \texttt{thickness}: thickness of the object i.e. the length of the line
+\item \texttt{depth}: depth i.e. distance from the top surface
+\item \texttt{height}: height i.e. distance from the bottom surface
+\item \texttt{distance}: minimum distance to either top or bottom surface
+\item \texttt{index}: number of the layer from the bottom
+\item \texttt{layer below top}: field value at layer below the top
+\item \texttt{layer above bottom}: field value at layer above bottom
+\item \texttt{isosurface}: field value at the given value of the isosurface variable
+\end{itemize}
+%
+\sifitem{Layer Index i}{Integer} The number of structured layers from the top or bottom layer when appropriate. 
+The index \texttt{i} refers to the corresponding variable and operator. 
+\sifitem{Isosurface Variable i}{String} The variable used to determine the isosurface position.
+\sifitem{Isosurface Value i}{Real} The value for the isosurface position. 
+\sifitem{Target Variable i}{String} By default the target variable is created using the name of the variable
+and operator. However, the user may also give the target variable using this keyword. Then it should be
+allocated before.
+\sifitem{Target Variable i At Bottom}{Logical} Create a target variable that is not at top but at bottom instead.
+\sifitem{Target Variable i At Middle}{Logical} Create a target variable that is not at top but at middle instead.
+\sifitem{Target Variable i Everywhere}{Logical} Create a target variable that is not at top but everywhere.
+%
+
+\sifend
+\sifend
+

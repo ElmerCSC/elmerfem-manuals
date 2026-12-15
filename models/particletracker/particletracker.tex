@@ -1,0 +1,324 @@
+\Chapter{Particle Tracker}
+
+\modinfo{Module name}{ParticleTracker}
+\modinfo{Module subroutines}{\Idx{ParticleTracker}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter Råback}
+\modinfo{Document authors}{Peter Råback}
+%\modindo{Document created}{12.10.2010}
+%\modindo{Document edited}{12.10.2010}
+
+\section{Introduction}
+
+
+
+
+This is a rudimentary particle tracker. It may be used either as a tracer with massless
+particles to follow either velocity or potential fields. If both are given a force balance
+will set the equilibrium velocity between them. It may also be used as 
+physical tracker for particles with given mass, charge and drag coefficient
+that move under the influence of electrostatic, gravity and convection fields.
+Possible applications thus include electrokinetics, for example. No particle-particle
+interaction is provided. 
+
+According to initial tests the following methods work quite well:
+a) 2nd order Runge-Kutta (IntegMethod == 3)
+b) correction based on gradient of velocity (IntegMethod == 2)
+As the b) method needs just one evaluation it is cheaper and is currently
+set as the default for velocity tracer problems. Otherwise a) is the 
+default.
+
+Timestepping may be defined from total time and number of steps. However,
+often adaptive timestepping where ds is some given fraction of element size
+h seems rather robust. If the fraction is <~1 then the field should be 
+accurately enough be evaluated using 2nd order Runge-Kutta at least for
+low order polynomials.
+
+The total timestepping may be given for steady-state cases. For transient ones
+it is assumed that the tracing is done for period of dt.
+
+Three examples are provided:
+1) Shooting charged particles under the influence of electric field ( shootpot.sif )
+ElmerGrid 1 2 square
+ElmerSolver shootpot.sif
+
+2) Following tracer particles in incompressible flow
+ElmerGrid 1 2 circleinbox.grd
+ElmerSolver movingcircle.sif
+In both cases the 'scanning' mode is used to alter the track. Just one particle is sent
+in each case.
+
+3) Thermal particles with initial bulk velocity in gravity field
+ElmerGrid 1 2 square
+ElmerSolver thermalparticles.sif
+
+Testing has not been exhaustive but this could be useful, for some simple cases. More laborious
+particle tracking application might require further improvements in speed, better adaptive 
+time-integration and parallel implementation. Further work might use special (globally available) 
+data structures for the particles and thereby break the tracker into a more modular structure.
+
+
+\section{Theory}
+
+
+
+\subsection*{Forces acting on the particle}
+
+Assume that we have a particle in position $\vec{r}$. The
+corresponding velocity is 
+\begin{equation}
+  \vec{v} = \frac{d \vec{r} }{dt}
+\end{equation}
+Newton's second law yields
+\begin{equation}
+  m \frac{d \vec{v}}{dt} = \Sigma f(\vec{r},\vec{v},\ldots)
+\end{equation}
+where a number of different forces may be considered.
+
+The energy balance of a particle may also be studied. If there are
+just conservative forces present in the system the total energy of
+the particle should be conserved i.e. $\Sigma E$ is fixed. 
+The kinetic energy may be obtained from
+\begin{equation}
+  E_k = \frac{1}{2} m v^2 .
+\end{equation} 
+
+The gravity force acting on the particle is
+\begin{equation}
+  \vec{f} = m \vec{g},
+\end{equation}
+where $\vec{g}$ is the acceleration due to gravity. 
+The associated potential energy is 
+\begin{equation}
+  E_g = m\vec{g}\cdot\vec{r} .
+\end{equation}
+
+The electrostatic force is simply proportional to the electric field
+\begin{equation}
+  \vec{f}_e = q\vec{E} = q \nabla \phi
+\end{equation}
+where $q$ is the electric charge.
+The corresponding potential energy is 
+\begin{equation}
+  E_e = q \phi .
+\end{equation}
+
+The magnetic field causes the Lorentz force given by 
+\begin{equation}
+\vec{f}_B = q \vec{v} \times \vec{B}
+\end{equation}
+where $q$ is the electric charge and $\vec{v}$ is the instantaneous velocity of the particle.
+
+If the particle has a magnetic moment $\vec{M}$ there is an additional 
+force acting on it,
+\begin{equation}
+  \vec{f}_M = ( \vec{M}\cdot \nabla ) \vec{B} .
+\end{equation}
+As it is difficult to know the orientation of the particle without having an additional 
+equation for its rotational degrees of freedom, we further assume  
+that the particle is superparamagnetic i.e. the dipole orients itself with the magnetic field
+resulting to
+\begin{equation}
+  \vec{f}_M = \frac{M}{B} \nabla ( B^2 ) .
+\end{equation}
+I think, but do check this if you use this.
+
+
+The viscous fluids cause also a force that acts on the particle
+\begin{equation}
+  \vec{f}_S = - b ( \vec{v} - \vec{v}_0 )
+\end{equation}
+where $\vec{v}_0$ is the velocity of the fluid. For Stokes flow the proportionality coefficient
+scales with viscosity, for example for spheres
+$b=6\pi \eta d$ where $\eta$ is the fluid viscosity and $d$ the radius of the sphere.
+For higher Reynolds numbers the drag scales with density having the form
+$b = C_d \rho |\vec{v}-\vec{v}_0| A$,
+where $C_d$ is the dimensionless drag coefficient in the range 0.25--0.45. 
+It is generally be a function of $Re$ number.  
+
+The particle may be acclimatized to the external temperature $T$
+which causes random thermal velocity, for each component the size of which is
+\begin{equation}
+  v_{th} = \sqrt{\frac{k_bT}{m}}
+\end{equation}
+The velocity obeys the normal distribution in each direction.
+If the mean free path is known to be $\lambda$ for example, then
+the probability for collision is 
+\begin{equation}
+ 1-\exp(ds/\lambda) 
+\end{equation}
+
+
+\subsection*{Particle size effects}
+
+The particle may interact with surrounding fluid by assuming condensation or 
+evaporation. These are typically linear phenomena weakly or strongly coupled
+with some external field, $f$. If we study the development of the particle mass this
+can be expressed as 
+\begin{equation}
+  \frac{dm}{dt} = c(m,\vec{r},\ldots) (f - f_0 ).
+\end{equation}
+where the coefficient $c$ includes often a lot of physics. 
+
+For example, for a single homogeneous water drop the mass flux yields,
+\begin{equation}
+  \frac{dm}{dt} = \frac{4\pi r D_v (p_v - p_{v,s})}
+  {\frac{D_v L_e p_{v,s}}{\kappa_v T} \left ( \frac{L_e}{R T} - 1\right ) + R T },
+\end{equation}
+where $D_v$ is the molecular diffusion coefficient of water vapour, 
+$p_v$ is the vapour pressure, $p_{v,s}$ is the saturated vapour pressure,
+$L_e$ is the latent heat of condensation, $\kappa_v$ is the thermal conductivity of the vapour,
+$R$ the gas constant, and $T$ the temperature. This may be generalized to any droplets
+For more details look at books of atmospheric science, for example.
+
+
+\subsection*{Particle creation and destruction}
+
+Under some conditions particles may be randomly created and destroyed. For example, ions
+may be created and destroyed. 
+
+
+
+\subsection*{Collision between particles}
+
+Two particles may collide with one-another. Assume that the initial particle positions are 
+$\vec{r}_1$ and $\vec{r}_2$. Velocity vectors are $\vec{v}_1$ and $\vec{v}_2$ and lets define
+$\delta \vec{r}=\vec{r}_1-\vec{r}_2$ and $\delta \vec{v} = \vec{v}_1 - \vec{v}_2$. 
+Now the condition for a collision is 
+\begin{equation}
+  |\delta \vec{r} + \delta \vec{v} \, dt | = R_1 + R_2  .
+\end{equation}
+This leads to condition for the timestep
+\begin{equation}
+  dt = \frac{-b-\sqrt{b^2-ac}}{a}
+\end{equation}
+where $b=\delta \vec{r} \cdot \delta \vec{v}$, $a=\delta \vec{v} \cdot \delta \vec{v}$, and 
+$c=\delta \vec{r}\cdot \delta \vec{r} - (R_1+R_2)^2$. Collision happens if $0 < dt < Dt$.
+
+The collision only affects the normal component. The normal vector is aligned with 
+$\delta \vec{r}'=\delta \vec{r} + dt \, \delta \vec{v}$ i.e. $\vec{n}_r = \vec{r}'/|\vec{r}'|$. 
+Now the normal velocity components are $v_{i,n}=\vec{v}_i\cdot \vec{n}_r$.
+After the collision the normal velocity component is 
+\begin{equation}
+  v_{1,n}' = \frac{cM_2(v_{2,n}-v_{1,n})+M_1 v_{1,n} + M_2 v_{2,n} }{M_1 + M_2}
+\end{equation}
+and likewise for $v_{2,n}'$. Thus the new velocity is 
+\begin{equation}
+  \vec{v}'_i = \vec{v}_i + (v'_{i,n} - v_{i,n} ) \vec{n}_r
+\end{equation}
+and the new position,
+\begin{equation}
+  \vec{r}'_i = \vec{r}_i + \vec{v}_i dt + \vec{v}'_i dt'
+\end{equation}
+where $dt' = Dt - dt$.
+
+
+
+\subsection*{Interaction with the wall}
+
+When facing the wall the particle may 
+\begin{itemize}
+\item Stick to the wall 
+\item Reflect elastically from the wall such that $\vec{v}:= \vec{v} - 2(\vec{v}\cdot\vec{n})\vec{n}$.
+\item Be acclimatized so that $\vec{v} = \vec{v}_{th}$
+\item Appear on the opposite side assuming periodic boundary conditions
+\end{itemize}
+
+\subsection*{Initialization of particles}
+
+The particles may be initialized by some of the following ways
+\begin{itemize}
+\item Uniform initialization in the whole volume, e.g. using a bounding box
+\item On nodes, or on selected nodes
+\item On elements, or on selected elements
+\item As proportional to some given field 
+\end{itemize}
+
+
+\subsection*{Numerical implementation}
+
+Assuming that the inertial forces are of importance 
+the following update sequence may be considered
+\begin{eqnarray}
+  \vec{v}_{i+1} & = & \vec{v} + \frac{dt}{m} \Sigma f  \\
+  \vec{r}_{i+1} & = & \vec{r} + \frac{dt}{2} ( \vec{v}_i + \vec{v}_{i+1}) 
+\end{eqnarray}
+
+For massless tracers this update routine does not work. Instead we may require 
+force balance at each point. For example considering electrostatic and fluidic forces
+we obtain
+\begin{equation}
+  \vec{v} = \vec{v}_0 + \frac{q}{b}\vec{E}
+\end{equation}
+which is a useful expression in electrokinetics separation simulations, for example.
+This may now be used as the velocity update.
+
+There are additional tricks to improve the accuracy including 
+\begin{itemize}
+\item Runge-Kutta type of multi-step sequence
+\item Iteration such that the forces are evaluated at the correct position
+\item Using first order correction with respect to position for the forces
+\end{itemize}
+
+
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [StructuredDynamics]} 
+The name of the equation.
+\sifitem{Procedure}{File "ParticleDynamics"\ "ParticleDynamics"}
+The name of the procedure.
+%
+\sifitem{Velocity Variable Name}{String}
+Name of the variable used to define the streamlines. 
+%
+\sifitem{Active Coordinate}{Integer}
+The drawing direction i.e. 1, 2 or 3. 
+%
+\sifitem{Dot Product Tolerance}{Real}
+When determining the structure of the mesh in the active direction this tolerance is used to 
+decide that an element edge is aligned with the direction of the action.
+%
+\sifitem{Displacement Mode}{Logical}
+The values may be either used either directly, or saved to a field. If this flag is set \texttt{True}
+the coordinate values will be changed directly. The default is \texttt{False}.
+%
+\sifitem{Hard Displacement Name}{String}
+The name of the field for the suggested displacement. These values may be used in a soft way in mesh deformations
+in order to avoid singularities that often appear at corners.
+%
+\sifitem{True Flow Line Iterations}{Logical}
+When computing the drawing shapes the first iterations lead to larger displacements and set higher 
+demands to the numerical methods. Close to convergence the velocity may be more accurately defined at the 
+existing flow line. This flag determines the number of the more costly iterations. The default is zero.
+%
+\sifitem{Averaging Order}{Integer}
+Order of iterations in evaluating the new position. Default is one. 
+%
+\sifitem{Averaging Method}{Integer}
+Whether to use velocity at the average point (1), or average of the velocity (2).
+%
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Relaxation may be used to relax already the suggested displacement field.
+%
+\sifend
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Flow Line}{Logical}
+By defining this keyword the solver is applied only to the 
+those boundary nodes where the flag is active. This reduces the computational time required.
+\sifend
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Flow Line}{Logical}
+By defining this keyword the solver is applied only to the 
+those bulk nodes nodes where the flag is active. 
+\sifend
+\sifend
+

@@ -1,0 +1,314 @@
+\Chapter{Coil Current Solver}\label{chap:coilsolver}
+
+\modinfo{Module name}{\Idx{CoilSolver}}
+\modinfo{Module subroutines}{\Idx{CoilSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%%\modinfo{Module status}{Beta}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document edited}{16.5.2017}
+
+
+\section{Introduction}
+
+Assume that we have been given a geometry of a coil. Now the coil consists of 
+individual wires and therefore the direction of the current is basically 
+well defined. Unfortunately it is often difficult to provide the directional
+information of the wires. In simple cases (such as ideal cylinder) the user
+may give the current in the coil using analytical functions. In general 
+case this is however not possible.
+
+This solver tries to provide numerical means for setting the coil current.
+The idea is that the computed current density (or potential) may then 
+be used in further simulations of magnetic fields. 
+
+Now the natural way to create the currents is to solve a static current
+conduction equation. Unfortunately for closed loops it is difficult to 
+define the boundary conditions. Rather than trying to make some special 
+mesh this solver provides a unique strategy to create the currents in 
+two pieces using Dirichlet conditions for some nodes in the bulk. 
+
+
+
+\section{Theory}
+
+Our starting point for defining currents in the coil is
+to use an equation for the static current conduction, 
+\begin{equation}
+-\nabla\cdot\sigma\nabla\phi = 0.
+\end{equation}
+where $\phi$ is the electric potential, and $\sigma$ is the 
+electric conductivity. 
+For this equation we may set either Dirichlet boundary conditions
+\begin{equation}
+\phi = \phi_0
+\end{equation}
+or Neumann boundary conditions
+\begin{equation}
+-\sigma \frac{\partial \phi}{\partial n} = j_n .
+\end{equation}
+If we solve the equation with the standard Galerkin method with FEM, 
+the volume current density may then be calculated using the same 
+finite element spaces from 
+\begin{equation}
+\vec{j} = -\sigma\nabla\phi.
+\end{equation}
+
+\subsection*{Normalization of potential and current}
+Typically we know the total current through the cross section
+\begin{equation}
+J = \int j_n \, d\Gamma .
+\end{equation}
+If the current density over the boundary area $A$ is constant, this gives the 
+flux density, $j_n = J / A$. Often it is more ideal to define Dirichlet conditions and normalize the potential afterwards to give the desired total 
+current $J_0$, so that one sets
+\begin{equation}
+\phi := \frac{J_0}{J} \, \phi
+\end{equation}
+which leads to redefining the current density similarly as
+\begin{equation}
+\vec{j} := \frac{J_0}{J} \, \vec{j} .
+\end{equation}
+
+If we know that the cross section of the coil is constant and thereby also
+the desired intensity of the current density $j_0$ is constant, we may normalize the current density also 
+locally taking only the direction from the initial current density, 
+\begin{equation}
+\vec{j} := j_0 \frac{\vec{j}}{|\vec{j}|} . 
+\end{equation}
+Now this normalization should not be done light-heartedly since after this
+the solution might not be divergence-free any more. 
+When the magnitude of the solution is known \emph{a priori}, we could 
+use also other means of obtaining the direction field. 
+
+
+\subsection*{Modified conductivity field}
+
+In the previous considerations we assumed that conduction is isotropic and homogeneous. 
+Unfortunately this means that for coils the current won't follow the wires
+as it tends to take the shortest path more easily. On the other hand we 
+don't know the anisotropic conductivity since if we knew it, we would also know
+the direction of the current and there would be nothing to compute. Therefore
+we look at some ways to iteratively determine the solution from the 
+already computed field. 
+
+One idea is to introduce an additional field variable, say $c$, such that 
+\begin{eqnarray}
+-\nabla\cdot c \sigma\nabla\phi & = & 0. \\
+ c | \sigma\nabla\phi |  & = & j_0.
+\end{eqnarray}
+This may be handled iteratively by solving $\phi$ from the 1st equation and 
+$c$ from the 2nd equation. Unfortunately numerical tests showed that the resulting field $c$ is prone to numerical oscillations. Therefore
+we may regularize the 2nd equation by adding some diffusion
+\begin{equation}
+ - \nabla \cdot D \nabla c + | \sigma\nabla\phi | c  =  j_0.
+\end{equation}
+where $D$ is the numerical diffusion. Unfortunately the equation does not 
+necessarily have any solution. In fact real tests showed that increasing 
+the value of $D$ will make the solution smoother but at the same time it will 
+be more difficult to find a solution that would fulfill both equations. 
+Still the current density may be closer to the real current density than  
+in the homogeneous case. Just a small number of iterations will get 
+the most of the benefits of the scaled conductivity field.
+
+We may also look at the conductivity in an anisotropic form. One idea is to
+use the knowledge that in the true coil the conductivity is only in the 
+direction of the gradient. We may therefore look at the conductivity 
+in the form 
+\begin{equation}
+\sigma = \sigma_0 \frac{\nabla{\phi}}{|\nabla{\phi}|}
+\end{equation}
+Now without the multiplier $c$ this would not lead to an improvement
+because then the direction does not have an effect as the flux is always
+in the direction of the gradient only. However, the combined effect of these
+two could improve the accuracy of the direction of the current density.
+
+There can also be partially geometric means for setting the 
+direction of the 
+conductivity field. Basically the distance from the coil surface, 
+$s$,  defines a field
+the gradient of which defines a direction with zero conductivity. 
+So we take an isotropic conductivity as a starting point and 
+eliminate the conductivity in the direction of the normal, i.e.,
+\begin{equation}
+\sigma = \sigma_0 \frac{1}{\sqrt 3} \left [ I - \mbox{abs}( \nabla s )  \right ] 
+\end{equation}
+Unfortunately this formulation has some difficulties at the center
+of the coil where 
+the distance function is poorly defined. 
+
+For structured and extruded meshes one could also use the directions of the 
+element edges to directly set the direction of the current. Starting from
+a rough information about the current direction, the edges aligned with the current could be detected and thereafter the current direction could be refined
+accurately with the geometry. This method has not been implemented. 
+
+\subsubsection*{Case of closed coils}
+
+The closed coils are dealt with in two parts. The idea is to use rough fiction 
+boundary conditions for the bulk nodes. Setting potentials to $0$ and 
+$\phi_0$ on a narrow gap around the fictitious interface, we can generate 
+a current to the coil. Now this current is "good" only in the other side
+of the coil where the effects of the poorly defined boundary conditions 
+have settled. The distance from the fictitious interface should be at least 
+around three times the diameter of the coil cross section. Therefore
+the approach is better suited for "lean" coils. We apply the same procedure
+to opposite sides of the coil and normalize the coil current to be the same.
+The final current is a union of the two cases so that we always take the 
+more accurate of the two computed currents fields. 
+
+Now the currents should ideally be continuous. However, the potential
+derived in this way can never be continuous since at some stage the 
+potential should have a jump over the coil. Still, if the coil potential is 
+used only element-wise so that it is always operated by a gradient we
+may use a special subroutine that returns always the more accurate set of
+nodal potentials for each element. After taking the gradient of the
+potentials the solution should be continuous. 
+
+
+\subsection*{Using the coil solver}
+
+The solver can be used to compute currents or potentials to be used
+by other solvers. The standard case could equally well be computed
+by the \texttt{StatCurrentSolver} but this solver includes some ways to
+make the current distribution more accurate in the case of coils. 
+Unfortunately all these techniques are based on heuristics and they
+will most likely offer better current distributions that the standard 
+approach. 
+
+If one tries to normalize the intensity of the current density to a predefined 
+constant value, the user should be sure that the cross section 
+of the coil is constant. Otherwise the user introduces a current 
+source or drain that may be difficult to treat in the later steps 
+of the simulation. 
+
+When using in conjunction with the \texttt{MagnetoDynamics} module,
+it is advisable to perform the fixing of the current to be divergence
+free using the internal \texttt{Jfix} solver. Otherwise the solution
+might not exist for the equation. 
+
+Currently it assumed that there is just one coil, and
+for the closed coil it is assumed that the coil axis is in the direction
+of the $z$-axis. These limitations are not inherent to the method and 
+could be resolved by small coding effort. 
+
+
+
+\section{Keywords}
+\end{versiona}
+
+The solver includes some internal definitions which eliminates some 
+keywords. For example, the variable related to the solver is internally 
+created and also the boundary conditions related to it are set internally 
+so the user does not need to know of it. 
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String CoilSolver}
+\sifitem{Procedure}{File "CoilSolver"\ "CoilSolver"}
+Name of the solver module and solver. 
+\sifitem{Coil Closed}{Logical}
+Is the coil closed. If it is, then the potential will be computed in two
+parts. Note that for many coils it is currently assumed that all the coils are either
+open or closed. Closed coils will in effect create a secondary potential field and
+an auxiliary field \texttt{PotSelect} used to toggle between the two potentials. 
+\sifitem{Coil Conductivity Fix}{Logical}
+Fix the coil conductivity so that the current density would be 
+more even. 
+\sifitem{Cfix diffusion}{Real}
+Diffusion coefficient for the regularization of $c$ field. 
+\sifitem{Coil Anisotropic}{Logical}
+Make the conductivity be aligned with the gradient of the potential.
+\sifitem{Calculate Coil Current}{Logical [True]}
+Calculate the current flowing in the coil(s). The effect of the enforced currents in the
+coil may be given as a source term either as current or as a enforced potential.
+\sifitem{Use Wall Distance}{Logical}
+Use wall distance to introduce anisotropy of the coil conductivity. 
+If wall distance is used, then it is assumed that a field \texttt{Wall Distance} exists. 
+\sifitem{Save Coil Set}{Logical}
+Optionally save the \texttt{CoilSet} field.
+\sifitem{Save Coil Index}{Logical}
+Optionally save the \texttt{CoilIndex} field. This makes sense only if there are
+more than one coil. Then the index gives the number of the coil. 
+\sifitem{Normalize Coil Current}{Logical}
+After the current has been computed normalize it to the desired 
+magnitude if this flag is given.
+\sifitem{Nonlinear System Max Iterations}{Integer}
+For the inhomogeneous cases give the number of iterations. 
+The default is 2 for the scaled conductivity, and 3 for the scaled
+anisotropic conductivity. 
+%
+\sifend
+The following keywords define a single coil. They may be located in
+the \texttt{Solver} section if there is just one coil. If there are many coils, they
+should be located in different \texttt{Component} sections. 
+\sifbegin
+\sifitem{Desired Coil Current}{Real}
+The desired current $J_0$ in the coil.
+The default is 1.
+\sifitem{Desired Current Density}{Real}
+The desired intensity $j_0$ of the current density in the coil.
+The default is 1. 
+\sifitem{Coil Cross Section}{Real}
+Cross section (area) of the coil that may be used to related
+the total current and the flux density. 
+%
+\sifitem{Coil Center(3)}{Real}
+Center of the coil in the Cartesian coordinates $(x,y,z)$. 
+If the coil center is not given, then the volumetric mid-point is assumed to be the center. 
+%
+\sifitem{Coil Normal(3)}{Real}
+The user may give the coil axis around which the coil circulates.
+If not given, the coil axis is found as the axis that gives the maximum inertial
+momentum for the coil. The tangent directions are deduced from the coil normal. 
+%
+\sifitem{Coil Bandwidth}{Real}
+A parameter related to the width of the fictitious interface used to set 
+the potentials in an automated way. This is relative to the total width.
+Default is 20\% of the width of the coil. 
+\sifitem{Narrow Interface}{Logical}
+This flag enforces the use of narrow strategy for the setting of
+Dirichlet conditions and computation of the resulting nodal charges.
+It is a better strategy than the wider coil bandwidth strategy
+particularly for thick coils. Makes the above keyword obsolete.
+\sifend
+
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Potential}{Real}
+Dirichlet BC for the potential.
+\sifitem{Current Density BC}{Logical}
+Must be set to {\tt True} if Neumann BC is used.
+\sifitem{Coil Start}{Logical}
+Defines a boundary where coil starts. Not needed if coil is closed.
+\sifitem{Coil End}{Logical}
+Defines a boundary where coil ends. Not needed if coil is closed. 
+\sifend
+\sifend
+
+
+\noindent
+The user can use the united potential also for closed coils by
+using a special subroutine.
+The calling convention would then be, for example, in the \texttt{Body Force} section for the 
+\texttt{MagnetoDynamics} module 
+\ttbegin
+Electric Potential = Variable time
+  Real Procedure "CoilSolver" "CoilPotential"
+\ttend
+Here \texttt{time} is just a dummy variable.
+Similarly for coil potential normalized on-the-fly within each element,
+\ttbegin
+Electric Potential = Variable time
+  Real Procedure "CoilSolver" "CoilPotentialNormalized"
+\ttend
+
+
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

@@ -1,0 +1,56 @@
+\Chapter{Read fields from Gmsh results file}
+
+\noindent
+\modinfo{Module name}{\Idx{GmshOutputReader}}
+\modinfo{Module subroutines}{\Idx{GmshOutputReader}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{31 August 2020}
+
+
+\section{Introduction}
+
+This subroutine can read results provided in simple Gmsh ASCII output format
+and use the results to initialize Elmer fields. Gmsh format is handy as it is
+relatively simple and has supporting software that can deal with it.
+Also the Gmsh result format includes both the mesh geometry, topology and results.
+Hence it can be used to read old results and interpolate them into a new mesh
+
+
+This solver is not intended to replace the fully fledged restart format of Elmer.
+However, this tool may be nice if we need to interpolate results in a workflow
+in a flexible manner. Note that the \texttt{ResultOutputSolver} includes also a
+Gmsh writer and may therefore be used in conjunction with this module in
+workflows coupled via saving and reading files. 
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "GmshReader"}
+The name of the equation. This is actually not much needed 
+since there are no degrees of freedom associated with this solver.
+
+\sifitem{Procedure}{File "GmshOutputReader"\ "GmshOutputReader"}
+The name of the file and subroutine. 
+
+\sifitem{Filename}{File}
+Filename to read the results from. This file should currently be in Gmsh 2.2. format
+ASCII file. 
+
+\sifitem{Align Coordinate}{Logical}
+When reading the mesh into ElmerSolver should we align the mesh with
+some coordinate direction. The possible values are 1, 2, 3 to align in
+maximum coordinate direction. If negative value is used then the mesh will be aligned 
+with the minimum coordinates. 
+
+\sifitem{Mask Name}{String}
+If we want to interpolate results only on part of the mesh we may use a mask.
+Only where the mask is present interpolation will be performed. The possible
+sections where the mask should exist are \texttt{Body Force} and \texttt{Boundary Condition}.
+\sifend
+\sifend
+

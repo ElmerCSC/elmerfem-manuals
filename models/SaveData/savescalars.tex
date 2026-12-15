@@ -1,0 +1,364 @@
+\Chapter{Saving Scalar Values to a File}
+
+\noindent
+\modinfo{Module name}{\Idx{SaveData}}
+\modinfo{Module subroutines}{\Idx{SaveScalars}}
+\begin{versiona}
+\modinfo{Subroutine authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{Oct 3rd 2002}
+\modinfo{Document updated}{January 8th 2008}
+
+\section{Introduction}
+
+This subroutine may be used to 
+compute derived quantities and 
+saving scalar values to external file. 
+The results are easily 
+then utilized by MatLab, Excel or any other program that can 
+read ASCII data. In addition to the number values also
+an additional file with the suffix \texttt{.name} is saved. 
+It tells what variables are at each column.
+
+\section{Theory}
+
+The equations and algorithms needed for the computation of scalar values
+are relatively simple. Here some of them are introduced.
+
+
+When saving statistical information there are two possibilities. We may use normal number statistics
+where each node is given an equal weight. Then, for example the mean becomes,
+\begin{equation}
+  <f> = \frac{\sum_{i=1}^n f_i}{n}.
+\end{equation}
+The other possibility is to treat the variable as a continuous function and 
+compute the statistical values as averages over the domain. Now the 
+mean is 
+\begin{equation}
+  <f> = \frac{\int f \, d\Omega}{\int d\Omega}.
+\end{equation}
+In addition to the mean we may compute the mean
+deviation, $<|f-<f>|>$.and 
+the variance
+  $\delta f = \sqrt{ <f^2> - <f>^2} $.
+
+It is possible to compute energy type of lumped quantities
+by integrating over the domain. The energy of the field $f$ resulting 
+from a diffusion equation is 
+\begin{equation}
+  E_{diff} = \frac{1}{2} \int_\Omega \nabla f \cdot c \nabla f \, d\Omega,
+\end{equation}
+where $c$ may a tensor or a scalar.
+ Kinetic energy related to convection is of type
+\begin{equation}
+  E_{con} = \frac{1}{2} \int_\Omega c \vec{v} \cdot \vec{v}  \, d\Omega,
+\end{equation}
+and potential type of energy
+\begin{equation}
+  E_{pot} = \int_\Omega c f \, d\Omega.
+\end{equation}
+
+Sometimes it may be interesting to compute the fluxes through surfaces.
+The values may be used in evaluating the accuracy of the results --
+what goes in should in steady state also come out. 
+There are two different fluxes that may be
+computed. For convective field the flux is of type
+\begin{equation}
+  F_{con} = \int_\Gamma c f \vec{v} \cdot \vec{n} \, d\Gamma.
+\end{equation}
+Currently the code automatically detects the dimension of the given variable. If it is
+scalar $f$ then $\vec{v}$ is assumed to be the velocity computed by Navier-Stokes equation. If the given
+variable is vector then it is used as the velocity field and $f$ is not present.
+Here $\vec{n}$ is the surface normal.
+
+Diffusive fluxes may be computed from
+\begin{equation}
+  F_{diff} = \int_\Gamma c \nabla f \cdot \vec{n} \, d\Gamma , 
+\end{equation}
+where $c$ may also be a tensor.
+
+
+\section{Implementation issues}
+
+There are many solvers that internally compute lumped quantities. By convention these
+are added to the list structure of the \texttt{Simulation} section in the following style
+\ttbegin
+  CALL ListAddConstReal( Model % Simulation,'res: capacitance',Capacitance)
+\ttend
+By default the solver looks through quantities starting with prefix \texttt{res:} and 
+saves them to an external file. Also the user may create new quantities to be saved in 
+similar manner. 
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Procedure}{File "SaveData"\ "SaveScalars"}
+\sifitem{Filename}{String}
+Name of the file where results are to be saved. If no filename is given then the results will only be echoed
+on output.
+\sifitem{Output Directory}{String}
+Name of the directory where results are to be saved, relative to the case directory.
+By default the results are saved in the case directory.
+\sifitem{Scalars Prefix}{String}
+Save constants starting with this prefix. The default is {\tt res:}.
+\sifitem{Variable i}{String}
+The names of the variables to be saved. There can be up to 
+99 variables. In addition to field variables there are some special variables.
+The scalar variables. e.g. \texttt{Time}, are saved as is. There are also
+variables \texttt{CPU Time} and \texttt{CPU Memory} that may be used to save 
+execution details.  
+%
+\sifitem{Target Variable i}{String}
+This is an optional keyword that for each entry computed by the 
+subroutine may give an alternative name that is placed 
+as a proper variable in the model. This variable may then be used
+similarly to \texttt{time} in functional expressions.
+Note that if the operator creates several output values the numbering of this
+is not the same as that of \texttt{Variable}s. So check the output file 
+for correct entries when in doubt.
+%
+\sifitem{Mask Name i}{String}
+If the operator is such that it can use masks then this keyword
+may be used to override the default mask name \texttt{Save Scalars}.
+%
+\sifitem{Save Points(n)}{Integer}
+Save the specified degrees of freedom in the $n$ nodes specified.
+%
+\sifitem{Save Coordinates(n,DIM)}{Real}
+Save the degrees of freedom in the nodes nearest 
+to the given $n$ coordinates.
+%
+\sifitem{Exact Coordinates}{Logical}
+When this keyword is true the coordinates will be looked in an exact manner.
+Then the degrees of freedom are linear combinations of the node values 
+of the element that the point belongs to.
+%
+\sifitem{Moving Mesh}{Logical}
+If this parameter is \texttt{True} the saved points will be defined every time the subroutine
+is visited. The default is \texttt{False}.
+%
+\sifitem{File Append}{Logical}
+If the results from consecutive rounds should be appended to the file
+this flag should be set to \texttt{True}. The default is {\tt False}.
+%
+\sifitem{Filename Numbering}{Logical}
+If set to true a running index is added to the filename so that the next
+free filename is used to save the results. 
+%
+\sifitem{Partition Numbering}{Logical}
+Optionally add the number of partitions to the filename.
+This makes the benchmarking more convenient since each case 
+may use the same command file without conflicts.
+%
+\sifitem{Show Norm Index}{Integer}
+The user may choose to output one value of the results as the norm of the solver
+in a similar output syntax as \texttt{ComputeChange} shows its norms. This is of course
+not a real norm but may be used in monitoring desired convergence measures 
+in ElmerGUI, for example. By default no norm is shown.
+%
+\sifitem{Echo Values}{Logical}
+When this is turned on the scalar values will also be echoed to the screen. 
+This is the default action also when the filename is not given and hence nothing is saved to file. 
+\sifitem{Cost Function Index}
+The user may also choose to save a desired value in the list structure with the name \texttt{Cost Function}.
+This may be utilized by the \texttt{FindOptimum} solver in optimization problems.
+%
+\sifitem{Parallel Reduce}{Logical}
+By default the output is written independently for each partition in parallel runs. 
+Enabling this, however, the information is reduced to just one file. The reduction is
+done using \texttt{MPI\_ALLREDUCE: MPI\_MAX, MPI\_MIN, MPI\_SUM}. The default is \texttt{MPI\_SUM}.
+Parallel operator is controlled with keyword \texttt{Parallel Operator}.
+These are not sufficient for all operators. By default the value of the 1st partition is written. % What does this mean?
+%
+\sifitem{Save Eigenvalues}{Logical}
+Save the eigenvalues found in any of the variables.
+%
+\sifitem{Save Eigenfrequencies}{Logical}
+Save the frequencies computed from the eigenvalues found in any of the variables.
+%
+\sifitem{Operator i}{String}
+There are different operators that may be performed on all the
+given variables. These include statistical operators working on the set of numbers, 
+\texttt{max, min, max abs, min abs, mean, rms, variance} and \texttt{deviation}.
+Note that these operate directly on the result vector and do not employ 
+the mesh in anyway.
+
+Different scalar quantities are obtained also by 
+\Idx{domain integral} operators over the mesh.
+Operator \texttt{int} gives the integral over a variable, 
+\texttt{int mean} the mean value, \texttt{int rms} the root mean square, and
+\texttt{int variance} the variance of the variable. 
+The volume used by a given variable is obtained by
+operator \texttt{volume}. If a name for the coefficient, is given for the 
+operator, the integral is taken over the coefficient. One can for example
+obtain the weight from a integral over \texttt{Density}.
+Three different energy type of energy quantities may be computed by 
+\texttt{diffusive energy, convective energy, potential energy, volume}. 
+
+By default the statistical and integral operators are performed over the whole mesh.
+However, the user may apply the operator only to some parts of the mesh that are 
+related to the logical entities of the sif file. Currently these entities are
+\texttt{body}, \texttt{body force}, and \texttt{material}. If the user wants to select some of these
+parts then the standard operator should be preceded by the name of the section. For example,
+there could be operators \texttt{body max} or \texttt{body force int}. 
+
+There are also a number of similar operators that only operate on the boundary.
+These are invoked by \texttt{boundary sum}, \texttt{boundary dofs}, \texttt{boundary mean},
+\texttt{boundary max}, \texttt{boundary min}, 
+\texttt{boundary max abs}, \texttt{boundary min abs}, \texttt{area}, \texttt{boundary int},
+and \texttt{boundary int mean}.
+Also \Idx{boundary integral}s are possible using operators
+\texttt{diffusive flux}, \texttt{convective flux}, \texttt{boundary int}, 
+\texttt{boundary int mean} and \texttt{area}. 
+These require that in the boundary conditions 
+the active boundaries are defined. Also here there may be an optional 
+coefficient.
+
+
+Some operators do not work on the solution itself but use other info related to that.
+Operator \texttt{dofs} simply returns the length of 
+the variable under study. Operator \texttt{norm} returns the last computed norm of the 
+field variable, and operators \texttt{nonlinear change} and \texttt{steady state change} return
+the last computed convergence measures at the nonlinear and steady state levels. 
+Operator \texttt{nonlin iter} returns the number of nonlinear iterations, while
+operators \texttt{nonlin converged} and \texttt{coupled converged} which tell whether or 
+not the simulation has converged. Note that these operators most operate on the primary variable
+for which the matrix equation is solved for. 
+
+Operator \texttt{bounding box} returns the minimum and maximum coordinate value of each coordinate i.e. six values in 3D mesh.
+
+Finally for parallel runs the operator \texttt{partitions} may be useful in creating parallel scaling results
+in automated manner. 
+
+There is no upper bound to the number of operators or variables.
+If the variable is a vector the statistics is performed on its length.
+%
+\sifitem{Coefficient i}{String}
+Even though only limited number of operators are given 
+almost any energy or flux kind of quantity may be computed since 
+the coefficient $c$ may be defined by the user.
+The idea is that the same data that is already used as a material
+parameter can be simple referred to by its name.
+The coefficient may be,
+\texttt{Heat Conductivity}, \texttt{Permittivity}, \texttt{Density}, 
+for example. Usually the coefficient is the same that was used in computing
+the field variable under integration.
+For the \texttt{diffusive energy} and \texttt{diffusive flux} 
+the coefficient may even be a matrix. 
+This parameter is optional and the default is one.
+%
+\sifitem{Parallel Operator i}{String}
+Sometimes the default parallel reduction method is not the desired one. Therefore
+the user may define the parallel reduction method by this keyword. The alternatives are 
+\texttt{min, max} and \texttt{sum}.
+%
+\sifitem{Polyline Coordinates(n,DIM)}{Real}
+This keyword may be used to create line segments that are defined by
+points $x_1$, $y_1$, $x_2$, and $y_2$. For each line different
+kinds of fluxes through the elements may be computed.
+This makes it possible, for example, to check the mass flux 
+even though no boundary has a priori been defined.  
+%
+\sifitem{Save component results}{Logical}
+Save results arising from component sections.
+%
+\sifend
+
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Save Scalars}{Logical}
+The flag activates the computation of boundary-related information.
+The results are treated independently for each boundary.
+The keyword replaces the previously used \texttt{Flux Integrate}. 
+Also if \texttt{Mask Name} is given this arbitrary string may be used instead. 
+\sifend
+\sifend
+
+
+If the user only wants a basic functionality of \texttt{SaveScalars} it is possible to let the system 
+create automatically an instance simply by:
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Scalars File}{File}
+Name of the file where the results are saved. 
+\sifitem{scalars: Keyword}{Type}
+Any keyword with the suffix \texttt{scalars:} is passed to the solver instance without the suffix. 
+\sifend
+\sifend
+By default the solver is executed \texttt{after saving}. 
+With the namespace it is possible to include all keywords (with the keyword type given) also in the simulation section.
+At some point the \texttt{Simulation} section will get crowded making it justified to create a separate solver instance. 
+
+\section{Examples}
+
+In the following examples it is assumed that the 
+\texttt{SaveScalars} solver gets the first free index.
+
+\subsection*{Range of solution}
+The following example shows how to deduce after each converged timestep the minimum and maximum values
+of temperature to an external file.
+\ttbegin
+Solver 2
+  Exec Solver = After Timestep
+  Equation = SaveScalars
+  Procedure = "SaveData" "SaveScalars"
+  Filename = "temprange.dat"
+
+  Variable 1 = Temperature
+  Operator 1 = min
+  Operator 2 = max
+  Operator 3 = int mean
+End
+\ttend
+
+\subsection*{Force resulting from flow solution}
+The following example shows how to compute the force resulting from the Navier-Stokes equation 
+on the boundary 3. It is assumed that for the flow solver is set \texttt{Calculate Loads = True} and
+that the name of the solution vector is \texttt{Flow Solution}. Then the force acting on the boundary is
+obtained by summing up the nodal forces on the boundary. 
+\ttbegin
+Solver 2
+  Exec Solver = After Timestep
+  Equation = SaveScalars
+  Procedure = "SaveData" "SaveScalars"
+  Filename = "forces.dat"
+
+  Variable 1 = Flow Solution Loads 1
+  Operator 1 = boundary sum
+  Variable 2 = Flow Solution Loads 2
+  Operator 2 = boundary sum
+End
+
+Boundary Condition 3
+  Name = no_slip
+  ...
+  Save Scalars = Logical True
+End 
+\ttend
+
+\subsection*{Benchmark information}
+The following example shows how benchmark information from the computation of some potential equation is
+gathered to one file. Different runs will append the results to the same file and in parallel runs the 
+degrees of freedom, number of partitions and consumed cpu time will be automatically gathered. 
+\ttbegin
+Solver 3
+  Exec Solver = After all
+  Equation = SaveScalars
+  Procedure = "SaveData" "SaveScalars"
+  Filename = timing.dat
+  File Append = Logical True
+  Variable 1 = Potential
+  Operator 1 = dofs
+  Operator 2 = partitions
+  Operator 3 = cpu time
+  Parallel Reduce = Logical True
+End 
+\ttend
+
+

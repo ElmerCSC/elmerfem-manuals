@@ -1,0 +1,155 @@
+\Chapter{Internal Cost Function Optimization}
+
+\modinfo{Module name}{\Idx{FindOptimum}}
+\modinfo{Module subroutines}{FindOptimum}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{18.3.2009}
+%\modindo{Document edited}{18.3.2009}
+
+
+\section{Introduction}
+This solver is an auxiliary solver for optimization \index{Optimization} problems. 
+As input it requires a cost function computed with the previous parameter values,
+and as output it gives the new parameters for which the cost function
+will be computed for. Typically the cost function depends on the solution of one 
+or several differential equations. Based on this solution a measure of goodness for the solution
+is computed. 
+
+The routine is still in its development phase but is provided as a skeleton that may be further developed. 
+
+
+\section{Theory}
+
+The optimization routines must be slightly modified from their standard form since the 
+solver is not in a ruling position in respect to the simulation. Therefore 
+its difficult to plug in existing optimization packages to this solver. 
+
+Currently the solver includes some very basic optimization routines. Of these the Simplex
+algorithm (\Idx{Nelder-Mead}) and the differential GA (\Idx{Genetic algorithm}) are the only ones
+that may be used for a number of design variables.
+
+For just one design variables there is the choice of simple scanning, \Idx{bisection} search and
+the \Idx{secant method}. Secant method finds roots making it better suited for problems where the target
+is known i.e. design problems. 
+
+
+
+\section{Keywords}
+
+\end{versiona}
+
+
+\sifbegin
+%
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Simulation Type}{String ''scanning''}
+The natural mode used for optimization problems is \texttt{scanning}.
+If the problem is really time-dependent the current internal solution is not probably the optimal solution.
+\sifitem{Timestep Intervals}{Integer}
+The maximum number of optimization rounds is in the case of scanning defined by the timestep 
+intervals.
+\sifend
+%
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String FindOptimum}
+A describing name for the solver. 
+\sifitem{Variable}{String OptPar}
+The name of the variable may be freely chosen as far as it 
+is used consistently also elsewhere. 
+\sifitem{Variable DOFs}{Integer n}
+Degrees of freedom for the pressure. Here \texttt{n} should be equal to the number of parameters.
+\sifitem{Variable Global}{Logical True}
+Indicates the variable is a global one i.e. not a field variable. For global variables the number 
+of unknowns is the same as number of dofs. 
+\sifitem{Procedure}{File "FindOptimum"\ "FindOptimum"}
+The name of the module and procedure. These are fixed.
+%
+\sifitem{Optimization Method}{String}
+Choices are currently \texttt{random, scanning, genetic, bisect, secant} and \texttt{simplex}.
+\sifitem{Cost Function Name}{String}
+The name of the cost function that is a real stored in the \texttt{Simulation} list structure.
+%
+\sifitem{Optimal Restart}{Logical}
+Use the previous best set of parameters for the 1st round of cost function computation.
+\sifitem{Optimal Finish}{Logical}
+Use the best set of parameters for the last round of cost function computation. This
+may be useful as the last step is often also saved. 
+\sifitem{Best File}{File [best.dat]}
+The file were the best set of parameters is always saved.
+\sifitem{Guess File}{File [best.dat]}
+The file were the best set of parameters is read in case of optimal restart.
+%
+\sifitem{Fixed Parameter i}{Logical}
+Is the \texttt{i}:th parameter fixed. Applies for some optimization routines.
+\sifitem{Min Parameter i}{Real}
+Minimum value for \texttt{i}:th parameter. Applies for some optimization routines.
+\sifitem{Max Parameter i}{Real}
+Maximum value for \texttt{i}:th parameter. Applies for some optimization routines.
+\sifitem{Initial Parameter i}{Real}
+Initial value for \texttt{i}:th parameter if not given by the \texttt{Optimal restart}
+%
+\sifitem{Internal history}{Logical}
+Save the internal values within the solver. 
+\sifitem{History File}{File}
+The name of the file where the history data is saved.
+%
+\sifitem{Cost Function Target}{Real}
+If the given cost function is $C$ use $C-C_0$ instead.
+\sifitem{Cost Function Absolute}{Logical}
+If the given cost function is $C$ use $|C|$ instead.
+\sifitem{Cost Function Maximize}{Logical}
+If the given cost function is $C$ use $-C$ instead.
+\sifend
+%
+The following keywords apply to the GA algorithm
+\sifbegin
+\sifitemnt{Population Size}{Integer [5n]}
+\sifitemnt{Population Coefficient}{Real [0.7]}
+\sifitemnt{Population Crossover}{Real [0.1]}
+\sifend
+%
+The following keywords apply to the simplex algorithm
+\sifbegin
+\sifitem{Simplex Relative Length Scale}{Real [0.01]}
+The relative length scale that determines the size of the 1st simplex.
+\sifitem{Simplex Restart Interval}{Integer}
+The restart interval after which the simulation is restarted if the convergence is poor.
+\sifitem{Simplex Restart Convergence Ratio}{Real}
+A critical value which is used to define a poor convergence ratio.
+\sifend
+%
+The following keywords apply to the secant method
+\sifbegin
+\sifitem{Step Size}{Real}
+The step size of the first computations.
+\sifitem{Max Step Size}
+Maximum allowed step size.
+\sifitem{Relaxation Factor}
+Relaxation used in the secant method.
+\sifend
+
+\sifend
+
+
+
+This shows just a couple of examples how the design parameters 
+could be used in the simulation. The variables may be referred in a similar
+manner as other global variables such as \texttt{time} or \texttt{timestep size}.
+\ttbegin
+  Body Force 1
+    Heat Source = Equals OptPar 1 
+  End
+
+  Boundary Condition 1
+    Heat Flux = Equals OptPar 2
+  End 
+\ttend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

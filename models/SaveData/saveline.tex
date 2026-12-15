@@ -1,0 +1,179 @@
+\Chapter{Saving data along lines to a file}
+
+\noindent
+\modinfo{Module name}{\Idx{SaveData}}
+\modinfo{Module subroutines}{\Idx{SaveLine}}
+\begin{versiona}
+\modinfo{Subroutine authors}{Peter R{\aa}back, Ville Savolainen}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{3.10.2002}
+\modinfo{Document updated}{10.6.2022}
+
+\section{Introduction}
+
+The subroutine saves lines that pass through higher dimensional 
+computational meshes. The data is saved in simple matrix format thereby 
+allowing the easy postprocessing of data
+by MatLab, Excel or any other program that can 
+read ASCII data. In addition to the number values also
+an additional file with the suffix \texttt{.name} is saved. 
+It tells what variables are at each column.
+
+\section{Theory}
+
+One mildly theoretical problem in saving data comes from the fact that
+the data should be saved in lines that were not 
+a priori defined. 
+If there are relatively few points the dummy algorithm
+where each element is checked for including the 
+node may be used. 
+For the lines, however, this algorithm
+might become quite expensive as there may be many points
+that constitute the line and faster choices are needed.
+
+Therefore we only look for intersections
+of element faces and the lines. Each element face is divided into triangles.
+The triangle has points $\vec{e}_1$, $\vec{e}_2$ and $\vec{e}_3$. The
+line is drawn between points $\vec{r}_1$ and $\vec{r}_2$.
+Therefore the line goes through the point only if
+\begin{equation}
+   \vec{r}_1 + a (\vec{r}_2 - \vec{r}_1) = 
+\vec{e}_1 + b (\vec{e}_2 - \vec{e}_1) +  c (\vec{e}_3 - \vec{e}_1)
+\end{equation}
+has a solution for which $0\le a, b, c \le 1$. This 
+results to a matrix equation
+\begin{equation}
+\begin{pmatrix}
+r_{2x} - r_{1x} & e_{1x}-e_{2x} & e_{1x}-e_{3x} \\
+r_{2y} - r_{1y} & e_{1y}-e_{2y} & e_{1y}-e_{3y} \\
+r_{2z} - r_{1z} & e_{1z}-e_{2z} & e_{1z}-e_{3z}
+\end{pmatrix}
+\begin{pmatrix}
+a \\
+b \\
+c 
+\end{pmatrix}
+=
+\begin{pmatrix}
+e_{1x} - r_{1x} \\
+e_{1y} - r_{1y} \\
+e_{1z} - r_{1z} 
+\end{pmatrix}
+\end{equation}
+which may be easily solved with standard methods linear algebra.
+Because the face element is a triangle there is an additional 
+condition that $b+c \le 1$.
+
+
+\section{Keywords}
+\end{versiona}
+
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Procedure}{File "SaveData"\ "SaveLine"}
+\sifitem{Filename}{String}
+Name of the file where results are to be saved, the default is 
+{\tt sides.dat}. 
+\sifitem{Output Directory}{String}
+Name of the directory where results are to be saved, relative to the case directory.
+By default the results are saved in the case directory.
+
+\sifitem{File Append}{Logical}
+If the results from consecutive rounds should be appended to the file
+this flag should be set to {\tt True}. The default is {\tt False}.
+
+\sifitem{Save Axis}{Logical}
+Save all the principal axis. Also keywords {\tt Save Axis i} exist, where
+{\tt i}=1,2,3 defines the axis. 
+%
+\sifitem{Polyline Coordinates(n,DIM)}{Real}
+Save the line consisting of line segments defined by two points ($n=2$). 
+There can be more than one set of points ($n=2,4,6,\ldots$) but as a line segment is 
+defined by two points there must be an even number of points.
+%
+\sifitem{Polyline Divisions(n/2,DIM)}{Integer}
+The user may give the number of divisions for each polyline. This allows also the proper saving of discontinuous data.
+The size of this vector should be such that it is compatible with the number of lines. 
+%
+\sifitem{Save Isocurves}{Logical}
+Saves isocurves defined on 2D meshes. 
+\sifitem{Isosurface Variable i}{String}
+The variable which isocurve to save, $i=1,2,\ldots$. This must be a scalar variable. 
+\sifitem{Isosurface Value i}{Real}
+A constant value that defines the value of the isosurface variable at the isocurve to be saved.
+Note that for the same variable there may be several values, each with a different keyword. 
+%
+\sifitem{Variable i}{String} 
+By default \texttt{SaveLine} saves all the active variables. However, it is possible to
+save only a specified list of variables given by this keyword where {tt i}=1,2,3,\ldots
+This may be particularly useful if one wants to save a table of linear dependence, for example 
+Temperature along $x$-direction, to be used as a boundary condition in consecutive Elmer runs
+with a different mesh.
+
+\sifitem{Save Flux}{Logical}
+Saves a flux resulting from a gradient of a field by the model
+$h=-\kappa \partial T/\partial n$. This may only be applied 
+to existing boundaries, not lines defined by points.
+%
+\sifitem{Flux Variable}{String}
+The name of the field variable (default $T$ is {\tt Temperature}).
+\sifitem{Flux Coefficient}{String}
+The diffusion constant (by default $\kappa$ is {\tt Heat Conductivity})
+
+\sifitem{Save Mask}{String}a
+By default SaveLine saves only the values that are on boundary marked with 
+\texttt{Save Line} flag. If the user wants several instances of the SaveLine subroutine,
+for saving different boundaries to different files, the mask name may be defined by this keyword.
+The correspondingly one should use the same flag in the \texttt{Boundary Condition} and 
+{Body} section.
+
+\sifitem{Optimize Node Ordering}{Logical}
+When saving data on pre-existing boundaries, should we try to optimize the order so that
+a continuous line is created. This uses connectivity information that is optimal only when
+saving 1D data defined on lines. This is defaulted to \texttt{True} only for serial simulations. 
+
+\sifitem{Break Line Loop}{Logical}
+This is a keyword related to finding optimal node ordering. For loops the connectivity-based 
+node ordering does not work properly. However, if we cut the loop at one point, the resulting
+connectivity enables us to create a continuous loop. So use this only when you know that your
+line creates a full loop. 
+
+\sifitem{Parallel Reduce}{Logical}
+By default the output is written independently for each partition in parallel runs. 
+By enabling this, however, the information is reduced to just one file when using
+predefined lines. The data is communicated to the partition that owns most data to start
+with and it does the writing to the file. 
+
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Save Line}{Logical}
+The flag activates the saving of the boundary condition as a line.
+The subroutine tries to save the finite-element lines as a chain of points
+to enable nice preprocessing with MatLab or similar tools.
+The flux may only be saved on lines defined by boundary conditions.
+\sifend
+\sifend
+
+
+
+\section{Examples}
+
+In the following examples it is assumed that the 1st solver is the primary solver and the 
+\texttt{SaveLine} solver gets index two. 
+
+The following example shows how to save a line that extends from point (0,0,0) to point (1,2,3) in 3D mesh after the whole simulation
+has ended using 100 divisions for both line segments.
+\ttbegin
+Solver 2
+  Exec Solver = After Simulation
+  Equation = SaveLine
+  Procedure = "SaveData" "SaveLine"
+  Filename = "line.dat"
+  Polyline Coordinates(2,3) = 0.0 0.0 0.0 1.0 2.0 3.0
+  Polyline Divisions(2) = 100 100
+End
+\ttend

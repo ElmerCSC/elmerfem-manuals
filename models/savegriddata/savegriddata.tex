@@ -1,0 +1,117 @@
+\Chapter{Saving data on uniform Cartesian grid}
+
+\noindent
+\modinfo{Module name}{\Idx{SaveGridData}}
+\modinfo{Module subroutines}{SaveGridData}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{2.2.2011}
+%\modindo{Document edited}{20.7.2011}
+
+\section{Introduction}
+
+This subroutine is intended for saving data in a uniform grid. One possible use of the feature is to
+combine a boundary representation and a glyph representation (velocity vectors) in the same 
+visualization. This routine would then save the data for the glyphs. The routine may also be used so that 
+the resolution in two other directions is set to a high value which will then effectively create 
+uniform line plots. 
+
+The algorithm goes through all the elements and checks whether the element could include some of the 
+uniform grid nodes. If so then these are tested for. The algorithm should scale linearly with mesh size.
+Optionally one may check for duplicates to eliminate the same nodes being repeatedly saved. 
+Currently no particular order is guaranteed for the nodes.
+
+The routine works currently only in \Idx{VTU}, \Idx{VTI} and ASCII table formats, 
+but other format may be possible in the future. 
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "SaveGridData"}
+The name of the equation. This is actually not much needed 
+since there are no degrees of freedom associated with this solver.
+\sifitem{Procedure}{File "SaveGridData"\ "SaveGridData"}
+The name of the file and subroutine. 
+
+%
+\sifitem{Filename Prefix}{File}
+Specifies the name of the output file. A appropriate suffix is added to the given name. 
+%
+\sifitem{Output Format}{String}
+This keyword the output format of choice. 
+The choices are \texttt{vtu, vti} and \texttt{table}.
+%
+\sifitemnt{Vtu Format}{Logical}
+\sifitemnt{Vti Format}{Logical}
+\sifitem{Table Format}{Logical}
+The user may also use the above logical keywords to set which of the formats is saved. 
+This has more flexibility in that there may be several formats that are saved
+simultaneously where the \texttt{Output Format} keyword may only be used to activate one 
+solution type. 
+\sifitem{Fileindex Offset}{Integer}
+By default the files are numbered starting from one. However, for some restarted simulations the offset may be defined to be something else. 
+The default is zero.
+\sifitem{Check for Duplicates}{Logical}
+This flag activates the checking of duplicates. This is usually advisable but may for peculiar geometries require a large logical 
+table and is therefore not defaulted to be true.
+\sifitem{Grid dx}{Real}
+The grid size in direction $x$ (i.e. \texttt{Coordinate 1}). Similarly we have \texttt{Grid dy} and \texttt{Grid dz}, if applicable.
+If the density in directions $y$ or $z$ is not defined, it is assumed to be the same as for $x$.
+\sifitem{Grid nx}{Integer}
+The number of cells in direction $x$. This is only required if the previous keyword is not given. Then the 
+resolution is defined by the size of the bounding box. 
+Similarly we have \texttt{Grid ny} and \texttt{Grid nz},
+\sifitem{Grid Origin i}{Real}
+The mesh is by default located so that there is a node at $(0,0,0)$. If the origin should not reside here then 
+this keyword may be used to transform the origin ($i=1,2,3$). 
+\sifitem{Min Coordinate i}{Real}
+The bounding box may be limited by this keyword ($i=1,2,3$). If not given the minimum values of the mesh are used.
+\sifitem{Max Coordinate i}{Real}
+The bounding box may be limited by this keyword ($i=1,2,3$). If not given the maximum values of the mesh are used.
+\sifitem{Scalar Field i}{String}
+The scalar fields to be saved, for example \texttt{Pressure}. 
+Note that the fields must be numbered continuously starting from one. If no fields
+are given then an attempt is made to save all the relevant fields. 
+\sifitem{Vector Field i}{String}
+The vector fields to be saved, for example \texttt{Velocity}
+\sifitem{Mask Name}{String [MyMask]}
+The user may provide a mask that is used to determine the active elements. If the elements are 
+lower dimensional then it is assumed that the last coordinate is eliminated from the gridded data.
+So if the full mesh is 3D and a mask is given for a boundary only then the data is saved on x-y plane.
+\sifitem{Filename Timestep Numbering}{Logical}
+Use this keyword in transient case to number the files by the timesteps. Applies only to the table format.
+\sifitem{Filename Particle Numbering}{Logical}
+Use this keyword in transient case to number the files by particles indexes. Applies only to the table format.
+\sifend
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{MyMask}{Logical True} 
+The mask define in the solver section may be set True in the BC or Body Force section.
+\sifend
+\sifend
+
+\section{Example}
+
+The following example saves the results in the VTK XML image data format at the end of simulation. 
+A mesh parameter $h=0.1$ is used for every direction and the lower left corner is taken as the base of 
+the finite uniform mesh.
+\ttbegin
+Solver 5
+  Exec Solver = after all
+  Equation = SaveGrid
+  Procedure = "SaveGridData" "SaveGridData"
+
+  Grid dx = Real 0.1
+  Grid Origin At Corner = Logical True
+  Check For Duplicates = Logical True
+  Binary Output = Logical True
+  Single Precision = Logical True
+  Filename Prefix = String glyphs
+  Vti Format = Logical True
+End 
+\ttend

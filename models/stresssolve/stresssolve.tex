@@ -1,0 +1,428 @@
+\Chapter{Linear Elasticity}
+
+\modinfo{Module name}{\Idx{StressSolve}}
+\modinfo{Module subroutines}{\Idx{StressSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen}
+\modinfo{Document authors}{Juha Ruokolainen, Thomas Zwinger}
+%\modindo{Document edited}{18.08.2020}
+
+\section{Introduction}
+
+This module computes displacement field from the Navier equations. These equations
+correspond to the linear theory of elastic deformations of solids. The material may
+be anisotropic and stresses may be computed as a post processing step, if
+requested by the user. Thermal stresses may also be requested.
+
+\section{Theory}
+
+The dynamical equations for elastic deformations of solids may be written as
+\begin{equation}
+\rho\frac{\partial^2 \Vec{d}}{\partial t^2} - \nabla\cdot {\bf \tau} = \Vec{f},
+\end{equation}
+where $\rho$ is density, $\Vec{d}$ is the displacement field, $\Vec{f}$ gives a volume force, and
+$\tau$ is the stress tensor.
+The stress tensor is given by
+\begin{equation}
+\tau^{ij} = C^{ijkl}\varepsilon_{kl} - \beta^{ij}(T-T_0),
+\end{equation}
+where $\varepsilon$ is the strain and quantity $C$ is the elastic modulus.
+The elastic modulus is a fourth order tensor, which in 3D has 21
+independent components at the most (in 2D 10) due to symmetries.
+In Elmer thermal stresses may be considered by giving
+the heat expansion tensor $\beta$ and reference temperature $T_0$ of the stress-free
+state. The temperature field
+$T$ may be solved by the heat equation solver or otherwise.
+The linearized strains are given simply as
+\begin{equation}
+\varepsilon = \frac{1}{2}(\nabla{\Vec{d}} + (\nabla{\Vec{d}})^T).
+\end{equation}
+
+\subsection{Material laws}
+
+For isotropic materials the elastic modulus tensor may be expressed in terms of
+two independent scalars, either the two Lame parameters $\mu$ and $\lambda$ or
+Young's modulus $Y$ and Poisson's ratio $\nu$. The stress tensor given 
+in terms of the Lame parameters is
+\begin{equation}
+\tau = 2 \mu \varepsilon + \lambda\nabla\cdot\Vec{d} I - \beta(T-T_0)I,
+\end{equation}
+where $\beta$ is the heat expansion coefficient, and $I$ is the unit tensor.
+The Lame parameters in terms of Young's modulus and
+Poisson's ratio read
+\begin{equation}
+ \lambda = \frac{Y \nu}{( 1 + \nu ) ( 1-2\nu )},\ \ \  
+ \mu = \frac{Y}{2(1+\nu)}
+\end{equation}
+except for plane stress situations ($\tau_z=0$) where $\lambda$ is defined as
+\begin{equation}
+ \lambda = \frac{Y \nu}{( 1 - \nu^2 ) }.
+\end{equation}
+
+For anisotropic materials the stress-strain relations may be given in somewhat different
+form, writing
+\begin{equation}
+\tau_V = E \varepsilon_V,
+\end{equation}
+where $\tau_V$ and $\varepsilon_V$ are the stress and strain vectors, respectively, and
+the matrix $E$ ($6\times6$ in 3D, $4\times4$ in 2D) is the matrix of elastic
+coefficients. The stress and strain vectors are defined as
+\begin{equation}
+\tau_V = \left( \tau_x\ \ \tau_y\ \ \tau_z\ \ \tau_{xy}\ \ \tau_{yz}\ \ \tau_{xz} \right)^T
+\end{equation}
+and
+\begin{equation}
+\varepsilon_V = \left( \varepsilon_x\ \ \varepsilon_y\ \ \varepsilon_z\ \  
+2\varepsilon_{xy}\ \ 2\varepsilon_{yz}\ \ 2\varepsilon_{xz} \right)^T.
+\end{equation}
+In 2D the stress vector is
+\begin{equation}
+\tau_V = \left( \tau_x\ \ \tau_y\ \ \tau_z\ \ \tau_{xy} \right)^T
+\end{equation}
+and the strain vector
+\begin{equation}
+\varepsilon_V = \left( \varepsilon_x\ \ \varepsilon_y\ \ \varepsilon_z\ \ 2\varepsilon_{xy}\right)^T.
+\end{equation}
+When plane stress computation is requested, $\tau_z=0$, otherwise $\varepsilon_z=0$.
+Cylindrically symmetric case is identical to the 2D case, the components being given
+in the order of $r$, $z$, and $\phi$. The matrix $E$ is given as input for
+the anisotropic material model of Elmer.
+
+\subsection{Viscoelastic Maxwell model}
+Assuming incompressibility, a viscoelastic Maxwell model is introduced \cite{zwinger_etal_20} by evolving the viscoelastic stress tensor, $\tau_{ve}$, 
+\begin{equation}
+\dfrac{\partial\tau_{ve}}{\partial t} =  \dfrac{\partial\tau}{\partial t} + \frac{\mu}{\nu}\left(\tau_{ve} - \Pi I\right),
+\end{equation}
+with $\mu$ denoting the dynamic viscosity of the material and with $\Pi$ and $I$ standing for the isotropic part of the Cauchy stress tensor and the unit tensor, respectively. Here $\tau$ still denotes the elastic part of the stress tensor, which in the case of incompressibility is altered to 
+\begin{equation}
+ \tau = \Pi I + 2 \mu \epsilon.
+\end{equation}
+
+If the viscoelastic model is used in the context of solid-Earth deformation, a restoring force (second term below), called Gravitational Pre-stress Advection (GPA), has to be introduced to prevent a loaded Earth from collapsing \cite{zwinger_etal_20}. The quasi-stationary momentum balance then reads
+\begin{equation}
+ \nabla\cdot\tau -\underbrace{\rho g}_{=c_{GPA}} \nabla\left(\vec{e}_{z}\cdot\vec{d}\right)= 0,
+\end{equation}
+where $g$ is the acceleration by gravity and $\vec{e}_z$ the vertical direction (aligned with gravity). $c_{GPA} = \rho g$ is the local coefficient for gravitational pre-stress advection, changing between different layers of the Earth.
+
+\subsection{Modal, harmonic and stability analysis}
+
+In addition to steady state and time dependent equations, modal, harmonic and stability analysis
+may be considered. In modal analysis the Fourier transform of the homogeneous form of
+the dynamical equation is given by
+\begin{equation}
+  \rho\omega^2\Vec{\phi} = \nabla\cdot\tau(\Vec{\phi}),
+\end{equation}
+or
+\begin{equation}
+\omega^2  \int_\Omega \rho \phi_k \psi_k \ d\Omega = \int_\Omega
+\tau_{ij}(\Vec{\phi}) \epsilon_{ij}(\Vec{\psi}) \ d\Omega,
+\end{equation}
+where $\omega$ is the angular frequency and $\vec \phi$ is the corresponding
+vibration mode.
+
+When modal analysis of pre-stressed solids is considered, we first perform a steady
+analysis to compute the stress tensor, here denoted by $\sigma_{ij}$, and then solve the
+variational equation
+\begin{equation}
+\omega^2  \int_\Omega \rho \phi_k \psi_k \ d\Omega = \int_\Omega
+\tau_{ij}(\Vec{\phi}) \epsilon_{ij}(\Vec{\psi}) \ d\Omega + \int_\Omega
+\sigma_{ij}{\partial\phi_k \over \partial x_i}{\partial \psi_k\over \partial x_j} \ d\Omega.
+\end{equation}
+Here the last term on the right-hand side represents the geometric stiffness due to 
+external loads, thermal stresses, etc.
+
+In stability analysis the buckling modes $\Vec\phi$ are obtained from
+\begin{equation}
+-\lambda \int_\Omega\sigma_{ij} {\partial \phi_k \over \partial x_i}{\partial \psi_k
+\over \partial x_j }  \ d\Omega = 
+\int_\Omega \tau_{ij}(\Vec \phi)  \epsilon_{ij}(\Vec \psi) \ d\Omega,
+ \end{equation}
+where $\lambda$ is the margin of safety with respect to bifurcation (the
+current load can be multiplied by factor $\lambda$ before stability is lost). 
+
+The equations described above may be interpreted as generalized eigenproblems and solved
+with standard techniques.
+
+\subsection{Rayleigh damping}
+
+Damping may be taken into consideration by using 
+viscous damping or Rayleigh damping, in which it is assumed that the damping matrix $C_d$ is 
+proportional to the mass matrix $M$ and the stiffness matrix $K$ as
+\begin{equation}
+  C_d = \alpha M + \beta K.
+\end{equation}
+The identification of suitable damping coefficients $\alpha$ and $\beta$ may be a difficult task.
+
+
+\subsection{Boundary conditions}
+
+For each boundary either a Dirichlet boundary condition
+\begin{equation}
+d_i = d_i^b
+\end{equation}
+or a surface force boundary condition 
+\begin{equation}
+\tau\cdot\Vec{n} = \Vec{g}
+\end{equation}
+must be given. The default boundary condition is the homogeneous natural boundary condition which implies that $\Vec{g} = 0$.
+
+The user may give spring $k$ or damping $\xi$ coefficients on the boundary. These enable the introduction
+of the force term in the form 
+\begin{equation}
+  \Vec{g} = k \Vec{d} + \xi \frac{\partial \Vec{d}}{\partial t}
+\end{equation}
+which may be treated implicitly maintaining the linear form of the equation.
+
+
+\subsection{Model lumping}
+
+For linear structures it is possible to create a lumped model that gives the same
+dependence between force and displacement as the original distributed model,
+\begin{equation}
+  F = K D
+\end{equation}
+where $F=(F_x\,F_y\,F_z\,M_x\,M_y\,M_z)^T$ and 
+$D = (D_x\,D_y\,D_z\,\phi_x\,\phi_y\,\phi_z)^T$. 
+However, the lumped model is not uniquely defined as it depends on the force or displacement distribution
+used in the model lumping. In the current model lumping procedure the 
+lumping is done with respect to a given boundary. 
+The lumped force and momentum are
+then integrals over this boundary,
+\begin{equation}
+  F_i = \int_A f_i \, dA .
+\end{equation}
+Lumped displacements and angles are determined
+as the mean values over the boundary, 
+\begin{equation}
+  D_i = \Inv{A} \int_A d_i \, dA.
+\end{equation}
+Therefore the methodology works best if the 
+boundary is quite rigid in itself. 
+
+There are two different model lumping algorithms.
+The first one uses 
+pure lumped forces and lumped moments to define the corresponding
+displacements and angles. In 3D this means six different permutations. 
+Each permutation gives one row of the inverse matrix ${K}^{-1}$.
+Pure lumped forces are obtained by constant force distributions whereas
+pure moments are obtained by linearly varying loads vanishing at the 
+center of area. Pure moments are easily achieved only for relatively simple 
+boundaries which may limit the usability of the model lumping utility.
+
+The second choice for model lumping is to set pure translations and rotations
+on the boundary and compute the resulting forces on the boundary. This method is not 
+limited by geometric constraints. Also here six permutations are required to 
+get the required data. In this method the resulting matrix equation is often better 
+behaving in comparison with the model lumping by pure forces, which may be another reason
+to favour this procedure. 
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+
+\sifitem{Solver}{solver id} 
+Note that all keywords related to linear solvers (starting
+with {\tt Linear System})
+may be used in this solver as well. They are described elsewhere. 
+
+\sifbegin
+\sifitem{Equation}{String [StressSolver]} 
+A describing name for the solver. This can be changed but it must be given,
+\sifitem{Procedure}{File "StressSolve"\ "StressSolver"}
+Name of the solver subroutine.
+\sifitem{Eigen Analysis}{Logical}
+Modal or stability analysis may be requested with this keyword.
+\sifitem{Eigen System Values}{Integer}
+The number of eigen modes must be given with this keyword,
+if modal or stability analysis is in effect.
+\sifitem{Harmonic Analysis}{Logical}
+Use time-harmonic analysis where the solution becomes complex-valued if damping is defined. 
+The solution algorithm assumes that the diagonal entries in the matrix equation dominate.
+\sifitem{Frequency}{Real}
+The frequency related to the harmonic analysis. If the simulation type is \texttt{scanning}, 
+this may be a scalar function, otherwise it is assumed to be a vector of the desired frequencies.
+\sifitem{Displace Mesh}{Logical} 
+Should the mesh be deformed by the displacement field. The default is \texttt{True} 
+except for eigen and harmonic analysis.
+\sifitem{Stability Analysis}{Logical}
+If set to {\tt{true}}, then eigen analysis is stability analysis.
+Otherwise modal analysis is performed.
+\sifitem{Geometric Stiffness}{Logical}
+If set to {\tt{true}}, then geometric stiffness is taken into account. % in modal analysis.
+%
+\sifitem{Calculate Strains}{Logical}
+Computes the strain tensor of the solution. 
+\sifitem{Calculate Stresses}{Logical}
+If set to {\tt{true}}, the stress tensor will be computed. Also von Mises stress will be computed by default.
+\sifitem{Calculate Principal}{Logical}
+Computes the principal stress components. 
+\sifitem{Calculate Pangle}{Logical}
+Calculate the principal stress angles.
+%
+\sifitem{Model Lumping}{Logical}
+If model lumping is desired, this flag should be set to \texttt{True}.
+\sifitem{Model Lumping Filename}{File}
+The results from model lumping are saved into an external file the 
+name of which is given by this keyword.
+\sifitem{Fix Displacement}{Logical}
+This keyword defines whether the displacements or forces are set and thereby chooses the
+model lumping algorithm. 
+\sifitem{Constant Bulk System}{Logical}
+For some type of analysis only the boundary conditions change from one subroutine call to another.
+Then the original matrix may be maintained using this logical keyword. The purpose is mainly to save 
+time spent on matrix assembly.
+\sifitem{Update Transient System}{Logical}
+Even if the matrix remains constant within a time step, it may change with time. The 
+time may also be pseudo-time and then for example the frequency could change with time thus making the 
+harmonic system different between each timestep. This keyword has effect only if the previous keyword is also
+defined to be true.
+\sifitem{Maxwell Material}{Logical}
+If set to true, viscoelastic material model is applied. In the case of incompressible material
+the keyword \texttt{Incompressible} has to be activated. The user has to supply a value for the viscosity
+in the \texttt{Material} section in this case.
+\sifitem{Incompressible}{Logical}
+Assume an incompressible material in connection with the viscoelastic Maxwell material. This demands to declare an additional pressure variable
+to be used in the solver. For a two-dimensional problem, that would read as \texttt{Variable = String "t[d:2 p:1]"}, with \texttt{d} declaring
+the displacements and \texttt{p} the pressure (the isotropic part of Cauchy stress tensor).
+\sifend
+
+\sifitem{Equation}{eq id}
+The equation section is used to define a set of equations for a body or set of bodies:
+\sifbegin
+\sifitem{Stress Analysis}{Logical} If set to {\tt True}, solve the Navier equations.
+\sifitem{Plane Stress}{Logical} If set to {\tt True}, compute the solution
+according to the plane stress situation $\tau_{zz}=0$. Applies only in 2D.
+\sifend
+
+\sifitem{Body Force}{bf id}
+The body force section may be used to give additional force terms for the equations.
+\sifbegin
+\sifitemnt{Stress Bodyforce 1}{Real} 
+\sifitemnt{Stress Bodyforce 2}{Real} 
+\sifitem{Stress Bodyforce 3}{Real}
+The keywords listed above may be used to give a volume force.
+\sifitemnt{Stress Bodyforce 1 im}{Real} 
+\sifitemnt{Stress Bodyforce 2 im}{Real} 
+\sifitem{Stress Bodyforce 3 im}{Real}
+The keywords listed above may be applied only in the case of the harmonic solution of the equation
+to give the imaginary part of a volume force. 
+
+\sifitem{Stress Load}{Real}
+Keyword for defining initial stresses for the body. If the geometry is two-dimensional and not cylindrically symmetric,
+a stress vector consisting of three entries is expected. 
+\sifitem{Strain Load}{Real}
+Keyword for defining initial strains for the body. If the geometry is two-dimensional and not cylindrically symmetric,
+a strain vector consisting of three entries is expected.
+\sifitem{Gravitational Prestress Advection}{Logical}
+Switches the additional restoring term of pre-stress advection used in solid-Earth deformation
+\sifitem{GPA Coeff}{Real}
+Sets the factor of the  gravitational pre-stress advection, $c_{GPA}$ 
+\sifend
+
+\sifitem{Initial Condition}{ic id} 
+The initial condition section may be used to set initial values for the field
+variables. The following variables are active:
+\sifbegin
+\sifitem{Displacement i}{Real} 
+For each displacement component {\tt i}$=1,2,3$.
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following parameters may be set in the solution of the Navier equations.
+\sifbegin
+\sifitem{Density}{Real}
+The value of density is given with this keyword. The value may be constant,
+or variable.
+\sifitem{Poisson Ratio}{Real} 
+For isotropic materials Poisson's ratio must be given with this keyword.
+\sifitem{Youngs Modulus}{Real} The elastic modulus must be given with this
+keyword. The modulus may be given as a scalar in the isotropic case or
+as $6\times6$ (3D) or $4\times4$
+(2D and axisymmetric) matrix in the anisotropic case. Although
+the matrices are symmetric, all entries must be given.
+\sifitem{Rayleigh Damping}{Logical}
+Apply Rayleigh damping.
+\sifitemnt{Rayleigh Damping Alpha}{Real}
+\sifitem{Rayleigh Damping Beta}{Real}
+The parameters of Rayleigh damping.
+\sifitem{Pre Stress}{Real}
+If stability analysis is performed or geometric stiffness is taken into account,
+one may give prestress as an input to the solver. If the geometry is two-dimensional and not cylindrically symmetric,
+a stress vector consisting of three entries is expected.
+\sifitem{Pre Strain}{Real}
+If stability analysis is performed or geometric stiffness is taken into account,
+one may give prestrain as an input to the solver. If the geometry is two-dimensional and not cylindrically symmetric,
+a strain vector consisting of three entries is expected.
+\sifitem{Heat Expansion Coefficient}{Real} If thermal stresses are to be computed,
+this keyword may be used to give the value of the heat expansion coefficient.
+It may also be given as $3\times3$ tensor in 3D cases, and $2\times2$ tensor in
+2D cases.
+\sifitem{Reference Temperature}{Real} If thermal stresses are to be computed,
+this keyword may be used to give the value of the reference temperature
+of the stress-free state.
+\sifitem{Rotate Elasticity Tensor}{Logical} For anisotropic materials 
+the principal directions of anisotropy do not always correspond to the
+coordinate axes. Setting this keyword to {\tt True} enables the user to
+input Young's modulus matrix with respect to the principal directions 
+of anisotropy. Otherwise Young's modulus should be given with respect 
+to the coordinate axis directions.
+\sifitemnt{Material Coordinates Unit Vector 1(3)}{Real [1  0  0]}
+\sifitemnt{Material Coordinates Unit Vector 2(3)}{Real [0  0.7071  0.7071]}
+\sifitem{Material Coordinates Unit Vector 3(3)}{Real [0  -0.7071  0.7071]}
+The above vectors define the principal directions of the anisotropic 
+material. These are needed only if {\tt Rotate Elasticity Tensor} is set 
+to {\tt True}. The values given above define the direction of anisotropy
+to differ from the coordinate axes by a rotation of 45 degrees about 
+x-axis, for example.
+%
+\sifitemnt{Mesh Velocity 1}{Real}
+\sifitemnt{Mesh Velocity 2}{Real}
+\sifitem{Mesh Velocity 3}{Real} Keywords for giving the mesh velocity 
+\sifend
+
+
+
+\sifitem{Boundary Condition}{bc id}
+Boundary condition sections are used to specify parameter values for various types of
+boundary conditions. The following commands are related to the Navier equations.
+\sifbegin
+\sifitem{Displacement i}{Real} 
+Dirichlet boundary condition
+for each displacement component {\tt i}$=1,2,3$.
+\sifitem{Normal-Tangential Displacement}{Logical}
+The Dirichlet conditions for the vector variables may be given in normal-tangential
+coordinate system instead of the coordinate axis directed system. The first component
+will in this case be the normal component and the components $2,3$ refer to two orthogonal
+tangent directions.
+\sifitem{Normal Force}{Real} 
+A surface force (traction) normal to the boundary is given with this keyword.
+\sifitem{Force i}{Real} 
+A surface force (traction) in the given in coordinate directions {\tt i}$=1,2,3$.
+\sifitem{Force i Im}{Real} 
+The imaginary part of a surface force (traction) in the given coordinate directions {\tt i}$=1,2,3$.
+Applies only to harmonic simulation. 
+\sifitem{Normal Force Im}{Real} 
+The imaginary part of a surface force (traction) normal to the boundary is given with this keyword.
+Applies only to harmonic simulation.
+\sifitem{Damping}{Real}
+A given coefficient introduces a force proportional to velocity. Also \texttt{Damping i} and 
+\texttt{Damping ij} may be given.
+\sifitem{Spring}{Real}
+A given coefficient introduces a force proportional to displacement. Also \texttt{Spring i}\index{Spring i} and 
+\texttt{Spring ij} may be given.
+\sifitem{Stress Load}{Real}
+Keyword for defining a surface force (traction) on the boundary in terms of
+given components of the stress tensor. In this case the surface traction applied is
+computed in terms of the given stress tensor and the normal vector to the boundary.
+\sifitem{Model Lumping Boundary}{Logical True}
+When using the model lumping utility, the user must define
+which boundary is to be loaded in order to determined the 
+lumped model. 
+\sifend
+\sifend
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

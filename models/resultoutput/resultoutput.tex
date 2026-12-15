@@ -1,0 +1,210 @@
+\Chapter{Result output in different formats}
+
+\noindent
+\modinfo{Module name}{\Idx{ResultOutputSolve}}
+\modinfo{Module subroutines}{ResultOutputSolver}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back, Erik Edelmann, Mikko Lyly}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{11.12.2006}
+%\modindo{Document edited}{22.9.2014}
+
+\section{Introduction}
+
+This subroutine is intended for saving data in other than the native format 
+of Elmer -- ElmerPost. The reason for using another postprocessing tool might
+be that some feature is missing in ElmerPost, or that the user is more acquainted 
+with some other visualization software. Currently supported formats include
+\Idx{GiD}, \Idx{Gmsh}, \Idx{VTK} legacy, XML coded VTK file bearing the suffix 
+\Idx{VTU} and \Idx{Open DX}. 
+
+The recommended 3rd party visualization tool of Elmer results is Paraview and the 
+corresponding format for it is the Vtu format. The old VTK format is not recommended. 
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "ResultOutput"}
+The name of the equation. This is actually not much needed 
+since there are no degrees of freedom associated with this solver.
+\sifitem{Procedure}{File "ResultOutputSolve"\ "ResultOutputSolver"}
+The name of the file and subroutine. 
+
+%
+\sifitem{Output File Name}{File}
+Specifies the name of the output file. 
+%
+\sifitem{Output Format}{String}
+This keyword the output format of choice. 
+The choices are \texttt{gid, gsmh, vtk, vtu}, and \texttt{dx}. 
+%
+\sifitemnt{Gid Format}{Logical}
+\sifitemnt{Gmsh Format}{Logical}
+\sifitemnt{Vtk Format}{Logical}
+\sifitemnt{Vtu Format}{Logical}
+\sifitem{Dx Format}{Logical}
+The user may also use the above logical keywords to set which of the formats is saved. 
+This has more flexibility in that there may be several formats that are saved
+simultaneously where the \texttt{Output Format} keyword may only be used to activate one 
+solution type. 
+\sifitem{Binary Output}{Logical}
+For Vtu format (no other format) the data may also be written in binary format which
+is significantly more compact than the ASCII format. Default is \texttt{True}.
+\sifitem{Ascii Output}{Logical}
+As the default format for Vtu is binary this keyword is more natural for enforcing ascii format.
+The default is \texttt{False}.
+\sifitem{Single Precision}{Logical}
+The floating numbers in Vtu format may be saved either in single (32 bits) or double (64 bits) precision.
+The single precision saves some disk space. Default is \texttt{False}.
+\sifitem{Eigen Analysis}{Logical}
+For GiD and Gmsh output format activates the eigenmode writing, and in Vtu format 
+makes the numbering of the files follow the eigenmodes. Vtu format will still save the 
+eigenmodes without this keyword but this will be done in the same file just altering the 
+name of the field. 
+\sifitem{Number Of EigenModes}{Integer}
+Maximum number of modes, when supported. Default is that all eigenmodes are saved.
+\sifitem{Active EigenModes}{Integer}
+List of active eigenmodes to be saved. Supported only in the Vtu format. By default modes are
+saved in order (1,2,$\ldots$). 
+\sifend
+The following keywords related only to the GiD, Vtu and Gsmh formats. In the other formats all available 
+degrees of freedom are saved. Also in Vtu format all dofs are saved if none of the list is given. 
+\sifbegin
+\sifitem{Scalar Field i}{String}
+The scalar fields to be saved, for example \texttt{Pressure}. 
+Note that the fields must be numbered continuously starting from one.
+\sifitem{Vector Field i}{String}
+The vector fields to be saved, for example \texttt{Velocity}
+\sifitem{Tensor Field i}{String}
+The tensor fields to be saved. The rank of tensor fields should be 
+3 in 2D and 6 in 3D. 
+\sifend
+Sometimes when the variables need to be explicitly listed it may be difficult to know 
+what the actual available variables are. For this purpose there is the following
+keyword.
+\sifbegin
+\sifitem{Show Variables}{Logical}
+Show all the different variables on output as a list. Default is \texttt{False}.
+\sifend
+In the Vtu output format the user may use several various masking operations to choose the elements to be saved. 
+These cannot be used with other formats. Also the user may choose whether to save elemental or nodal fields, if applicable. 
+\sifbegin
+\sifitem{Save Geometry Ids}{Logical}
+Save the index of geometric entities i.e. of the bodies and boundaries. The body index will be saved as such whereas the
+boundary index will get a offset of 100 (or always 10 times larger if not larger than largest body index). 
+\sifitem{Default Body Id}{Integer}
+This may be used to modify the default geometry id for the bodies when saving the geometry ids in VTU format.
+\sifitem{Default BC Id}{Integer}
+This may be used to modify the default geometry id for the boundary conditions when saving the geometry ids in VTU format.
+\sifitem{BC Id Offset}{Integer}
+This may be used to modify the offset from the default one when saving the geometry ids in VTU format.
+\sifitem{Save Elemental Fields}{Logical}
+There may be some elemental fields present, for example if they have been computed with the Discontinuous Galerkin method.
+Then the elementwise nodal information is averaged to elemental field. Elemental fields can present discontinuities better
+than the nodal fields, whereas the nodal fields can represent smooth fields better. 
+\sifitem{Save Nodal Fields}{Logical}
+Save the computed nodal fields. Most fields are nodal only. 
+\sifitem{Lagrange Element Degree}{Integer}
+This keyword enables the visualization of results which have been obtained by applying hierarchic
+higher-order finite elements (the $p$-version of FEM). The value of this keyword defines the polynomial degree of
+Lagrange interpolation elements which is used in the visualization. In principle, it is
+reasonable to choose the value to be the same as the polynomial order of the $p$-solution (defined
+by a command {\tt "Element = p:..."} in a solver section), but the two values can be chosen independently. At the moment
+this option works for the values up to 8 for quadrilaterals, triangles  and hexahedra, while tetrahedra and prisms 
+allow values up to 4. Pyramids however allow at most the second-order visualization. 
+\sifitem{Save Linear Elements}{Logical}
+For higher-order nodal (Lagrange) elements the user has the option to save the data still using linear basis. This effectively saves only 
+values at the corner nodes of each element. Often the derived data from quadratic elements is just of linear accuracy and therefore
+there is no real benefit in treating the actual quadratic data.
+\sifitem{Discontinuous Galerkin}{Logical}
+When dealing with elemental fields there is the option to save the field as discontinuous such that each instance of a node
+is recreated. This may make the resulting files huge but may still be the desired option when dealing with discontinuous fields.
+\sifitem{Discontinuous Bodies}{Logical}
+When dealing with elemental fields one can also create a minimal discontinuous set of nodes such that the discontinuous information is
+averaged within shared nodes body-wise. Often the discontinuity is present only over different bodies so this strategy maintains the essential
+discontinuous while having only a minor effect on the file size. 
+\sifitem{Vtu Part Collection}{Logical}
+Save each part into a different file and include a file with .pvd suffix that acts as a container for these
+individual parts. The parts may be recognized by their entity name.
+\sifitem{Vtu Time Collection}{Logical}
+Save a time collection file with a .pvd suffix that includes the timestamps for each file in a transient simulation. 
+\sifitem{Skip Halo Elements}{Logical}
+If halo element are used in the parallel computation this flag can be used to suppress the saving of these elements. They
+are basically redundant so this flag could well be set to true for typical use. 
+\sifitem{Save Halo Elements Only}{Logical}
+If halo elements are used then this flag can be used to save only the halo elements. This would probably have mainly uses
+in debugging or demonstrating the halo elements. 
+\sifitem{Save Bulk Only}{Logical}
+Save the bulk elements only. 
+\sifitem{Save Boundaries Only}{Logical}
+Save the boundary elements only. This could be useful if one is interested of the results only at the boundaries. This flag 
+would also often save considerable amount of disk space. 
+\sifitem{Mask Variable}{String}
+The user may give a variable for masking. If this flag is given then only the elements where the permutation vector associated with
+this variable is positive for all nodes are saved. 
+\sifitem{Mask Name}{String}
+The user may give a logical name of the mask. This mask will then be checked for in body force and boundary condition 
+lists and the active elements are determined on-the-fly.
+\sifitem{Mask Condition}{String}
+The user may give a real valued condition for the mask. This mask condition will be check in body for and boundary condition
+lists and the results will be saved only where the value of the mask condition is positive. This could easily be used to save 
+results only within a sphere, for example. 
+\sifend
+\sifitemnt{Body}{body id}
+\sifbegin
+\sifitem{Geometry Id}{Integer}
+May be used to remap the default body index to a new value for VTU output.
+\sifend
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Geometry Id}{Integer}
+May be used to remap the default boundary condition index to a new value for VTU output.
+\sifend
+\sifend
+
+
+
+If the user only wants a basic functionality of \texttt{VtuOutputSolver} it is possible to let the system 
+create automatically an instance of the solver simply by adding a \texttt{Post File} with suffix \texttt{.vtu} 
+to the Simulation section.
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Post File}{File [filename.vtu]}
+Name of the file where the unstructured XML based VTK results are to be saved. 
+\sifitem{vtu: Keyword}{Type}
+Any keyword with the suffix \texttt{vtu:} is passed to the solver instance without the suffix. 
+\sifend
+\sifend
+By default the solver
+is executed \texttt{after saving}. With the help of the namespace it is possible to include
+any keyword (with the keyword type given) also in the \texttt{Simulation} section.
+At some point the section will get crowded making it justified to create a separate solver instance.
+
+
+\section{Example}
+
+This example saves the results of a computation in binary unstructured VTK XML format following the 
+\texttt{Output Intervals} definition in the \texttt{Simulation}
+section. The variables to be saved are hand-selected. 
+\ttbegin
+Solver 3
+  Exec Solver = after saving
+  Equation = "result output"
+  Procedure = "ResultOutputSolve" "ResultOutputSolver"
+  Output File Name = "case"
+
+  Vtu Format = Logical True
+  Binary Output = Logical True     ! binary format is the default
+  Single Precision = Logical True  ! double precision is the default
+
+! In the Vtu format all fields are saved if the user does not list them explicitly.
+  Scalar Field 1 = String Temperature
+  Scalar Field 2 = String Pressure
+  Vector Field 1 = String Velocity
+End
+\ttend
+

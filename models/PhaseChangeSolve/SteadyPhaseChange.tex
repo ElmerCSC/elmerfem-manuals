@@ -1,0 +1,243 @@
+\Chapter{Steady State Phase Change Solver}
+
+\modinfo{Module name}{\Idx{PhaseChangeSolve}}
+\modinfo{Module subroutines}{SteadyPhaseChange}
+\modinfo{Module authors}{Peter R{\aa}back and Juha Ruokolainen}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{22.10.2004}
+%\modindo{Document edited}{14.12.2009}
+
+
+\section{Introduction}
+
+There are many phenomena that involve an interface between liquid and solid phase. 
+Such problems occur, for example, in crystal growth and 
+casting processes. 
+This subroutine defines the position of the phase change boundary by finding the correct isotherm 
+in a steady state simulation. The mesh is the correspondingly mapped i.e. this is a Lagrangian approach.
+
+For transient phase change algorithms look at the next chapter. 
+For Eulerian phase change algorithm no additional solver is required as the 
+phase change is implemented within the heat equation of Elmer by using the enthalpy method.
+Generally Lagrangian approaches are more accurate but their use is limited to rather smooth interfaces 
+with moderate displacements.
+
+
+\section{Theory}
+
+For the general theory on phase change look at the Theory section of the previous chapter.
+
+
+\subsection*{Steady state algorithm} 
+
+In steady state the algorithm is based mainly on geometrical ideas.
+First the heat equation for temperature $T$ is solved by using a flux 
+condition for the interface
+\begin{equation}
+  q =  L \rho \Vec{V} \cdot \Vec{n} . 
+\end{equation}
+Thereafter the next approximation for the 
+phase change surface may be found by going trough each element and 
+creating a list of line segments $E_j$ on the isosurface.
+This is basically the zero level-set of the field $T-T_m$.
+Each line segment is defined by two coordinate $\Vec{x}_{j,1}$ and $\Vec{x}_{j,2}$.
+The surface is then updated by mapping the current phase change surface to the 
+line segments. For the moment a $N^2$ algorithm is used for the mapping. For larger
+cases a more robust search algorithm might be implemented. 
+
+For example, if a free surface is almost aligned along the x-axis,
+then for a node $(x_i,y_i)$ on the boundary the 
+proposed change of the point $i$ in the 
+y-direction is 
+\begin{equation}
+  s_y = (y_{j,1} - y_i) +  ( x_i - x_{j,1}) \frac{y_{j,2}-y_{i,1}}{x_{j,2}-x_{j,1}}
+\end{equation}
+assuming that $x_i \in [x_{j,1},x_{j,2}]$ while $s_x = 0$.
+
+
+\subsection*{Speeding up the convergence}
+
+In many cases the simple geometrical search algorithm converges
+very slowly. The reason is the explicit character of the algorithm that fails to account
+for the change in the temperature field caused by the moving phase change boundary.
+This limitation may be partially overcome using suitable under- or over-relaxation. 
+This relaxation parameter may also be tuned during the iteration using lumped 
+quantities such as the proposed change in the volume of the phases
+that may be expressed as
+\begin{equation}
+  U = \int_A \Vec{s} \cdot \Vec{n} \, dA . 
+\end{equation}
+The proposed volume changes form a series, $U^{(0)}, U^{(1)}, \ldots, U^{(m-1)}, U^{(m)}$.
+Assuming that the series is a geometric one we may estimate the required relaxation
+factor that would give the correct phase change boundary at just one iteration,
+\begin{equation}
+  c^{(m)} = c^{(m-1)} \frac{U^{(m-1)}}{U^{(m-1)}-U^{(m)}}.
+\end{equation} 
+In numerical tests this formula was found occasionally to overshoot and 
+therefore a less aggressive version is used instead,
+\begin{equation}
+  c^{(m)} = c^{(m-1)} \frac{1}{2}\frac{U^{(m-1)}+U^{(m)}}{U^{(m-1)}-U^{(m)}}.
+\end{equation} 
+The use of the lumped model requires that the temperature field is described accurately enough.
+To ensure numerical stability the factor $c$ should have a upper and lower limits.
+After the factor has been defined the suggested displacements are simply scaled with it,
+$\Vec{s}' = c \Vec{s}$.
+
+It is also possible to accelerate the solution locally using a Newton kind of iteration.
+If the basic algorithm has already been applied at least twice we may estimate the sensitivity of the 
+local temperature to the moving interface and using this information to estimate a new change,
+\begin{equation}
+  s^{(m)} =   \frac{T_m - T^{(m)}}{T^{(m)} - T^{(m-1)}} s^{(m-1)} .
+\end{equation}
+This algorithm might be a better option if the 
+phase change surface is such that there is not much correlation between the displacements at the
+extreme ends. However, the algorithm may be singular if the isotherms of consecutive iterations
+cross. Any point $i$ where $T^{(m-1)}_i \approx T^{(m)}$ leads to problems that
+may be difficult to manage. This handicap may rarely limit the usability of the otherwise robust and
+effective scheme.
+
+
+
+\section{Applicable cases and limitations}
+
+The method has some limitations which are described below
+\begin{itemize}
+\item Limited to steady state cases
+\item Limited to 2D and axisymmetric cases.
+\item Phase change surface must be nearly aligned with either of the main axis. 
+To be more precise the boundary must in all instances be such that for each coordinate there
+is only one point on the boundary.   
+\item Melting point is assumed to be constant over boundary (not concentration dependent, for example).
+\item It should be noted that the solver only gives the position of the phase change 
+boundary. 
+\item When internal mesh update is used the mesh is distorted only in one coordinate direction.
+\end{itemize}
+
+
+
+\section{Keywords}
+
+\sifbegin
+\sifitem{Solver}{solver id}
+It is worth noting that for this solver the problem is, or at least could be, solved
+accurately. All the nonlinearities of the problem reside in the coupling with the heat equation.
+Hence, there is no point in giving criteria on the nonlinear system level. Only the coupled level 
+tells whether the system has truly converged.
+%
+\sifbegin
+\sifitemnt{Equation}{String "Steady Phase Change"}
+\sifitem{Procedure}{File "SteadyPhaseChange"\ "SteadyPhaseChange"}
+The subroutine that performs the phase change analysis.
+%
+\sifitem{Variable}{String Surface}
+The variable for the PhaseSurface coordinate.
+This may be of any name as far as it is used consistently also elsewhere.
+\sifitem{Variable DOFs}{Integer 1}
+Degrees of freedom for the free surface coordinate, the default.
+%
+\sifitem{Phase Change Variable}{String}
+By default the phase change analysis uses \texttt{Temperature} as the 
+active variable. The analysis may be performed also to any other scalar
+variable given by this keyword
+%
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Giving this keyword triggers the use
+of  relaxation in the phase change solver.
+Using a factor below unity may sometimes be required to achieve convergence.
+Relaxed phase change variable is defined as follows:
+$$
+u_i^{\prime} = u_i + \lambda s_{i-1},
+$$
+where $\lambda$ is the factor given with this keyword. The default value for the relaxation factor
+is unity. If using the lumped model to accelerate the solution the final relaxation factor will the product of 
+the two.
+%
+\sifitem{Nonlinear System Newton After Iterations}{Integer}
+The local Newton type of iteration may be set active after 
+a number of iterations given by this keyword.
+%
+\sifitem{Nonlinear System Newton After Tolerance}{Real}
+The Newton type of iteration may also be activated after a sufficiently small change in the norm.
+This keyword gives the limit after which Newton iteration is triggered on. 
+%
+\sifitem{Lumped Acceleration After Iterations}{Integer}
+The phase change solver may be accelerated pointwise, or by using a lumped model to determine
+an optimal relaxation factor for the whole solution. This keyword activates the lumped model
+procedure. 
+%
+\sifitem{Lumped Acceleration Mode}{Integer}
+This helps to toggle between different versions of the lumped acceleration.
+The options include values 0,1,2,3 where 0 is also the default.
+%
+\sifitem{Lumped Acceleration Limit}{Real}
+The lumped approach sometimes gives too high or too small relaxation factors. 
+This may happen particularly at the very vicinity of the solution where the 
+approximation errors have a greater effect. 
+%
+\sifitem{Triple Point Fixed}{Logical}
+This keyword enforces the triple point to be fixed. 
+This means that the temperature used for
+finding the isotherm is set to be the temperature of the triple point. 
+This freezes the position by construction. Typically this should be combined with a temperature control that at convergence
+results to the triple point being at melting point.
+%
+%\sifitem{Use Absolute Norm for Convergence}{Logical}
+%The steady-state solver returns the maximum phase change update as the 
+%norm and therefore this
+%flag should be set \texttt{True}.
+%The transient solver gives the norm of the finite element solution in the
+%usual manner. 
+%
+\sifitem{Internal Mesh Movement}{Logical}
+The mesh around the growth interface may be moved in two ways: using the mesh update solver
+based on the linear elasticity, or using the simple 1D mapping built in the solver. 
+If this flag is set active the internal mesh movement is used. 
+%
+\sifitem{Passive Steps}{Integer}
+If for some reason we want to omit that the solved phase change position is updated to the mesh
+we may use this flag which for the given number of rounds does not apply the mesh update. 
+%
+\sifend
+%
+\sifitemnt{Body}{body id}
+\sifbegin
+\sifitemnt{Solid}{Logical}
+\sifitem{Liquid}{Logical}
+The solver requires information on which of the materials in the system is solid
+and which is liquid. Currently the solver assumes that both the liquid and 
+solid is uniquely defined. 
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Melting Point}{Real}
+The melting point is the temperature at which the transition form solid to liquid occurs.
+The melting point is assumed to be constant. If the triple point is fixed the value of the 
+melting point is not used in finding the levelset.
+%
+\sifitem{Density}{Real}
+Density may be needed in the computation of the surface normals
+By default, the normals point out from the denser of the two materials.
+Also the density is needed for the 
+computation of latent heat release. 
+%
+\sifitem{Latent Heat}{Real}
+The latent heat is the specific internal energy related to the phase change.
+The latent heat may also be a variable. It is actually not needed by the phase 
+change solver but must be provided for the heat solver. 
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Phase Change}{Logical}
+The interface of the phase change is determined by this special flag.
+\sifitem{Phase Velocity i}{Real}
+For the steady state case the heat equation often requires the 
+heat flux as a boundary condition. For this reason the phase velocity for each component 
+may be determined. The keyword is not needed by the current solver.
+\sifend 
+\sifend
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+

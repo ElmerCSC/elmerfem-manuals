@@ -1,0 +1,997 @@
+\Chapter{Computation of Magnetic Fields in 3D}
+
+\noindent
+\modinfo{Module name}{\Idx{MagnetoDynamics}}
+\modinfo{Module subroutines}{\Idx{WhitneyAVSolver},\Idx{WhitneyAVHarmonicSolver},\Idx{MagnetoDynamicsCalcFields}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Mika Malinen, Eelis Takala}
+%%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Mika Malinen, Juha Ruokolainen, Juhani Kataja, Eelis Takala, Peter R{\aa}back}
+%\modindo{Document created}{9.9.2010}
+%\modindo{Document edited}{4.12.2020}
+
+
+\section{Introduction}
+
+This module may be used to solve a version of the Maxwell equations in the $\tensor{A}$-$V$ form. The approximation of the associated vector potential 
+variable $\tensor{A}$ is here done by using vector-valued (edge) finite element basis functions, while the classic Lagrange
+interpolation is applied to compute the scalar potential $V$. The use of edge finite elements limits the applicability of this
+solver to 3D problems. In addition to performing the computations in the time domain,
+the analogous version of the equations may also be solved in the frequency domain.
+Several ways to handle stationary equations are also included.
+Furthermore, an additional solver may be called to produce nodal and elementwise approximations of derived fields after 
+the two potentials have been obtained.
+
+The equations over moving media are treated in the case of rigid motion. This implies that the associated velocity field is
+divergence-free and the velocity gradient is both constant and skew.
+
+
+\section{The transient equations} 
+
+If a charge $q$ moves in a region in which there are both electric and magnetic fields,
+the electromagnetic force on the charge moving with velocity $\tensor{v}$ is experimentally observed to be given by the Lorentz force
+\begin{equation}\label{Lorentz_force}
+\tensor{F} = q (\tensor{E} + \tensor{v}\times\tensor{B}).
+\end{equation}
+Alternatively, the force exerted on a volume element $\mathrm{d}\Omega$ is therefore given by
+\begin{equation}
+\mathrm{d}\tensor{F} = (\rho\tensor{E} + \rho\tensor{v}\times\tensor{B})\mathrm{d}\Omega
+\end{equation}
+where $\rho$ is the charge density, per unit volume. 
+By assuming a short relaxation time of the charge's motion as compared with the characteristic time scale of the motion of the body,
+we may incorporate the notion of such electromagnetic field in Ohm's law 
+by writing it as
+\begin{equation}\label{OhmLawForAV}
+\tensor{J} = \sigma(\frac{\tensor{F}}{q}) \equiv  \sigma \tensor{E}^\prime,
+\end{equation}
+where $\tensor{J}$ is the current density and $\sigma$ is the electrical conductivity. 
+An alternative would be to define the electromagnetic field $\tensor{E}^\prime$ as the ratio of the volume force density to the charge density,
+but both the definitions lead to the conclusion that in order to explain the Lorentz force we must have
+\begin{equation}\label{electromagnetic_field}
+\tensor{E}^\prime = \tensor{E} + \tensor{v}\times\tensor{B}.
+\end{equation}
+We note that since our definition of the electromagnetic field
+depends on the notions of force and charge which are assumed to be invariant quantities (under a change
+of observer), the electromagnetic field also has an invariant nature. It is tacit here that
+if the separation of the known electromagnetic field into its electric and magnetic components was sought via (\ref{electromagnetic_field}),
+the result would depend on the observer. However, we shall not need such separation since solving for $\tensor{E}^\prime$
+is enough to find the current density.
+
+Otherwise the content of electromagnetic equations on a region $\Omega$ is here cast into
+a magnetic version of Maxwell's equations
+\begin{eqnarray}
+\curl\tensor{E} &=& -\frac{\partial\tensor{B}}{\partial t}, \\
+\curl (\frac{1}{\mu}\tensor{B}) - \tensor{J} &=& \tensor{g}, \\
+\divs\tensor{B} &=& 0, \\
+\divs\tensor{J} &=& 0, 
+\end{eqnarray}
+where $\mu$ is the permeability and $\tensor{g}$ is a divergence-free source
+satisfying (for ways to ensure this condition beforehand, see the description of the Helmholtz projection
+in the context of stationary equations below)
+\begin{equation}
+\divs\tensor{g} = 0.
+\end{equation}
+Writing this system in terms of the electromagnetic field defined by (\ref{electromagnetic_field})
+via eliminating $\tensor{E}$ and using Ohm's law (\ref{OhmLawForAV}) yields
+%\begin{equation}\label{Maxwell_new_variables}
+\begin{eqnarray}
+\frac{\partial\tensor{B}}{\partial t} -\curl(\tensor{v}\times\tensor{B}) + \curl\tensor{E}^\prime  &=& \tensor{0}, \label{FaradayLawForAv}\\
+\curl (\frac{1}{\mu}\tensor{B}) - \sigma\tensor{E}^\prime &=& \tensor{g}, \label{AmpereLawForAv} \\
+\divs\tensor{B} &=& 0, \label{MagneticGaussLaw} \\
+\divs(\sigma \tensor{E}^\prime) &=& 0. \label{ElectricGaussLawForAv}
+\end{eqnarray}
+The content of this system 
+%(\ref{Maxwell_new_variables})
+is adequate for finding the instantaneous spatial solutions $\tensor{B}(\point{x},t)$ and $\tensor{E}^\prime(\point{x},t)$
+at time $t$ simultaneously over both static and moving parts of the model.
+Here the point $\point{x}$ is thus specified by its coordinates with respect to a single, fixed 
+Cartesian coordinate frame.
+
+If an Elmer model contains moving bodies, the spatial discretization is typically done over an instantaneous
+configuration whose representation is obtained via a rigid motion 
+of the previous mesh into the current configuration. In this case the time stepping machinery of Elmer 
+by default produces an approximation to the material 
+time derivative of a spatial field (the material point is held fixed in the differentiation) when
+the field is a scalar field. 
+It agrees with the usual definition of the substantial (or total) time derivative of the spatial field.
+However, when the field is a one-form and is approximated
+by using edge finite elements (here the case of the vector potential), a more subtle approach is needed to show that the computational procedure
+leads to an approximation of the Lie derivative \cite{marsden}.
+
+Since the computational procedure does not make it straightforward to evaluate the standard
+partial derivatives with respect to time, the need of rewriting the equations in forms 
+which employ other time derivatives arises as a natural endeavour. 
+To this end, we shall consider the upper convected time derivative~\cite{Christov2009}
+\begin{equation}\label{upper_convected}
+\frac{\mathcal{D}\tensor{B}}{\mathcal{D}t} = \frac{\partial\tensor{B}}{\partial t}
++ (\tensor{v}\cdot\nabla)\tensor{B} - (\tensor{B} \cdot\nabla)\tensor{v} + (\divs\tensor{v})\tensor{B},
+\end{equation}
+which agrees with the Lie derivative $\tensor{L}_{\tensor{v}}\tensor{B}$ of the vector $\tensor{B}$ with respect to $\tensor{v}$ 
+when the motion is rigid so that
+\begin{equation}
+\divs\tensor{v}=0.
+\end{equation}
+It can be expressed in terms of the substantial time derivative 
+\begin{equation}
+\frac{D\tensor{B}}{D t} \equiv \frac{\partial\tensor{B}}{\partial t} + (\tensor{v}\cdot\nabla)\tensor{B}
+\end{equation}
+as
+\begin{equation}\label{upper_convected_3}
+\frac{\mathcal{D}\tensor{B}}{\mathcal{D}t} = \frac{D\tensor{B}}{D t} - (\tensor{B} \cdot\nabla)\tensor{v} + (\divs\tensor{v})\tensor{B}.
+\end{equation}
+By using vector identities, the definition (\ref{upper_convected}) can also be rewritten as
+\begin{equation}\label{upper_convected_2}
+\frac{\mathcal{D}\tensor{B}}{\mathcal{D}t} = 
+\frac{\partial\tensor{B}}{\partial t}  - \curl(\tensor{v}\times\tensor{B}) + \tensor{v}(\divs\tensor{B}).
+\end{equation}
+This immediately implies that, under Gauss's law for the magnetic field (\ref{MagneticGaussLaw}),
+the content of the Faraday law (\ref{FaradayLawForAv}) can be expressed as
+\begin{equation}\label{FaradayHenry_Lie}
+\frac{\mathcal{D}\tensor{B}}{\mathcal{D}t} + \curl\tensor{E}^\prime  = \tensor{0}.
+\end{equation}
+Although we consider (\ref{FaradayHenry_Lie}) to be a convenient way to express the Faraday law for our purposes,
+we do not want to assert whether this useful mathematical reduction happens by
+chance or whether it should be considered to reflect some theoretical underpinning.
+
+If we think of $\tensor{A}$ as a one-form, the formula for the Lie derivative of $\tensor{A}$ with respect to $\tensor{v}$
+should be written as (see, for example, \cite{marsden})
+\begin{equation}
+\tensor{L}_{\tensor{v}}\tensor{A} = \frac{\partial\tensor{A}}{\partial t}
++ (\tensor{v}\cdot\nabla)\tensor{A}  + (\nabla\tensor{v})^T\tensor{A}.
+\end{equation}
+In the case of rigid motion, however, the velocity gradient is skew so that 
+\begin{equation}
+(\nabla\tensor{v})^T = -\nabla\tensor{v}.
+\end{equation}
+Hence the vector representations for the Lie differentiation of vectors and one-forms become the same.
+
+When the edge finite element basis functions defined on the reference element give the pull-back 
+of the basis functions on the physical element by the element mapping (the standard construction
+followed by Elmer), evaluating the rate of change of the associated degrees of freedom
+gives coefficients to approximate the finite element interpolant of the Lie derivative.
+That is, if $\varphi_k(\cdot)$ are linear functionals which define the degrees of freedom of
+a one-form, it follows that
+\begin{equation}
+\varphi_k(\tensor{L}_{\tensor{v}}\tensor{A}) \doteq \frac{1}{\delta t}[\varphi_k(\tensor{A}(\cdot,\tau+\delta t)) -
+\varphi_k(\tensor{A}(\cdot,\tau))]
+\end{equation}
+where $\tau$ is a fixed value of time and $\delta t$ is a time increment. Thus writing the equations
+such that the Lie derivatives are employed is seen to be very natural.
+
+In practice the solution is sought in terms of potentials. In the first place we set
+\begin{equation}\label{VectorPotentialPostulate}
+\tensor{B} = \curl\tensor{A}. 
+\end{equation}
+It should be noted that this implies some ambiguity, since 
+the resulting set of equations does not have a unique solution without imposing additional constraints 
+on $\tensor{A}(\point{x},t)$. Otherwise, if $\tensor{A}$ satisfies the equations, any field $\tensor{A}_{\phi}$ 
+having the decomposition $\tensor{A}_{\phi} = \tensor{A} + \nabla\phi$ may also be made to be a solution.
+The uniqueness of $\tensor{A}$ could be assured for example by seeking 
+$\tensor{A}(\cdot,t) \in \tensor{H}(\curl,\Omega) \cap \tensor{H}(\mathrm{div},\Omega)$ that satisfies additionally
+\begin{equation*}
+\divs\tensor{A} = 0 
+\end{equation*}
+on $\Omega$ and
+\begin{equation*}
+\tensor{A}\cdot \tensor{n} = 0
+\end{equation*}
+on the boundary $\partial\Omega$. 
+
+In the case of the vector potential description (\ref{VectorPotentialPostulate})
+the Faraday law in the form (\ref{FaradayLawForAv}) yields
+\[ \curl (\frac{\partial\tensor{A}}{\partial t} - \tensor{v}\times\curl\tensor{A} + \tensor{E}^\prime) = \tensor{0},  \]
+so we may automate the satisfaction of the Faraday law by seeking the solution
+in the form
+\begin{equation}\label{scalar_potential_introduced}
+ \frac{\partial\tensor{A}}{\partial t} - \tensor{v}\times\curl\tensor{A} + \tensor{E}^\prime = -\nabla \psi,
+\end{equation}
+with $\psi$ being an unknown scalar potential.
+Switching to the substantial time derivative then gives
+\begin{equation}
+ \frac{D\tensor{A}}{D t} - (\tensor{v}\cdot\nabla)\tensor{A}- \tensor{v}\times\curl\tensor{A} + \tensor{E}^\prime = -\nabla \psi.
+\end{equation}
+Straightforward calculation shows that this is equivalent to
+\begin{equation}
+ \frac{D\tensor{A}}{D t} - (\nabla\tensor{A})^T\tensor{v} + \tensor{E}^\prime = -\nabla \psi
+\end{equation}
+and, by using the vector identity
+\begin{equation}
+ (\nabla\tensor{A})^T\tensor{v} = \nabla(\tensor{v}\cdot\tensor{A}) - (\nabla\tensor{v})^T\tensor{A},
+\end{equation}
+we further obtain 
+\begin{equation}\label{grad_v_traspose_version}
+ \frac{D\tensor{A}}{D t} + (\nabla\tensor{v})^T\tensor{A} + \tensor{E}^\prime = -\nabla (\psi-\tensor{v}\cdot\tensor{A}).
+\end{equation}
+By setting \begin{equation}\label{scalar_potential_redefined}
+ \psi = V+\tensor{v}\cdot\tensor{A},
+\end{equation}
+the content of (\ref{grad_v_traspose_version}) can finally be expressed as
+\begin{equation}\label{DecompositionForE}
+\tensor{L}_{\tensor{v}}\tensor{A} + \tensor{E}^\prime = -\nabla V.
+\end{equation}
+
+The equation (\ref{DecompositionForE}) offers the possibility of eliminating the field $\tensor{E}^\prime$ from
+the set of primary unknowns while the additional constraint (\ref{ElectricGaussLawForAv})
+serves the determination of $V$. It should be noted that the scalar potential $\psi$
+is related to the field $\tensor{E}$ via
+\[ \frac{\partial\tensor{A}}{\partial t} + \tensor{E} = -\nabla \psi. \]
+The relation (\ref{scalar_potential_redefined}) can be used to recover $\psi$ after 
+$\tensor{A}$ and $V$ have been solved.
+
+To derive a weak version of the equations, let 
+$v$ be an appropriate test function for $V$, so that we have $ v\in H^1(\Omega)$.
+Multiplying (\ref{ElectricGaussLawForAv}) with $v$, integrating by parts and using (\ref{DecompositionForE})
+bring us to the weak formulation
+\begin{equation}\label{WeakFormulationForV}
+\begin{split}
+\int\limits_\Omega \sigma(\tensor{L}_{\tensor{v}}\tensor{A})\cdot \nabla v\, d\Omega
++\int\limits_\Omega \sigma\nabla V \cdot \nabla v\, d\Omega 
+&=  - \int\limits_{\partial\Omega}  (\sigma\tensor{E}^\prime)\cdot\tensor{n}\, v  \, dS.
+\end{split}
+\end{equation}
+The determination of the scalar potential $V$ is thus joined with the possibility of specifying either $V$ or
+the normal component of the current density $\sigma\tensor{E}^\prime$ on the boundary.
+If the normal component of the current density is specified on the entire boundary $\partial\Omega$ as
+\begin{equation}
+-(\sigma\tensor{E}^\prime)\cdot\tensor{n} = j_n,
+\end{equation} 
+the boundary data must satisfy the compatibility condition
+\[ \int\limits_{\partial\Omega}  j_n\, dS = 0. \]
+On the other hand, by using (\ref{VectorPotentialPostulate}) and (\ref{DecompositionForE}),
+we may rewrite (\ref{AmpereLawForAv}) as
+\begin{equation}
+\sigma(\tensor{L}_{\tensor{v}}\tensor{A}) + \sigma\nabla V +
+\curl (\frac{1}{\mu}\curl \tensor{A}) = \tensor{g} \label{AmpereLawForAv2}
+\end{equation}
+to obtain the weak version
+\begin{equation}\label{WeakFormulationForA}
+\begin{split}
+\int\limits_\Omega \sigma(\tensor{L}_{\tensor{v}}\tensor{A}) \cdot \tensor{\eta}\, d\Omega &+
+\int\limits_\Omega \sigma\nabla V \cdot \tensor{\eta}\, d\Omega + 
+\int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega \\
+ &+ \int\limits_{\partial\Omega} (\frac{1}{\mu}\curl \tensor{A}) \cdot (\tensor{\eta} \times \tensor{n}) \, dS 
+ = \int\limits_\Omega \tensor{g} \cdot \tensor{\eta}\, d\Omega,
+\end{split}
+\end{equation}
+with $\tensor{\eta}$ an appropriate test function corresponding to $\tensor{A}$. 
+The weak formulations obtained from (\ref{WeakFormulationForA}) and (\ref{WeakFormulationForV}) generally
+form the basis for the $\tensor{A}$-$V$ formulation of the problem.
+
+It should be noted that here we have avoided seeking a unique solution in the space 
+\[ \tensor{A}(\cdot,t) \in \tensor{H}(\curl,\Omega) \cap \tensor{H}(\mathrm{div},\Omega) \] 
+as only the requirement 
+$\tensor{A}(\cdot,t) \in \tensor{H}(\curl,\Omega)$ appears to be necessary in this derivation. The Elmer implementation relies on this
+minimal regularity assumption so that a finite element approximation $\tensor{A}_h(\cdot,t)$ 
+is sought from an edge finite element space $\tensor{X}_h \subset \tensor{H}(\curl,\Omega)$. 
+This simplification however leads to the inconvenience that the uniqueness of the 
+vector potential solution cannot be ensured. Thus, given a solution $(\tensor{A},V)$, we can generate
+another solution $(\tensor{A}_\phi,V_\phi) \equiv (\tensor{A} + \nabla\phi, V-L_{\tensor{v}}\phi)$, although
+the associated fields $\tensor{B}$ and $\tensor{E}^\prime$ remain invariant.
+
+
+%\section{Simplified equations for presentation}
+
+%\begin{equation}
+%\sigma \partial_t \tensor{A} + \sigma \nabla V +
+%\nabla \times (\frac{1}{\mu} \nabla \times \tensor{A}) = \tensor{j} 
+%\end{equation}
+
+%\begin{equation}
+%-\nabla \cdot \left ( \sigma \partial_t \tensor{A} + \sigma \nabla V \right ) = 0
+%\end{equation}
+
+
+% High Freq-
+%
+%\begin{equation}
+%\varepsilon \partial^2_t \tensor{A} + \sigma \partial_t \tensor{A} + \varepsilon \partial_t \nabla V + \sigma\nabla V +
+%\nabla \times (\frac{1}{\mu}\nabla \times \tensor{A}) = \tensor{j} 
+%\end{equation}
+
+%\begin{equation}
+%-\nabla \cdot \left ( \varepsilon \partial_t^2 \tensor{A} + \sigma \partial_t \tensor{A}  +
+%\varepsilon \partial_t \nabla V + \sigma \nabla V \right ) = 0
+%\end{equation}
+
+
+
+
+
+
+\paragraph{The steady state solution of the evolutionary equations.} Sometimes the steady state solution of the evolutionary model
+may be of an interest. For example the steady state solution of a case where a homogeneous disk is spun with a constant angular velocity
+in a region in which there is a steady magnetic field without circumferential variation can be 
+described over a fixed domain.
+Then (\ref{scalar_potential_introduced}) yields
+\begin{equation}\label{E_for_steady_state}
+\tensor{E}^\prime - \tensor{v}\times\curl\tensor{A} = -\nabla\psi.
+\end{equation}
+In this special case the scalar potential variable of the solver is taken to be $\psi$.
+
+In this connection, we note that when a body makes a rigid rotation about the line through the origin $\point{o}$ 
+spanned by the angular velocity $\tensor{\omega}$, the velocity field is described by the formula
+\begin{equation}\label{rigid_rotation_about_o}
+\tensor{v}(\point{x},t) = \tensor{v}(\point{o},t) + \tensor{\omega}(t) \times (\point{x} - \point{o}).
+\end{equation}
+We also note that the term $(\nabla\tensor{v})^T\tensor{A}$ occurring in the expression for the Lie Derivative
+has the following representation in terms of $\tensor{\omega}$
+\begin{equation}\label{gradvA}
+(\nabla\tensor{v})^T\tensor{A} =
+-(\nabla\tensor{v})\tensor{A} = -\tensor{\omega} \times \tensor{A}.
+\end{equation}
+ 
+\paragraph{A Poynting's theorem for electromagnetic energy.} The magnetic energy density is defined by
+\begin{equation}
+W_m = \frac{1}{2}\tensor{B}\cdot\tensor{H}.
+\end{equation}
+Let us define a Poynting vector $\tensor{S}^\prime$ corresponding to our definition of 
+the electromagnetic field $\tensor{E}^\prime$ by
+\begin{equation}
+\tensor{S}^\prime = \tensor{E}^\prime \times \tensor{H},
+\end{equation}
+with $\tensor{B} = \mu\tensor{H}$.
+In view of (\ref{FaradayHenry_Lie}) and (\ref{AmpereLawForAv}), we then obtain
+\begin{equation}
+\begin{split}
+\divs\tensor{S}^\prime &= \curl\tensor{E}^\prime \cdot \tensor{H} - \tensor{E}^\prime \cdot \curl\tensor{H} \\
+&= -\frac{\mathcal{D}\tensor{B}}{\mathcal{D}t}\cdot \tensor{H} - \tensor{E}^\prime \cdot (\sigma \tensor{E}^\prime + \tensor{g}).
+\end{split}
+\end{equation}
+On the other hand, the Lie derivative of the magnetic energy density (note that for scalar-valued functions
+the expressions of the Lie derivative and the total derivative are equivalent) is given by
+\begin{equation}
+\frac{\mathcal{D}}{\mathcal{D}t}(\frac{1}{2}\tensor{B}\cdot\tensor{H}) = \frac{\mathcal{D}\tensor{B}}{\mathcal{D}t}\cdot \tensor{H}.
+\end{equation}
+We hence come to the conservation principle of the magnetic energy expressed as
+\begin{equation}\label{Poynting_theorem_AV}
+\frac{\mathcal{D}W_m}{\mathcal{D}t} + \divs\tensor{S}^\prime = -\tensor{E}^\prime \cdot (\sigma \tensor{E}^\prime + \tensor{g}).
+\end{equation}
+The right-hand side of (\ref{Poynting_theorem_AV}) describes the power per unit volume of the heating effect of the
+electric current which is called the Joule effect.
+
+Since the displacement current has been neglected in the magnetic version of the equations considered,
+the above conservation principle does not contain an electric energy density term. Elmer however
+calculates the total electromagnetic energy density as
+\[ W_m + W_e \]
+with
+\begin{equation}
+W_e = \frac{1}{2}\varepsilon\tensor{E}^\prime\cdot\tensor{E}^\prime.
+\end{equation}
+Here $\varepsilon$ is the permittivity. 
+
+
+
+\paragraph{Solution in the frequency domain.} The equations in the A-V form may also be solved 
+in the frequency domain. In this case the ansatz 
+$\tensor{A}(x,t)=\tensor{A}(x)\exp(i\omega t)$ and $V(x,t)=V(x)\exp(i\omega t)$ is made to obtain the analogous set 
+of equations for determining the complex-valued amplitudes $\tensor{A}(x)$ and $V(x)$. 
+In addition, we employ (\ref{scalar_potential_introduced}) with $\psi=V$.
+
+
+\section{The stationary equations and the Helmholtz projection of a source} 
+In the stationary case the electric field $\tensor{E}^\prime$ is simply the gradient 
+of a scalar potential. The weak formulation based on 
+(\ref{WeakFormulationForA}) and (\ref{WeakFormulationForV}) then simplifies to
+\begin{equation}\label{WeakFormulationForSteadyA}
+\begin{split}
+\int\limits_\Omega \sigma\nabla V \cdot \tensor{\eta}\, d\Omega &+ 
+\int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega 
++ \int\limits_{\partial\Omega} (\frac{1}{\mu}\curl \tensor{A}) \cdot (\tensor{\eta} \times \tensor{n}) \, dS 
+ = \int\limits_\Omega \tensor{g} \cdot \tensor{\eta}\, d\Omega
+\end{split}
+\end{equation}
+and 
+\begin{equation}\label{WeakFormulationForSteadyV}
+\int\limits_\Omega \sigma\nabla V \cdot \nabla v\, d\Omega = 
+- \int\limits_{\partial\Omega}  (\sigma\tensor{E}^\prime)\cdot\tensor{n}\, v  \, dS.
+\end{equation}
+As the solution of $V$ and $\tensor{A}$ can then be done sequentially by first solving for $V$,
+the basic scenario for applying the solver to stationary cases is that only the field $\tensor{A}$ is solved
+by employing the weak formulation
+\begin{equation}\label{WeakFormulationForOnlyA}
+\begin{split}
+ \int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega 
++ \int\limits_{\partial\Omega} (\frac{1}{\mu}\curl \tensor{A}) \cdot (\tensor{\eta} \times \tensor{n}) \, dS
+ = \int\limits_\Omega \tensor{g}_S \cdot \tensor{\eta}\, d\Omega
+\end{split}
+\end{equation}
+where $\tensor{g}_S$ denotes the static source.
+
+It should be noted that the source should generally be divergence-free. 
+The divergence-freeness of $\tensor{g}_S$ may be assured 
+by setting $\tensor{g}_S = \mathcal P(\tensor{g}_U)$ where $\tensor{g}_U$ is the user-supplied source term and
+the Helmholtz projection $\mathcal P(\tensor{g}_U) = \tensor{g}_U - \nabla Q$, with $Q \in M \subset H^1(\Omega)$, 
+is defined via the requirement
+\begin{equation}\label{SourceTermProjection} 
+\int\limits_\Omega \nabla \cdot( \tensor{g}_U - \nabla Q ) q\, d\Omega = 0
+\end{equation}
+for any admissible variation $q$ of $Q$. Integration by parts is used to obtain the version
+\begin{equation}\label{SourceTermProjection2}
+\int\limits_\Omega \nabla Q\cdot\nabla q\, d\Omega = \int\limits_\Omega \tensor{g}_U\cdot\nabla q\, d\Omega - 
+\int\limits_{\partial\Omega} \mathcal P(\tensor{g}_U)\cdot\tensor{n} q\, dS.
+\end{equation}
+If $\tensor{g}_U$ has already been obtained from a scalar field $V^s$ as
+\begin{equation}\label{AV_current_density_source}
+\tensor{g}_U = -\sigma \nabla V^s, 
+\end{equation} 
+to obtain a close resemblance of $\tensor{g}_U$ and $\mathcal P(\tensor{g}_U)$ (especially, $\mathcal P(\tensor{g}_U)=\tensor{g}_U$
+when $\tensor{g}_U$ is already divergence-free) it is natural to set
+\begin{equation}\label{current_density_for_projection}
+\mathcal P(\tensor{g}_U)\cdot\tensor{n}=\tensor{g}_U\cdot\tensor{n}
+\end{equation} 
+on the boundary where the current density was prescribed. On the remaining part of the 
+boundary where the Dirichlet constraint was specified for $V^s$
+the homogeneous Dirichlet constraint for the field $Q$ may be used.
+However, by default a different strategy is applied by setting $Q=0$
+on parts where $|\tensor{g}_U \cdot \tensor{n}| \ne 0$.
+Then the boundary integral in (\ref{SourceTermProjection2}) vanishes.
+The Helmholtz projection of the source may also be performed when the evolutionary version of the equations 
+is handled. 
+
+Other types of source vectors
+may also be considered as the user may generally specify the source in the form
+\begin{equation}\label{GUSpecification}
+\tensor{g} = \mathcal P(\tensor{g}_U) + \curl \tensor{M}^s - \sigma \nabla V^s
+\end{equation}
+or, if the Helmholtz projection is not applied, 
+\begin{equation}\label{GUSpecification2}
+\tensor{g} = \tensor{g}_U + \curl \tensor{M}^s - \sigma \nabla V^s.
+\end{equation}
+Here $\tensor{M}^s$ is referred to as the magnetization. It arises from using a constitutive law of
+the form 
+\begin{equation}
+\tensor{H} = \mu^{-1} \tensor{B} - \tensor{M}^s.
+\end{equation}
+The last terms in 
+(\ref{GUSpecification}) and (\ref{GUSpecification2}) enable the direct generation of the source electric current density
+in terms of the source potential $V^s$ without first computing $\tensor{g}_U$ from (\ref{AV_current_density_source}). 
+%In order to provide a way to ensure the uniqueness of $q_h$ automatically, $q_h$ is chosen to satisfy
+%the zero Dirichlet condition on parts where $|\tensor{g}_U \cdot \tensor{n}| \ne 0$. If desired,
+%other Dirichlet conditions for $q_h$ may also be given by the user. 
+
+% --- The Helmholtz projection in the case of evolution, necessary? ------
+%If we make the specific choices of $\mathcal V$ and $M$ so that $Q$ satisfy the homogeneous Dirichlet
+%constraint on boundaries where $V$ is constrained, the right-hand side in (\ref{WeakFormulationForV}), 
+%with $\vec g = \mathcal P(\tensor{g}_U)$, can then be written directly as
+%\begin{equation}\label{rhs_for_projected_source}
+%-\int\limits_\Omega \divs \mathcal P(\tensor{g}_U)\, v\, d\Omega - \int\limits_{\partial\Omega}  (\sigma\tensor{E})\cdot\tensor{n}\, v  \, dS =
+% - \int\limits_{\partial\Omega}  (\mathcal P(\tensor{g}_U) + \sigma\tensor{E})\cdot\tensor{n}\, v  \, dS.
+%\end{equation}
+% ----
+
+
+To conclude, we note that it is also possible
+to solve the stationary equations such that both $\tensor{A}$ and $V$ are handled as unknowns and solved simultaneously by employing 
+the variational equations
+\begin{equation}\label{AlternateWeakFormulationForSteadyA}
+\begin{split}
+\int\limits_\Omega \sigma\nabla V \cdot \tensor{\eta}\, d\Omega &+ 
+\int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega 
++ \int\limits_{\partial\Omega} (\frac{1}{\mu}\curl \tensor{A}) \cdot (\tensor{\eta} \times \tensor{n}) \, dS 
+ = \int\limits_\Omega \mathcal P(\tensor{g}_U) \cdot \tensor{\eta}\, d\Omega
+\end{split}
+\end{equation}
+and 
+\begin{equation}\label{AlternateWeakFormulationForSteadyV}
+\int\limits_\Omega \sigma\nabla V \cdot \nabla v\, d\Omega = 
+ - \int\limits_{\partial\Omega}  (\sigma\tensor{E}^\prime)\cdot\tensor{n}\, v  \, dS.
+\end{equation}
+
+
+\section{The boundary conditions} 
+We see from the weak versions (\ref{WeakFormulationForA}) and 
+(\ref{WeakFormulationForV}) that, if the Dirichlet type constraints 
+\begin{equation}\label{TangentialA}
+\tensor{A} \times \tensor{n} = \tensor{a} \times \tensor{n} \quad \mathrm{and}\quad V = \hat v
+\end{equation}
+are not given, we may specify the tangential components of the magnetic field $\tensor{H} = (1/\mu) \tensor{B}$ and 
+the normal component of current density $\tensor{J} = \sigma \tensor{E}^\prime$. These may be defined via giving
+$\tensor{h}$ to define
+\begin{equation}\label{TangentialH}
+ \frac{1}{\mu} \curl\tensor{A} = \tensor{n} \times \tensor{h} \times \tensor{n}
+\end{equation}
+and 
+\begin{equation}\label{NormalJ}
+-(\sigma \tensor{E}^\prime) \cdot \tensor{n}= j_n.
+\end{equation}
+We note that giving a Dirichlet constraint is a useful way to guarantee the uniqueness of the scalar potential $V$ which would
+otherwise be determined only up to a constant.
+
+A Robin-like generalization of (\ref{TangentialH}) leads to the boundary condition
+\begin{equation}\label{TangentialH2}
+\frac{1}{\mu} \curl\tensor{A} = \alpha(\tensor{A} \times \tensor{n}) +  \tensor{n} \times \tensor{h}\times \tensor{n},
+\end{equation}
+with $\alpha$ being a given parameter. We however note that the case $\alpha \ne 0$ may lack in having a physical interpretation.
+On the other hand, a generalized version of (\ref{NormalJ}) is written as
+\begin{equation}\label{NormalJ2}
+-(\sigma \tensor{E}^\prime) \cdot \tensor{n}= j_n - \beta V,
+\end{equation}
+which in the stationary case reduces to the Robin boundary condition 
+\begin{equation}
+\sigma \nabla V \cdot \tensor{n} + \beta V = j_n.
+\end{equation}
+In addition, a procedural technique may be applied
+to specify a Dirichlet constraint for $\tensor{A}$ when
+the normal component of the magnetic flux density $\tensor{B}$ is given on the boundary.
+
+\paragraph{The surface impedance condition for time-harmonic cases.} In the case of time-harmonic
+analysis it is possible to generate tangential surface currents via giving a boundary condition
+\begin{equation}\label{SkinEffect}
+\tensor{E} \times \tensor{n} = Z_S (\tensor{H} \times \tensor{n}) \times \tensor{n}
+\end{equation}
+where $Z_S$ is referred to as the surface impedance and defined as
+\begin{equation}
+Z_S = \frac{1+i}{\sigma\delta}.
+\end{equation}
+Here $\delta$ denotes the skin depth
+\begin{equation}
+\delta = \sqrt{2/(\sigma\mu\omega)}.
+\end{equation}
+
+
+\section{A consistently regularized formulation for magnetostatics}
+The possibility to seek a unique vector potential solution to the magnetostatic equations
+is included here as a special case via using the scalar variable to impose the divergence-free constraint
+on $\tensor{A}$ in a weak manner. This strategy employs the weak formulation
+\begin{equation}\label{RegWeakFormulation}
+\begin{split}
+ \int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega -
+ \int\limits_\Omega \nabla\phi \cdot \tensor{\eta}\, d\Omega
+ &= \int\limits_\Omega \mathcal{P}(\tensor{g}_U) \cdot \tensor{\eta}\, d\Omega, \\
+\int\limits_\Omega (-\tensor{A} + k \nabla\phi)\cdot \nabla q\, d\Omega &= 0
+\end{split}
+\end{equation}
+with $\phi \in H^1(\Omega)/P_0(\Omega)$ (the definition of the space $H^1(\Omega)/P_0(\Omega)$ reflects the 
+fact that $\phi$ can be determined up to a freely chosen constant only) and $k$ being a regularization/stabilization parameter. 
+The choice $k=1$ is seen to be natural. Then, 
+if $\Pi \tensor{A} \equiv \tensor{A} - \nabla\phi$ denotes the Helmholtz projection of $\tensor{A}$,
+the content of this formulation can also be cast into the form 
+\begin{equation}\label{RegWeakFormulation2}
+\begin{split}
+ \int\limits_\Omega \frac{1}{\mu}\curl \tensor{A} \cdot \curl \tensor{\eta}\, d\Omega -
+ \int\limits_\Omega (\tensor{A} - \Pi \tensor{A}) \cdot (\tensor{\eta} - \Pi \tensor{\eta})\, d\Omega
+ &= \int\limits_\Omega \mathcal{P}(\tensor{g}_U) \cdot \tensor{\eta}\, d\Omega, \\
+-\int\limits_\Omega \Pi \tensor{A} \cdot \nabla q\, d\Omega &= 0.
+\end{split}
+\end{equation}
+This formulation reflects how the scheme works; the second term in the left-hand side of 
+the first equation in (\ref{RegWeakFormulation2})
+acts as a penalization term to get into the right set of divergence-free solutions.
+That is, $\tensor{A} - \Pi \tensor{A}=\tensor{0}$ is enforced by having this term.
+It is noted that with $k=0$ the method reduces to the standard Lagrange multiplier 
+formulation to impose the Coulomb gauge.
+
+
+\section{Keywords} 
+
+\end{versiona}
+
+
+\subsection*{Keywords for WhitneyAVSolver}
+Here we list the keywords that are relevant to solving the evolutionary and stationary versions of the equations
+by calling the solver subroutine \texttt{WhitneyAVSolver} and that may
+also be common to the other solvers. Such common keywords relate to specifying material parameters, body forces, and boundary conditions.
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Permeability of Vacuum}{Real}
+This constant has the default value $4\pi \cdot 10^{-7}$.
+\sifend
+
+
+\sifitemnt{Material}{mat id}
+
+The following material parameters may be used by all the solvers in the module. 
+
+\sifbegin
+
+\sifitem{Electric Conductivity}{Real}
+This keyword is used to specify the electric conductivity $\sigma$. If the material is anisotropic,
+the electric conductivity may also be defined to be a tensor function by giving its components with respect
+to the global coordinate lines.
+
+\sifitem{Relative Permeability}{Real} 
+If this keyword is used, the permeability $\mu$ can be specified in terms of the permeability of vacuum.
+To obtain the permeability, the value of this keyword is then internally multiplied with
+the permeability of vacuum. Instead of using this keyword, the keywords 
+\texttt{Permeability} or \texttt{Reluctivity} may be used.
+
+\sifitem{Permeability}{Real}
+This keyword may be used to specify directly the permeability $\mu$.
+
+\sifitem{Reluctivity}{Real}
+The value of this keyword specifies the reluctivity $\nu$. The permeability is then taken to be $\mu =1/\nu$.
+The reluctivity can also be taken to be an array-valued parameter in order to model magnetic anisotropy.
+\sifend
+
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String WhitneySolver}
+A describing name for the discrete model handled by this solver may be given by using this keyword. 
+The name can be changed as long as it is used consistently.
+
+\sifitem{Procedure}{File "MagnetoDynamics"\ "WhitneyAVSolver"}
+This declaration specifies the name of the solver subroutine.
+
+\sifitem{Variable}{String AV}
+The name of the variable may be freely chosen provided it 
+is used consistently also elsewhere. The associated number of degrees of freedom should always be one.
+
+\sifitem{Element}{}
+The default initialization routine should give a suitable element type definition automatically, so that
+the value of this keyword need not necessarily be given by the user.
+
+\sifitem{Use Piola Transform}{Logical}
+Several types of edge finite elements can be used for spatial discretization. 
+This keyword must be given the value {\tt True} when the basis functions for the edge element interpolation 
+are selected to be members of the optimal edge element family or when second-order approximation is used.
+The elements of the optimal family provide optimal accuracy even when
+the physical elements are not obtained as affine images of the reference elements. The simpler
+basis functions which are used otherwise may not provide such accuracy for non-affine element shapes.
+For the documentation of the edge element basis functions see the appendices of the ElmerSolver Manual.
+
+\sifitem{Quadratic Approximation}{Logical}
+This keyword can be used to activate the approximation with the edge finite elements of second degree;
+see also the keyword {\tt Use Piola Transform}.
+
+\sifitem{Static Conductivity}{Logical}
+If the stationary equations are solved such that both $\tensor{A}$ and $V$ are handled as unknowns,
+this keyword can be given the value {\tt True} so that the solver can create an automated
+value for the {\tt Element} keyword.
+
+\sifitem{Fix Input Current Density}{Logical}
+To ensure the divergence-freeness of the source term via performing the projection
+(\ref{SourceTermProjection}), the value \texttt{True} should be given for this keyword.
+
+\sifitem{Automated Source Projection BCs}{Logical}
+If the projection (\ref{SourceTermProjection}) is applied to the user-specified source $\tensor{g}_U$,
+the solver has originally constrained the field $Q$ automatically such that $Q$ is chosen to satisfy
+the zero Dirichlet condition on parts where $|\tensor{g}_U \cdot \tensor{n}| \ne 0$. 
+This feature can be disabled by giving the value \texttt{False} for this keyword in order to
+specify, for example, the homogeneous Dirichlet constraint for $Q$ (known as the field $\tt Jfix$) 
+on boundaries where the scalar potential $V$ or $V^s$ is constrained by a Dirichlet constraint.
+
+\sifitem{Use Lagrange Gauge}{Logical}
+This keyword must be {\tt True} in order to switch to the regularized formulation (\ref{RegWeakFormulation})
+which has a unique vector potential solution. 
+
+\sifitem{Lagrange Gauge Penalization Coefficient}{Real}
+This keyword defines the stabilization parameter $k$ in (\ref{RegWeakFormulation}).
+
+\sifitem{Use Tree Gauge}{Logical} 
+Due to the chosen discretization, the vector potential is not sufficiently constrained to guarantee the 
+uniqueness. Despite this, the iterative solvers are expected to be able to generate
+a consistent solution among many. However, to enable the solution with direct solvers
+this keyword is by default given the value \texttt{True} so that a special technique is applied
+to additionally constrain the discrete vector potential variable (in the case of iterative solvers the default value is
+\texttt{False}). This option is not supported when \texttt{Use Piola Transform = True} is given.
+
+\sifitem{Linear System Refactorize}{Logical}
+It is noted that if the refactorization of the system matrix is controlled with this keyword,
+the matrix factorization is anyhow recomputed automatically if the time step size differs from the previous one.
+
+\sifitem{Linear System Preconditioning}{String} 
+Here the value \texttt{None} may give better performance than the standard ILU preconditioners since 
+the null space of the system matrix may be non-trivial, leading to a singularity problem in connection with 
+handling the LU decomposition.
+
+\sifitem{Linear System Iterative Method}{String}
+The iterative solvers BiCGStab or BiCGStab(L) may work well. 
+%If the system matrix is symmetric, 
+%then CG could work as well.
+\sifend
+
+\sifitemnt{Body Force}{bf id}
+
+In the body force section the user may give various volumetric sources contained in the vector $\tensor{g}$ 
+as defined in either (\ref{GUSpecification}) or (\ref{GUSpecification2}). The velocity field related to
+a rigid motion may also be defined for cases where this information is explicitly needed to write the equations.
+
+\sifbegin
+\sifitem{Current Density i}{Real} This keyword is used to specify the components of the source
+$\tensor{g}_U$.
+
+\sifitem{Magnetization i}{Real} 
+This keyword is used to specify the components of the magnetization $M_i^s$, with $i=1,2,3$.
+
+\sifitem{Electric Potential}{Real} This keyword specifies the source electric potential $V^s$.
+
+\sifitem{Angular Velocity i}{Real}
+When the velocity is explicitly needed, this keyword may be given to define the components of 
+the angular velocity $\tensor{\omega}$. This is then used to obtain the representation for the velocity term in 
+the equation (\ref{E_for_steady_state}). 
+
+\sifitem{Lorentz Velocity i}{Real}
+This keyword may be used to define the velocity $\tensor{v}(\point{x},t)$ when 
+the steady state solution of the evolutionary model is sought.
+Alternatively, if the velocity is specified by the formula (\ref{rigid_rotation_about_o}) and 
+the angular velocity $\tensor{\omega}$ is given,
+a constant value may be given in order to specify the uniform part $\tensor{v}(\point{o},t)$
+of the velocity.
+
+\sifend
+\sifitem{Boundary Condition}{bc id}
+
+As explained, two versions of Dirichlet conditions are possible in connection with the A-V formulation.
+The first option relates to giving the value of the scalar potential,  
+while the other version is used for prescribing the tangential components of the vector potential field.
+Assuming that the solver variable is \texttt{AV}, we may thus use the following
+keywords to specify the Dirichlet conditions:
+
+\sifbegin
+\sifitem{AV}{Real}
+This keyword is used to specify the Dirichlet condition for the scalar potential $V$, which
+is approximated by using the standard Lagrange interpolation.
+
+\sifitem{AV \{e\} j}{Real}
+This keyword is used to the give the vector $\tensor{a}$ in (\ref{TangentialA}) in order to prescribe
+the degrees of freedom corresponding to the edge element interpolation of the vector potential.
+The value of this keyword defines the component $a_j$, $j\in \{1,2,3\}$, with respect to the global Cartesian
+coordinate system.
+
+\sifitem{Jfix}{Real}
+This keyword is used to specify the Dirichlet condition for the scalar potential field $Q$, which
+is defined via (\ref{SourceTermProjection}).
+
+\sifend
+
+The following keywords may be used in order to handle the flux-related boundary conditions:
+
+\sifbegin
+
+\sifitem{Magnetic Field Strength i}{Real} 
+This keyword can be used to define the components $h_i$ of the vector $\tensor{h}$ so that 
+the boundary conditions (\ref{TangentialH}) and (\ref{TangentialH2}) may be imposed. 
+It should be noted that on an interface between a permanent magnet with a given magnetization
+$\tensor{M}_1^s$ and a material without magnetization ($\tensor{M}_2^s=\tensor{0}$) the boundary condition
+$\tensor{m}\times(\nu_1\tensor{B}_1 - \nu_2\tensor{B}_2) = \tensor{m}\times\tensor{M}_1^s$ is imposed by default,
+with $\tensor{m}$ being the normal vector associated with the common interface.  
+ 
+
+\sifitem{Electric Current Density}{Real}
+This keyword can be used to define the electric current density $j_n$ in the boundary conditions
+(\ref{NormalJ}) and (\ref{NormalJ2}).
+
+\sifitem{Current Density}{Real}
+If the Helmholtz projection of the source is applied, this keyword may be used to 
+specify the left-hand side in (\ref{current_density_for_projection}) as
+$\tensor{g}_U\cdot\tensor{n} = -j_n$, with $j_n$ the value of this keyword.
+
+\sifitem{Magnetic Transfer Coefficient}{Real}
+The value of this keyword gives the parameter $\alpha$ in the boundary condition (\ref{TangentialH2}).
+
+\sifitem{Electric Transfer Coefficient}{Real}
+The value of this keyword gives the parameter $\beta$ in the boundary condition (\ref{NormalJ2}).
+
+\sifend
+
+Finally, the following keywords relate to a procedural technique to determine a tangential
+constraint for the vector potential $\tensor{A}$ when the normal component of the magnetic flux density
+$\tensor{B}$ is specified on the boundary.
+
+\sifbegin
+
+\sifitem{Magnetic Flux Density i}{Real}
+This keyword is used to specify the components of the magnetic flux density $\tensor{B}$
+with respect to the global Cartesian coordinate axes.
+
+\sifitem{Magnetic Flux Density \{n\}}{Real} 
+This keyword may be used to specify directly the normal component $B_n$ of the magnetic flux density.
+
+\sifend
+\sifend
+
+
+
+
+\subsection*{Keywords for WhitneyAVHarmonicSolver}
+
+In the following the additional keywords related to solving the harmonic version are listed. Typically these are
+used for giving optional values which specify the imaginary parts of the parameter values. The corresponding real parts are 
+then given by using the keyword commands already described above.
+
+\sifbegin
+
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String WhitneyHarmonicSolver}
+This gives a describing name for the discrete model handled here. The name can be changed as long as it is 
+used consistently.
+
+\sifitem{Procedure}{File "MagnetoDynamics"\ "WhitneyAVHarmonicSolver"}
+The name of the solver subroutine is declared.
+
+\sifitem{Variable}{String P[Pot re:1 Pot im:1]}
+The name of the variable may be freely chosen provided it 
+is used consistently also elsewhere. The associated number of degrees of freedom is always two. 
+Here the real and imaginary parts are named so that they are easily recognized.   
+
+\sifitem{Angular Frequency}{Real}
+The angular frequency $\omega = 2\pi f$ in the harmonic ansatz is specified.
+\sifend
+
+%
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Reluctivity Im}{Real}
+The reluctivity $\nu = 1/\mu$ may be specified to be a complex-valued quantity with the 
+imaginary part given by using this keyword. An array value may also be given in order to
+model magnetic anisotropy.
+\sifitem{Electric Conductivity Im}{Real}
+The value of this keyword may be used to specify the imaginary part of the conductivity parameter.
+If the material is anisotropic, the electric conductivity may also be defined to be a tensor function 
+by giving its components with respect to the global coordinate lines.
+\sifend
+%
+\sifitemnt{Body Force}{bf id}
+
+The following keywords are used to specify the imaginary parts of the volume sources: 
+\sifbegin
+\sifitemnt{Current Density Im i}{Real}
+\sifitemnt{Magnetization Im i}{Real}
+%\sifitem{Electric Potential Im}{Real}
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+
+The following keywords relate to specifying imaginary parts in conjunction with defining boundary conditions:
+
+\sifbegin
+\sifitemnt{Magnetic Field Strength Im i}{Real}
+\sifitemnt{Electric Current Density Im}{Real}
+\sifitemnt{Magnetic Transfer Coefficient Im}{Real}
+\sifitemnt{Electric Transfer Coefficient Im}{Real}
+\sifitemnt{Magnetic Flux Density Im i}{Real}
+\sifitemnt{Magnetic Flux Density Im \{n\}}{Real}
+\sifend
+%
+
+To give the boundary condition (\ref{SkinEffect}) the following keywords may be used:
+\sifbegin
+\sifitem{Layer Electric Conductivity}{Real}
+This keyword defines the electric conductivity of the surface material.
+\sifitem{Layer Relative Permeability}{Real}
+The permeability $\mu$ of the surface conductor is specified in terms of the value of this keyword 
+and the permeability of vacuum.
+\sifend
+
+\sifend
+
+
+
+\subsection*{Keywords for MagnetoDynamicsCalcFields}
+
+An additional solver may finally be called to compute derived fields.
+
+\sifbegin
+\sifitem{Solver}{solver id}
+The fields to be computed are chosen in the solver section.
+The field \texttt{Magnetic Flux Density} is computed always, others
+if requested. The size of a vector field is 3, while a tensor field has the size 6. For the harmonic solution the 
+sizes are doubled as the imaginary components are also present. 
+
+\sifbegin
+\sifitem{Equation}{String CalcFields}
+A describing name for the solver is given. This can be changed as long as it is 
+used consistently.
+\sifitem{Procedure}{File "MagnetoDynamics"\ "MagnetoDynamicsCalcFields"}
+The name of the solver subroutine is given.
+
+\sifitem{Potential Variable}{String} 
+This keyword is used to specify the name of the underlying potential variable, for example \texttt{AV}.
+For edge elements the \texttt{Use Piola Transform}
+and \texttt{Quadratic Approximation} flags are inherited from the solver 
+owning this variable. 
+
+\sifitem{Angular Frequency}{Real}
+The angular frequency must be declared in this connection also as this is needed by some postprocessed fields. 
+
+%\sifitem{Use Piola Transform}{Logical}
+%If the solver section for computing the underlying potential variable contained 
+%the command \texttt{Use Piola Transform = true}, then the same command must also be given here
+%so that the edge element basis functions are selected in a consistent manner. 
+
+%\sifitem{Calculate Magnetic Vector Potential}{Logical}
+\sifitem{Calculate Magnetic Field Strength}{Logical} If \texttt{True} is given, a vector field \texttt{Magnetic Field Strength} is computed.
+\sifitem{Calculate Electric Field}{Logical} If \texttt{True} is given, a vector field \texttt{Electric Field} is computed.
+\sifitem{Calculate Current Density}{Logical} If \texttt{True} is given, a vector field \texttt{Current Density} is computed.
+\sifitem{Impose Body Force Current}{Logical} If \texttt{True} is given, the body force current density given by 
+the keyword \texttt{Current Density i} is added to above.
+\sifitem{Calculate Nodal Forces}{Logical} 
+This keyword can be used to activate the computation of nodal forces to enable further mechanical analysis.
+The nodal forces are calculated by computing an opposite parameter derivative of the magnetic energy, 
+with the placement of the body being described in terms of a one-parameter family of deformations
+$\mathsf{x}(\point{x},\epsilon) = \point{x} + \epsilon \lambda_k\tensor{u}$. Here $\tensor{u}$ is a unit vector
+along the global coordinate axis and $\lambda_k$ is the Lagrange basis function associated with a mesh node $\point{x}_k$.
+The components of the nodal forces are then obtained as 
+\[ \tensor{f}_k\cdot\tensor{u} = -\int\limits_\Omega \tensor{H}\cdot (\tensor{B}\cdot\nabla\lambda_k)\tensor{u}\, d\Omega +
+\int\limits_\Omega [\tensor{H}\cdot\tensor{B} - 
+\int\limits_{}^{\tensor{B}} \tensor{H}\cdot\mathrm{d}\tensor{B}]\divs(\lambda_k\tensor{u})\, d\Omega.
+ \]
+
+\sifitem{Calculate Maxwell Stress}{Logical} If \texttt{True} is given, a tensor field \texttt{Maxwell Stress} is computed.
+This computation assumes that the reluctivity (and the permeability) is a real-valued parameter.
+\sifitem{Calculate Harmonic Loss}{Logical} If \texttt{True} is given, scalar fields \texttt{Harmonic Loss Linear} 
+and \texttt{Harmonic Loss Quadratic} are computed. See Chapter~\ref{ch:fourierloss} for more details. 
+\sifitem{Calculate Joule Heating}{Logical} If \texttt{True} is given, a scalar field \texttt{Joule Heating} is computed. 
+\sifitem{Calculate Nodal Heating}{Logical} If \texttt{True} is given, a scalar field \texttt{Nodal Joule Heating} is computed.
+In SI system the resulting unit is Watt. The nodal heating is easy to directly link as a nodal heat source to the heat equation assuming
+conforming meshes for the both equations. 
+\sifitem{Calculate Nodal Fields}{Logical} If this is set \texttt{False}, do not compute nodal fields at all. The default is \texttt{True}.
+\sifitem{Calculate Elemental Fields}{Logical} If this is set \texttt{False}, do not compute elemental fields at all. The default is \texttt{True}.
+Elemental fields are nice in that they can present discontinuities in meshes. 
+
+%\sifitem{Torque Group Origins(n,3)}{Real} Fixes a point around which torque of a group is calculated given in form $x_1~y_1~z_1~x_2~y_2~z_2~\dots$
+%so that $x_m~y_m~z_m$ is a point related to group $m$. If a group index defined in body section is bigger than $n$, then $x_n=y_n=z_n=0$ is assumed.
+%\sifitem{Torque Group Axes(n,3)}{Real} Defines axes around which the torques are calculated. Defined similarly as \texttt{Torque Group Origins}.
+%If a group index defined in the body section is greater than $n$, then axis $\vec u_z$ is assumed.
+
+\sifend
+
+\sifend
+
+%\sifbegin
+%\sifitemnt{Body}{body id}
+
+%\sifbegin
+%\sifitem{Torque Groups(n)}{Integer} Assigns body to torque groups defined by a list of integers
+%\sifend
+%\sifend
+
+If the harmonic loss will be computed, then the following material parameters should be provided. 
+Note that these are not parameters needed by the primary solver since the loss estimation is 
+just a post-processing feature. See Chapter~\ref{ch:fourierloss} for more details. 
+
+\sifbegin
+\sifitemnt{Material}{material id} 
+\sifbegin
+\sifitem{Harmonic Loss Linear Coefficient}{Real}
+This keyword is used to define the material parameter $C$ in (\ref{ComponentSteinmetz}) for the losses that 
+are linear with frequency. Note that the coefficient may be a function of frequency itself. 
+
+\sifitem{Harmonic Loss Quadratic Coefficient}{Real}
+As the previous keyword except define the material parameter $C$ for the quadratic loss terms. 
+\sifend
+
+
+\sifend
+
+\sifbegin
+\sifitemnt{Component}{component id}
+
+\sifbegin
+\sifitem{Calculate Magnetic Force}{Logical}
+The lumped magnetic force affecting the master bodies of the current component
+will be calculated if this is set true. If elemental fields are available, then
+airgap forces are also lumped.
+
+\sifitem{Calculate Magnetic Torque}{Logical}
+The total torque associated with the master bodies of the current component
+will be calculated if this is set true. If elemental fields are available, then
+also torque arising from airgap forces is included.
+
+\sifitem{Master Bodies}{Integer}
+This defines the integer identifiers of bodies which constitute a component.
+
+\sifitem{Master Boundaries}{Integer}
+The identifiers of boundary condition sections may also be used to constitute a component.
+
+\sifitem{Torque Origin(3)}{Real}
+This keyword is used to define a point in space which torque axis meets.
+
+\sifitem{Torque Axis(3)}{Real}
+This keyword is used to define the axis with respect to which torque is calculated.
+\sifend
+
+\sifend
+
+In addition to the field computation, two scalar quantities are always computed by the solver and saved in the list of the \texttt{Simulation}
+section values: \texttt{Eddy current power} and \texttt{Magnetic Field Energy}. 
+The first one is only relevant for time-dependent and harmonic cases. 
+
+
+
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

@@ -1,0 +1,245 @@
+
+\Chapter{One-dimensional Equations for Elastic Beams}\label{BeamModelChapter}
+
+\modinfo{Module name}{\Idx{BeamSolver3D}}
+\modinfo{Module subroutines}{\Idx{TimoshenkoSolver}}
+%\begin{versiona}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{May 27, 2019}
+
+\section{Introduction}
+
+The solver described in this section can be used to solve structural beam equations. 
+The equilibrium equations are expressed in terms of stress resultants $\tensor{N}$ and
+$\tensor{M}$ that represent forces and moments experienced by 
+the cross section of a beam. If the cross section is considered to be an oriented 
+surface with positive unit normal $\tensor{e}_1$, the stress resultant $\tensor{N}$
+is defined by
+\begin{equation}
+\tensor{N} = \int\limits_{A} \tensor{\sigma}\tensor{e}_1\,\mathrm{d}A
+\end{equation}
+where $\tensor{\sigma}$ is the stress tensor and $A$ denotes the cross section of the beam.
+Generally $\tensor{N}$ is resolved into components with respect to an orthonormal
+basis $\{\tensor{e_1},\tensor{e_2},\tensor{e_3}\}$ associated with a local 
+frame which has its origin at the intersection of the cross section and the axis of 
+the beam. The coordinates of points
+with respect to this frame are denoted by $(y_1,y_2,y_3)$ with the $y_1$-axis being 
+aligned with the axis of the beam, while the other two axes are assumed to coincide 
+with the principal directions of the cross section. 
+The stress resultant $\tensor{M}=M_1\tensor{e_1}+M_2\tensor{e_2}+M_3\tensor{e_3}$
+has as its components the bending moments
+\begin{equation}
+M_2 = \int\limits_{A} y_3(\tensor{\sigma}\tensor{e}_1)\cdot\tensor{e}_1\,\mathrm{d}A, \quad
+M_3 = -\int\limits_{A} y_2(\tensor{\sigma}\tensor{e}_1)\cdot\tensor{e}_1\,\mathrm{d}A,
+\end{equation}
+while $M_1$ is a torsional moment. We note that in general accurate modelling of the torsion
+is not a simple problem and here a rudimentary approximation will only be employed.
+
+\section{Governing equations}
+
+Let us assume that the axis of the beam is described by using the arc length parametrization
+$s\in [0,L] \mapsto \point{r}(s) \in \point{E}^3$. The equilibrium equations are then
+given by
+\begin{equation}
+\begin{split}
+-\tensor{N}^\prime(s) = \tensor{F}(s), \\
+-\tensor{M}^\prime(s) - \tensor{t}(s) \times \tensor{N}(s) = \tensor{G}(s),
+\end{split}
+\end{equation}
+where $\tensor{F}$ and $\tensor{G}$ are the densities of applied forces and moments
+per unit length and $\tensor{t}(s) \equiv \tensor{e}_1(s)$ is tangential to the 
+beam axis. It should be noted that 
+$\tensor{F}$ and $\tensor{G}$ can be considered to include inertial body forces 
+to obtain equations for transient cases.
+
+In the case of Timoshenko's treatment of shear deformation, suitable generalized 
+measures of strain may be expressed as
+\begin{equation}\label{rod_strains}
+\begin{split}
+\tensor{\varepsilon}(s) &= \tensor{u}^\prime(s) - \tensor{\theta}(s) \times \tensor{t}(s), \\
+\tensor{\kappa}(s) &=  \tensor{\theta}^\prime(s)
+\end{split}
+\end{equation}
+where $\tensor{u}:[0,L] \rightarrow \mathbb{R}^3$ is the displacement of the beam
+axis and the components of $\tensor{\theta}:[0,L] \rightarrow \mathbb{R}^3$
+are the so-called rotations. It is noted that the underlying approximation of the
+displacement $\tensor{u}_{3\textrm{D}}$ for a generic point $\point{r}(s) + y_2\tensor{e}_2(s) + y_3\tensor{e}_3(s)$
+of the cross sections is given componentwise by
+\begin{equation}
+\begin{split}
+\tensor{u}_{3\textrm{D}}(s;y_2,y_3)\cdot\tensor{e}_1(s) &= u_1(s) - y_2\theta_3(s) + y_3\theta_2(s),\\
+\tensor{u}_{3\textrm{D}}(s;y_2,y_3)\cdot\tensor{e}_2(s) &= u_2(s) - y_3\theta_1(s),\\
+\tensor{u}_{3\textrm{D}}(s;y_2,y_3)\cdot\tensor{e}_3(s) &= u_3(s) + y_2\theta_1(s).
+\end{split}
+\end{equation}
+
+The constitutive relations are written as
+\begin{equation}\label{constitutive_law_rods}
+\begin{split}
+\tensor{N} &= \tensor{D}\tensor{\varepsilon}, \\
+\tensor{M} &= \tensor{E}\tensor{\kappa}, \\
+\end{split}
+\end{equation}
+where
+\begin{equation}
+\tensor{D} = \mathbf{diag}(EA,GAk_2,GAk_3)
+\end{equation}
+and
+\begin{equation}
+\tensor{E} = \mathbf{diag}(GJ_T,EI_2,EI_3).
+\end{equation}
+Here $E$ and $G$ are Young's modulus and the shear modulus, respectively, while
+$J_T$ and $I_k$ give a torsional constant and the second moments of area, respectively. 
+The parameters $k_j$ are known as the shear correction factors.
+
+\section{The weak formulation}
+
+A weak formulation of the beam problem stems from the identities
+\begin{equation}
+\begin{split}
+-\int\limits_0^L\tensor{N}^\prime\cdot\tensor{v}\, ds = \int\limits_0^L\tensor{F}\cdot\tensor{v}\, ds, \\
+-\int\limits_0^L\tensor{M}^\prime\cdot\tensor{\psi}\, ds -
+\int\limits_0^L \tensor{t} \times \tensor{N}\cdot\tensor{\psi}\, ds = 
+\int\limits_0^L \tensor{G}\cdot\tensor{\psi}\, ds
+\end{split}
+\end{equation}
+that yield after integration by parts
+\begin{equation}\label{weak_rod_equilibrium}
+\begin{split}
+\int\limits_0^L\tensor{N}\cdot\tensor{v}^\prime\, ds = \int\limits_0^L\tensor{F}\cdot\tensor{v}\, ds +
+\tensor{N}(L)\cdot\tensor{v}(L) - \tensor{N}(0)\cdot\tensor{v}(0), \\
+\int\limits_0^L\tensor{M}\cdot\tensor{\psi}^\prime\, ds -
+\int\limits_0^L \tensor{t} \times \tensor{N}\cdot\tensor{\psi}\, ds =
+\int\limits_0^L \tensor{G}\cdot\tensor{\psi}\, ds +
+\tensor{M}(L)\cdot\tensor{\psi}(L) - \tensor{M}(0)\cdot\tensor{\psi}(0).
+\end{split}
+\end{equation}
+In order to specify forces exerted upon the beam by the
+environment, we shall set
+\begin{equation}
+\tensor{N}_0 = -\tensor{N}(0) \quad \mathrm{and} \quad \tensor{N}_L = \tensor{N}(L).
+\end{equation}
+Similarly the bending moments applied to the beam are specified as
+\begin{equation}
+\tensor{M}_0 = -\tensor{M}(0) \quad \mathrm{and} \quad \tensor{M}_L = \tensor{M}(L).
+\end{equation}
+
+By using (\ref{rod_strains}) and (\ref{constitutive_law_rods}) and by including transient inertia terms, 
+the equations (\ref{weak_rod_equilibrium}) lead to the standard
+abstraction of the problem: Find $\point{w}\equiv (\tensor{u}(\cdot,t),\tensor{\theta}(\cdot,t)) \in \point{U}$
+such that 
+\begin{equation}
+a(\point{w},\point{z}) = l(\point{z}),\quad\forall
+\point{z}\equiv (\tensor{v},\tensor{\psi}) \in \point{V}
+\end{equation}
+with 
+\begin{equation}
+a(\point{w},\point{z}) = \int\limits_0^L m \tensor{\ddot{u}}\cdot\tensor{v}\, ds +
+\int\limits_0^L \tensor{I}_m \tensor{\ddot{\theta}}\cdot\tensor{\psi}\, ds +
+\int\limits_0^L \tensor{E}\tensor{\theta}^\prime\cdot\tensor{\psi}^\prime\, ds +
+\int\limits_0^L \tensor{D}(\tensor{u}^\prime - \tensor{\theta} \times \tensor{t}) \cdot
+(\tensor{v}^\prime - \tensor{\psi} \times \tensor{t})\, ds
+\end{equation}
+and
+\begin{equation}
+l(\point{z}) =  \int\limits_0^L\tensor{F}\cdot\tensor{v}\, ds +
+\int\limits_0^L\tensor{G}\cdot\tensor{\psi}\, ds +
+\tensor{N}_L\cdot\tensor{v}(L) + \tensor{N}_0\cdot\tensor{v}(0) +
+\tensor{M}_L\cdot\tensor{\psi}(L) + \tensor{M}_0\cdot\tensor{\psi}(0).
+\end{equation}
+Here $m$ is the mass per unit length and the diagonal $\tensor{I}_m$ gives the (mass) moments of inertia.
+In addition, $\point{U}$ and $\point{V}$ denote the sets of kinematically admissible functions and 
+test functions, respectively.
+
+
+\section{Keywords} 
+
+\sifbegin
+
+\sifitemnt{Simulation}{}
+  \sifbegin
+  \sifitem{Coordinate System}{String Cartesian 3D}
+  The coordinate system should be selected to be three-dimensional, as
+  no specific orientation of the beam axis is supposed.
+  \sifend
+
+\sifitem{Material}{mat id}
+The following keywords relate to specifying the material parameters and the cross section data.
+  \sifbegin
+  \sifitem{Youngs Modulus}{Real} 
+  This keyword specifies the value of Young's modulus $E$.
+  \sifitem{Shear Modulus}{Real} 
+  This keyword specifies the value of $G$.
+  \sifitem{Density}{Real} 
+  This keyword is used for defining the density of the material. The density is needed in
+  transient cases to include the effects of inertial forces.
+  \sifitem{Cross Section Area}{Real} 
+  This keyword specifies the area $A$ of the cross section.
+  \sifitem{Principal Direction 2(3)}{Real}
+  The three components given by using this keyword should define the direction of the local 
+  $y_2$-axis, so that the vector $\tensor{e}_2$ can be computed. This direction must be
+  orthogonal to the beam axis that is determined by the coordinates of the element nodes.
+  %  If this keyword is not specified, the default value $\tensor{e}_2=(0,0,-1)$ is used.
+  If this keyword is not specified, any orientation is supposed to be suitable by assuming that
+  the parameters of the cross section do not depend on the orientation of the coordinate axes.
+  \sifitem{Torsional Constant}{Real}
+  To get an approximation of the torsional effects, the value of the parameter $J_T$ can be given.
+  \sifitem{Second Moment of Area 2}{Real} 
+  This keyword should give the value of the integral $I_2 \equiv \int_A y_3^2\, \textrm{d}A$.
+  \sifitem{Second Moment of Area 3}{Real} 
+  This keyword should give the value of the integral $I_3 \equiv \int_A y_2^2\, \textrm{d}A$.
+  \sifitem{Rayleigh Damping Alpha}{Real}
+  This specifies a parameter to activate mass-proportional damping for translational
+  degrees of freedom.
+  \sifend
+
+\sifitemnt{Solver}{solver id}
+  \sifbegin
+  \sifitem{Equation}{String} 
+  A describing name for the solver. 
+  \sifitem{Procedure}{File "BeamSolver3D"\ "TimoshenkoSolver"}
+  The name of the solver subroutine.
+  \sifitem{Variable}{String Deflection[U:3 Theta:3]}
+  The name of the solver variable can be chosen freely (but it must be used consistently elsewhere).
+  \sifitem{Variable DOFs}{Integer 6}
+  There is no need for using this keyword as the only possible value is 6 and it is given automatically
+  by the solver. The first three components of the solver variable define the displacement $\tensor{u}$ of 
+  the beam axis (the default variable name {\tt U}), while the rest give the vector 
+  $\tensor{\theta}$ (the default variable name {\tt Theta}). In this connection
+  the components of both the vectors are defined with respect to the global coordinate frame.
+  \sifend
+
+\sifitemnt{Body Force}{bf id}
+  \sifbegin
+  \sifitem{Body Force k}{Real}
+  The value of this keyword gives the {\tt k}th component of the applied force $\tensor{F}$
+  with respect to the global coordinate frame.
+  \sifend
+
+\sifitem{Boundary Condition}{bc id}
+The Dirichlet conditions for the components of $\tensor{u}$ and $\tensor{\theta}$ can be given 
+in the standard manner. Note that here the components of both vectors are defined with respect to the global 
+coordinate frame.
+  \sifbegin
+  \sifitem{U i}{Real}
+  If the default variable name is used, then, with {\tt i=1,2,3}, Dirichlet BCs for the components of 
+  the displacement $\tensor{u}$ can be given.
+
+  \sifitem{Theta i}{Real}
+  If the default variable name is used, then, with {\tt i=1,2,3}, Dirichlet BCs for the components of 
+  the rotation $\tensor{\theta}$ can be given.
+
+  \sifitem{U i Load}{Real}
+  In the case of the default variable name this creates a point force applied in the direction of
+  the {\tt i}{\it th} basis vector of the global coordinate frame.
+
+  \sifitem{Theta i Load}{Real}
+  In the case of the default variable name this creates a moment load about the direction of the {\tt i}{\it th}
+  basis vector of the global coordinate frame.  
+  \sifend
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

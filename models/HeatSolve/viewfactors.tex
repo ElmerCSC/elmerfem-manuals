@@ -1,0 +1,319 @@
+\section*{Appendix: Internal Radiation Boundary Conditions\label{ch:vf}}
+\noindent
+
+\begin{versiona}
+
+% copy-pasted & edited from a ~20 year old postscript file
+  
+We describe the internal radiation boundary
+condition in this appendix. These are boundary boundary condition where the body sees itself
+and the conditions becomes much more complicated than with interaction of ideal space. 
+
+
+\subsection*{Diffuse Gray Radiation Boundary Conditions using Gebhart Factors}
+On outer boundaries of a solid or liquid body, where the temperature is not
+fixed, the heat flux must be specified
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = q .
+\end{equation}
+The flux $q$ may depend on temperatures of other boundaries of the system, if radiative
+exchange of heat is present. The model used here is the diffuse gray
+radiation model, which means that a surface radiates energy to every direction
+with equal intensity, and that the intensity is also independent of the wavelength
+of the radiation. Using these assumptions we may write the heat flux for a given
+point on a surface, resulting from the radiation, as
+\begin{equation}
+  q(\vec{x},T) = \sigma \left ( \varepsilon(\vec{x}) T^4(\vec{x}) - \int \varepsilon(\vec{y}) G(\vec{y},\vec{x}) T^4(\vec{y}) dA_y \right ) .
+\end{equation}
+where $\sigma$ is the Stefan-Boltzmann constant, $\varepsilon(\vec{x})$ is surface emissivity,
+and the integral is over all the surfaces of the model. The function
+$G$ is the so called Gebhart factor. The Gebhart factor may be
+computed using the equation
+\begin{equation}
+  G(\vec{y},\vec{x}) - \int F(\vec{y},\vec{x}) (1-\varepsilon(\vec{z}) G(\vec{z},\vec{x})) dAz
+  = F(\vec{y},\vec{x}) \varepsilon(\vec{x}) .
+\end{equation}
+where the function $F$ is defined as follows
+\begin{equation}
+  F(\vec{x_i},\vec{x_j}) = \frac{\cos \phi_i \cos \phi_j}{\pi r^2} H_{ij}.
+\end{equation}
+The angles are between the normals of the surfaces and the line
+connecting the points and $H_{ij}$ the visibility. The function $F$ is the so called view factor.
+  
+
+In practice, the surfaces of the model are divided to, say, total of $N$ finite
+parts, the boundary elements. This discretization is then used to
+compute the view factors and the Gebhart factor for these parts. The Gebhart factors may be computed from the equation
+\begin{equation}
+  G = F(I-(I-E)F)^{-1} E,
+\end{equation}
+  where $F$ is the view fa
+tor matrix, and $E$ a diagonal matrix of surface emissivities.
+Writing the discrete version of the boundary condition we get
+\begin{equation}
+  -\kappa_k \frac{\partial T_k}{\partial n_k} = \sigma \varepsilon_k \left ( T^4_k - \frac{1}{A_k \varepsilon_k} \sum_1^N G_{ik} \varepsilon_i T^4_i A_i \right ).
+\end{equation}
+This equation is still nonlinear, and has to be linearized in order to solve
+the equation on a computer. To illustrate the point here, we will first show how
+to linearize the idealized radiation boundary
+condition instead of the diffuse
+gray radiation boundary
+condition. The idealized boundary
+condition reads
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( T^4 - T_{ext}^4).
+\end{equation}
+We may write this somewhat differently as in
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( T^3 + T^2T_{ext} + TT^2_{ext} + T_{ext}^3 ) ( T - T_{ext}) .
+\end{equation}
+
+
+If we now take $T = {\cal T}$, the temperature from the previous iteration, in first
+of the product terms, we have an expression linear in T. This is somewhat
+strange linearization, not quite a Newton method, but 
+effective in being more insensitive to the initial guess of the temperature field
+than the Newton method, while still having a much better convergence rate than the
+fixed point method. The Newton linearization is also easy to produce by writing down the Taylor
+series expansion of the equation around $T$ and retaining only the
+constant terms and the terms linear in $T$:
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( 4 {\cal T}^3 T - 3{\cal T}^4 - T_{ext}^4).
+\end{equation}
+This linearization has a better convergence rate than the previous one, but with
+the expense of being more sensitive to the initial guess. These two linearizations
+may be used in succession, first taking a few steps with the former linearization,
+and then switch to the latter when the convergence is on the way.
+
+The linearization of the diffuse gray radiation boundary
+condition is very similar. We may, for example, use the temperatures from the previous iteration
+to compute an ``external'' temperature
+\begin{equation}
+T_{ext}^4 \approx \frac{1}{A_k \varepsilon_k} \sum_1^N G_{ik} \varepsilon_i {\cal T}^4_i A_i  
+\end{equation}
+and use either of the previous equations. 
+The convergence rates of these methods are of first order,
+and usually they are used only to provide an initial
+guess for the full Newton iteration. The full Newton method may be written as
+\begin{equation}
+  -\kappa_k \frac{\partial T_k}{\partial n_k} = \sigma \varepsilon_k \left [ 4 {\cal T}^3 T - 3{\cal T}^4 -  \sum_1^N G_{ik} \varepsilon_i ( 4 {\cal T}^3_i T_i - 3{\cal T}_i^4 ) A_i  \right ] . 
+\end{equation}
+The Gebhart factors computed in the way presented
+here are assumed to be constant within elements, while the temperatures from
+the previous iteration are known at the element nodal points. Terms of type
+$\alpha G_{ik}T_k^n$ 
+are to be integrated over the element $i$. This is done by a one point
+integration rule and requires values of the powers of the temperature held at
+the element center. To
+conserve the heat flux, the powers of the temperature
+held will first have to be computed on nodal points, and only after that
+interpolated to the element center, rather than first interpolating the temperatures
+and computing the powers afterwards.
+
+
+\subsection*{Diffuse Radiation Boundary Condition Using Radiosity}
+
+When the radiation heat transfer among the surface elements depends on the spectral properties of the
+materials the Gebhart factor approach becomes cumbersome. Also, otherwise the Gebhart factors suffer from
+huge computational cost as each row in Gebhart factor computation requires solution of a linear system
+where all the surface elements participate.
+
+An alternative approach is to use a concept called ``radiosity'' which is the total radiative power leaving the
+surface. For our purposes we rather end up with ``irradiance'' i.e.\ the radiation coming to the surface but the
+literature is more developed to treat radiosity and hence we use that too here. We follow the Ch.~5 in~\cite{baehr98}. 
+
+Let us study the energy balance for a boundary element~$i$. The emissive power is assumed to be $M_i$, the
+incoming irradiance $E_i$ then radiosity $J_i$ is defined as
+\begin{equation}
+  J_i = M_i + r_i E_i
+\end{equation}
+
+
+Assuming that material parameters $\varepsilon_i$, $\alpha_i$ and $r_i$ are constant
+radiosity vector $J$ may be solved from a linear system (equation (5.166) in the reference with $r_i=1-\varepsilon_i$)
+\begin{equation}
+  \sum_j^N [ \delta_{ij} - r_i F_{ij} ] J_j = \varepsilon_i \sigma T_i^4 .
+\end{equation}
+or for our purposes in more convenient matrix form
+\begin {equation}
+  (rF-1)J =  -\varepsilon \sigma T^4.
+\end{equation}
+After solution of radiosity $J$ we could compute irradiance from $E=FJ$ and absorbed heat flux from
+\begin{equation}
+  q_a = \alpha F J
+\end{equation}
+The emitted power is still
+\begin{equation}
+  q_e = -\sigma \varepsilon T^4
+\end{equation}
+Splitting the fluxes into two is convenient since $q_e$ is the standard radiative flux to open space depending
+only on the surface temperature while $q_a$ is the absorbed radiation that may depend on the spectral nature of
+the radiation.
+
+To boost convergence we also compute approximate estimate for $dq_a/dT$ that is used for Newton's linearization.
+The linearization only depends on the temperature of the element itself and hence the convergence rate
+of the nonlinear system is on par with the Gebhart factor method. 
+
+
+\subsubsection*{Radiosity for Non-Gray Boundaries}
+
+When the emissivity and absorptivity depend on temperature we need to leave the condition of grayness i.e.
+that different photons interact in the same manner. The different wavelengths could be treated separately.
+However, here we assume that each radiating surface emits black body radiation associated to its own temperature.
+Also, we split the temperature into discrete temperatures $T_k = k \Delta T$, $k=1,2,3,\ldots$.
+Each source is then weighted by
+\begin{equation}
+  p_k(T) = \mbox{max}(0,1-\mbox{abs}(T/\Delta T-k)).
+\end{equation}
+Now we sum up the contribution to $q_a$ one temperature at a time,
+\begin {equation}
+  \left [ r(T,T_k)F-1 \right ] J_k =  -p_k(T) \varepsilon(T) \sigma T^4.
+\end{equation}
+and
+\begin{equation}
+  q_a = \sum_k \left [ \alpha(T,T_k) F J_k \right ]
+\end{equation}
+In summation of the contribution of different temperatures the parameters $\alpha$ and $r$ depend
+both on the temperature of the material and on the temperature interval that defines the wavelength distribution under
+study. As a rude approximation for nonmetals $\alpha=\alpha(T)$ and for metals $\alpha=\alpha(\sqrt{T \,T_k})$.
+
+
+\begin{equation}
+  \alpha(T, T_k)
+  = \frac{\displaystyle\int_0^\infty \alpha_\lambda(T,\lambda)\,
+          E_{b\lambda}(\lambda, T_k)\,\mathrm{d}\lambda}
+         {\displaystyle\int_0^\infty E_{b\lambda}(\lambda, T_k)\,\mathrm{d}\lambda}
+  = \frac{1}{\sigma T_k^{4}}
+    \int_0^\infty \alpha_\lambda(T,\lambda)\,
+    E_{b\lambda}(\lambda, T_k)\,\mathrm{d}\lambda
+\end{equation}
+
+where the Planck spectral blackbody emissive power is
+\begin{equation}
+  E_{b\lambda}(\lambda, T_k)
+  = \frac{2\pi h c^{2}}
+         {\lambda^{5}\left[\exp\!\left(\dfrac{h c}{\lambda k_B T_k}\right) - 1\right]}
+  = \frac{C_1}{\lambda^{5}\left[\exp\!\left(\dfrac{C_2}{\lambda T_k}\right) - 1\right]},
+\end{equation}
+with $C_1 = 2\pi h c^2$, $C_2 = h c / k_B$, and $\sigma$ the Stefan--Boltzmann constant.
+
+
+\subsection*{Computing the View Factors in 3D}
+A view factor between two surface patches (boundary elements) of a geometrical
+model (mesh) is defined as
+\begin{equation}
+F_{ij} = \frac{1}{A_i} \int_{A_i} \int_{A_j} \frac{\cos \phi_i \cos \phi_j}{\pi r^2} H_{ij} dA_j dA_i,
+\label{eq_vfint}
+\end{equation}
+where $A_i$ and $A_j$ are the areas of the patches $i$ and $j$ respectively, $\phi_i$ and $\phi_j$ the
+angles between the normals of the surfaces at given points and the line connecting the points and $r$ the distance
+between the two points. The most
+problematic thing about the definition of the view factor integral is the
+evaluation of the visibility function $H_{ij}$. The value of the function $H_{ij}$ is one, if there are no obstacles between the two points, and zero otherwise. The view
+factors are computed for every pair of surface patches in the model, so that we eventually get a $N\times N$ matrix $F$.
+
+Noting that
+\begin{equation}
+  A_i F_{ij} = A_j F_{ji}
+\end{equation}
+allows only one half of the factors to be actually computed (or alternatively using the redundant information to make the
+view factor computation more accurate).
+
+In three dimensional cases, the method the Elmer view factor
+computation program uses to evaluate the integral \ref{eq_vfint} is direct numerical integration
+combined with an adaptive subdivision procedure, where the elements are subdivided to smaller and
+smaller pieces, until user specified
+criteria are fulfilled. An area weighted average of the factors of the parts of the subdivided
+patches is then computed. The subdivision of patches is stored in hierarchical
+storage, so that it doesn't have to be repeated for every pair of patches.
+This subdivision is also used by the ray tracer, which is used for computing
+the visibility function.
+
+First of the criteria to terminate the integration subdivision procedure is
+fulfilled when the areas of the subdivided elements are small enough. This
+criterion prevents the subdivision to continue forever in areas where the integrand
+is actually discontinuous (any sharp corner, for example). The second
+criterion to terminate the subdivision is fulfilled when the view factors themselves have
+become small enough. This criterion prevents unnecessary subdivision of areas
+which are either far away from each other or oriented so that the projections of
+their areas to each other are small.
+
+The function $H_{ij}$ is evaluated by sending a number of rays from one of the
+patches to another, and checking whether they hit some other patch of the
+model before hitting the target. This is potentially a very time
+consuming task, as in the worst
+case, for every pair of boundary elements, all the other boundary
+elements of the model must be checked for obstructing the view between the
+pair. The ray tracer module is designed to reduce the time spent in computing
+the intersections, by making a hierarchical volume subdivision of the model
+volume and assigning each element of the model to some of these subdivided
+volumes in a fixed hierarchy level. The ray tracer is then able to
+check whether the ray will hit the bounding boxes of the volumes, then the second level of
+bounding boxes, etc.\ before eventually going through the elements assigned to
+a volume in the last hierarchy level. There might be only a
+couple of elements assigned to that volume.
+
+When the visibility between two surface patches is in doubt (some of the rays are obstructed, some not)
+an additional subdivision cycle is made. When
+the subdivision is eventually terminated, $H_{ij}$ is
+computed as $H_{ij} = 1 - n_b/n$ 
+where $n_b$ is the number of the rays blocked and $n$ the total number of rays sent.
+
+
+\subsection*{Normalizing the View Factors}
+
+The view factors computed by, for example, the kind of procedure described in
+the previous section, are only approximate. For the radiative exchange of heat
+in finite element computations, it is sometimes important to guarantee that
+energy is conserved. The energy conservation requires, that in a
+closed system
+\begin{equation}
+  \sum_j^N F_{ij} = 1.
+\end{equation}
+Together with the symmetry equation this
+condition may be used to normalize the factors so that energy will be
+conserved. Note that this condition only holds for fully closed surfaces. 
+
+
+Lets begin with defining a symmetric matrix
+\begin{equation}
+  S_{ij} = \frac{1}{2} (A_i F_{ij} + A_j F_{ji} ).
+\end{equation}
+This matrix we can relatively easily scale so that the row sums (and as we should preserve the symmetry, also
+column sums) of the matrix are equal to corresponding surface patch areas, by solving a set of equations:
+\begin{equation}
+  \sum_j^N d_i d_j S_{ij} = A_i, \,\,\,\, i=1,\ldots,N. 
+\end{equation}
+where the $d_i$:s are scale factors. The equation set is quadratic
+in $d_i$:s and may be solved by Newton iteration. The resulting linear system is diagonally dominant
+and very stable, so there should be no problems in solving the equation.
+After the scaling is known we may compute the normalized factors by
+\begin{equation}
+  F_{ij} = d_i d_j S_{ij} / A_i
+\end{equation}
+
+
+\subsection*{View Factors for ideal sources}
+
+If we want to study ideal pointwise heat sources the expression of view factors becomes modified.
+\begin{equation}
+F_{ij} = \frac{1}{4\pi} \int_{A_j} \frac{\cos \phi_j}{r^2} H_{ij} dA_j,
+\end{equation}
+where $i$ now refers to the index of the point source.
+
+
+If we want to study ideal thin cylinder the epxression yields,
+\begin{equation}
+F_{ij} = \frac{1}{2\pi L_i} \int_{L_i} \int_{A_j} \frac{\sin \theta_i \cos \phi_j}{r^2} H_{ij} dA_j dL_i,
+\end{equation}
+where $\theta_i$ is the angle between cylinder axis and the vector joining the integration points.
+Now $i$ refers to the index of the cylinder segment and $L_i$ refers to its length that
+may be integrated with one or several integration points. 
+
+
+\bibliographystyle{plain}
+\bibliography{elmerbib}
+
+
+\end{versiona}
+

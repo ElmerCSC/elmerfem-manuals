@@ -1,0 +1,185 @@
+\Chapter{Electromagnetic Waves}
+
+\noindent
+\modinfo{Module name}{\Idx{EMWaveSolver}}
+\modinfo{Module subroutines}{\Idx{EMWaveSolver}, \Idx{EMWaveCalcFields}}
+\modinfo{Module authors}{Juhani Kataja, Peter R{\aa}back, Juha Ruokolainen and Mika Malinen}
+%%\modinfo{Module status}{Tentative}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document created}{Dec 10, 2019}
+%\modindo{Document edited}{Oct 30, 2020}
+
+%numbers
+%\newcommand\reals{\mathbb{R}}
+%\newcommand\cplxs{\mathbb{C}}
+
+%\newcommand\EE{\tensor{E}}
+%\newcommand\Jcurr{\tensor{J}}
+%\newcommand\eperm\varepsilon
+
+
+%
+
+%\newcommand\Mcurr{\vec{M}}
+%\newcommand\jcurr{\vec{j}}
+%\newcommand\mcurr{\vec{m}}
+%\newcommand\Uu{U}
+%\newcommand\Vv{V}
+%\newcommand\HH{\vec{H}}
+
+%\newcommand\tpoosi{^\intercal}
+%\newcommand\hermitate{^H}
+%\newcommand\inv{^{-1}}
+%\newcommand\conj[1]{\overline{#1}}
+%\newcommand\xx{\textbf{r}}
+%\newcommand\yy{\textbf{r}'}
+%\newcommand\knum{\kappa} \newcommand\rt{\boldsymbol{\psi}}
+%\newcommand\nor{\vec{n}}
+
+%\newcommand\muinv{\mu^{-1}}
+%\newcommand\muinvr{\mu_r^{-1}}
+
+%\newcommand\ds{d\sigma}
+
+%newcommand\Hcurl[1]{\mathbf H(\curl, #1)}
+
+%\newcommand\uu{\vec u}
+%\newcommand\vv{\vec v}
+
+\section{Introduction}
+
+The module described here is aimed at solving the time-dependent electromagnetic wave equation derived 
+from Maxwell's equations. Here the unknown field is approximated by using vector-valued (edge) finite elements.
+%For the frequency-domain version of this model see ...
+%in high-frequency regime so that the curl-curl equation is valid.
+
+
+\section{Theory}
+
+By assuming time-independent material parameters, the electromagnetic wave equation may be written as
+\begin{equation}\label{electromagnetic-wave-eq}
+  \curl \muinv \curl \EE + \eperm \frac{\partial^2 \EE}{\partial t^2} + 
+  \sigma\frac{\partial \EE}{\partial t} = -\frac{\partial \Jcurr_E}{\partial t}
+\end{equation}
+where $\mu= \mu_0\mu_r$ and $\eperm= \eperm_0\eperm_r$ are the permeability
+and permittivity, $\EE$ is the electric field and 
+$\Jcurr_E$ is an impressed current density. The quantities $\mu_0$ and $\eperm_0$ are the permeability and
+permittivity of vacuum, and $\mu_r$ and $\eperm_r$ are the relative permeability and
+relative permittivity; respectively.  
+
+The Dirichlet and Robin-like boundary conditions for \eqref{electromagnetic-wave-eq} are
+\begin{align}
+  \EE\times\nor = &\, \tensor{f}\times\nor \quad\text{on }\Gamma_E, \\
+  \nor\times\curl \EE + \alpha \nor\times(\nor\times \frac{\partial\EE}{\partial t}) = &\, \tensor{g}\quad\text{on }\Gamma_Z, \label{em-robin}
+\end{align}
+where $\Gamma_E$ and $\Gamma_Z$ give a partitioning of the boundary $\partial \Omega$
+of the computational domain $\Omega$ such that $\partial \Omega = \Gamma_E\cup\Gamma_Z$.
+Note that the Neumann boundary condition is achieved by setting $\alpha=0$.
+An absorbing boundary condition can be created by choosing 
+\begin{equation}
+\alpha = \sqrt{\eperm_0\mu_0}.
+\end{equation}
+
+To obtain the variational formulation of \eqref{electromagnetic-wave-eq} integration by parts
+is carried out. After using (\ref{em-robin}) we then come to the weak form
+\begin{align}
+%  &\text{Find } \EE\in\mathbf H_{f,E}(\curl) \text{ so that} \nonumber\\
+  &\int_\Omega (\muinv \curl\EE\cdot \curl \vv + \eperm \frac{\partial^2 \EE}{\partial t^2}\cdot\vv +
+  \sigma\frac{\partial \EE}{\partial t}\cdot\vv)d\Omega 
++\alpha \int_{\Gamma_Z} \muinv (\frac{\partial\EE}{\partial t} \times\nor) \cdot (\vv\times\nor) \ds \nonumber \\
+  &\phantom{...}= -\int_{\Gamma_Z}\muinv \tensor{g}\cdot \vv \ds - 
+  \int_\Omega \tensor{\dot{J}}_E\cdot\vv d\Omega %\quad \mathbf \forall\vv\in
+%  H_{0,E}(\curl). \label{eq:variationalVH}
+\end{align}
+which can be used to obtain the fully discrete equations. 
+
+
+
+
+\section{Keywords}
+\sifbegin
+  \sifitem{Constants}{} The keywords of this section are used to change the values of
+  natural constants. 
+  \sifbegin
+    \sifitem{Permittivity of Vacuum}{Real} The permittivity of vacuum $\eperm_0$,
+    defaulting to $8.854187817\cdot10^{-12}$ ($\frac{\mathrm{C}}{\mathrm{Vm}}$).
+    \sifitem{Permeability of Vacuum}{Real} The permeability of vacuum $\mu_0$,
+    defaulting to $4\pi\cdot10^{-7}$ ($\frac{\mathrm{Vs}}{\mathrm{Am}}$).
+  \sifend
+
+  \sifitem{Material}{material id} The material parameters $\eperm_r$,
+  $\mu_r$ and $\sigma$ are defined in this section.
+  \sifbegin
+    \sifitem{Relative Permittivity}{Real} This defines the value of the relative permittivity $\eperm_r$.
+    \sifitem{Relative Permeability}{Real} This defines the value of $\mu_r$.
+    \sifitem{Electric Conductivity}{Real} This defines the value of $\sigma$.
+  \sifend
+\sifend
+
+\subsection*{Keywords for EMWaveSolver}
+\sifbegin
+  \sifitem{Solver}{solver id}
+%  The solver section defines equation solver control variables. Most of the possible
+%  keywords -- related to linear algebra (starting with {\tt Linear System}), for
+%  example  -- are common for all the solvers and are explained elsewhere.
+  \sifbegin
+
+    \sifitem{Equation}{String} This gives a name for referring to this solver definition.
+
+    \sifitem{Procedure}{File "EMWaveSolver" "EMWaveSolver"} This is used to identify
+    the solver subroutine.
+
+    \sifitem{Variable}{String} The name for the field variable to be solved.
+    If this is not given, the solver defaults this to $\tt{E}$.
+
+    \sifitem{Use Piola Transform}{Logical} Utilize modern Piola-transformed edge
+    finite elements. This increases the number of DOFs on meshes containing hexahedral and
+    pyramidal elements. If the mesh contains elements that are not affine images of
+    the reference element, then this option should be enabled.
+
+    \sifitem{Quadratic Approximation}{Logical} This keyword can be used to switch to using
+    vector-valued finite elements of second order.
+
+  \sifend
+
+  \sifitem{Body Force}{bf id}
+  The time derivative of the impressed current density $\Jcurr_E$ can be specified in the {\tt Body Force} section.
+  \sifbegin
+    \sifitem{Current Density Rate $i$}{Real}
+    The $i$:th component of the time derivative field $\tensor{\dot{J}}_E$.
+  \sifend
+  \sifitemnt{Boundary Condition}{bc id} 
+  \sifbegin
+    \sifitem{E \{e\} i}{Real} 
+    In the case of the default variable name
+    this command defines a vector so that its tangential trace $\tensor{f} \times \tensor n$
+    is approximated by $\tensor{E}_h \times \tensor n$, with $\tensor{E}_h$ the finite element interpolating function.
+    The value of this keyword defines the components of the vector %$f_j$, $j\in \{1,2,3\}$, 
+    with respect to the global Cartesian coordinate system.
+    \sifitem{Electric Damping Coefficient}{Real} This specifies the value of the parameter $\alpha$.
+    \sifitem{Magnetic Boundary Load i}{Real} The value of this keyword specifies the $i$:th component of $\tensor{g}$.
+  \sifend
+\sifend
+\subsection*{Keywords for EMWaveCalcFields}
+A separate solver section can be written so as to create a postprocessed field {\tt Elfield}
+which corresponds to the computed solution and which can be used for visualization.
+\sifbegin
+  \sifitem{Solver}{solver id}
+%  Here {\tt solver id} is a unique integer identifier for the solver.
+  \sifbegin
+    \sifitem{Equation}{String} This gives a name for referring to this solver definition.
+    
+    \sifitem{Procedure}{File "EMWaveSolver" "EMWaveCalcFields"} This is used to identify
+    the name of the postprocessing subroutine.
+
+    \sifitem{Calculate Elemental Fields}{Logical} Calculate an elementwise fit
+      for the primary solution. This is useful especially in cases where material
+      parameters have discontinuities.
+
+  \sifend
+\sifend
+
+%\paragraph{Volume integrals}
+\bibliographystyle{plain}
+\bibliography{elmerbib}
+%\end{versiona}

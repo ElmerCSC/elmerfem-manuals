@@ -1,0 +1,77 @@
+\Chapter{Parallel I/O using HDF5 library}
+
+\noindent
+\modinfo{Module name}{\Idx{XdmfWriter}}
+\modinfo{Module subroutines}{XdmfWriter}
+\begin{versiona}
+\modinfo{Module authors}{Mikko Lyly}
+\modinfo{Document authors}{Mikko Lyly}
+%\modindo{Document created}{11.02.2011}
+%\modindo{Document edited}{20.02.2011}
+
+\section{Introduction}
+
+This subroutine is intended for saving parallel results in Xdmf/HDF5 format. The
+advantages of the Xdmf/HDF5-format over the native parallel ep-format are the following:
+\begin{itemize}
+\item All results are stored in only two files (results.xmf and results.h5)
+\item The results are stored in a binary format with reduced storage requirements
+\item The results can be visualized on the fly during the solution
+\end{itemize}
+The result files written by XdmfWriter can be opened and visualized e.g. with Paraview.
+
+At the moment, the module is available for the parallel version of Elmer only. Because
+of this, it has been isolated from the main build system. The source code for XdmfWriter
+can be found from the source tree in  \texttt{misc/xdmf} and it should be compiled by the
+user as follows:
+\begin{small}
+\begin{verbatim}
+elmerf90 -I$HDF5/include -L$HDF5/lib -o XdmfWriter XdmfWriter.f90 -lhdf5_fortran -lhdf5
+\end{verbatim}
+\end{small}
+The environment variable \texttt{\$HDF5} defines the installation directory for the
+HDF5-library.
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "Xdmf"}
+The name of the equation. 
+\sifitem{Procedure}{File "XdmfWriter"\ "XdmfWriter"}
+The name of the file and subroutine. 
+%
+\sifitem{Base File Name}{String}
+Specifies the base file name of the output files. The default is \texttt{results}.
+%
+\sifitem{Single Precision}{Logical}
+This keyword specifies the output precision (4 byte single precision floating point
+numbers vs. 8 byte double precision floating point numbers). The default is \texttt{false}. 
+\sifend
+%
+The following keywords define the scalar and vector fields to be saved:
+\sifbegin
+\sifitem{Scalar Field i}{String}
+The scalar fields to be saved, for example \texttt{Pressure}. 
+\sifitem{Vector Field i}{String}
+The vector fields to be saved, for example \texttt{Velocity}.
+\sifend
+The number {\tt i} must be in the range 1...1000.
+\sifend
+
+\section{Example}
+
+The following SIF-block saves results in Xdmf/HDF5-format for the Navier-Stokes
+equations:
+\begin{verbatim}
+Solver 1
+  Equation = String "Xdmf"
+  Procedure = File "XdmfWriter" "XdmfWriter"
+  Base File Name = String "MyResults"
+  Single Precision = Logical True
+  Scalar Field 1 = String "Pressure"
+  Vector Field 1 = String "Velocity"
+End
+\end{verbatim}

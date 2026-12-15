@@ -1,0 +1,192 @@
+\Chapter{Semi-Lagrangian Advection Using Particle Tracking}
+
+\modinfo{Module name}{ParticleAdvector}
+\modinfo{Module subroutines}{\Idx{ParticleAdvector}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back, Juha Ruokolainen}
+%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{16.6.2010}
+%\modindo{Document edited}{21.10.2019}
+
+\section{Introduction}
+
+This solver utilizes the particle tracker features of Elmer to advect scalar fields
+diffusion-free on the mesh. For each node of the field one particle is sent 
+backwards in time and the field value is restored from the location where the particle
+is found. 
+
+For more details on the particle tracking look at the other modules utilizing the 
+same features in a more generic way.
+
+
+\section{Theory}
+
+In particle advection we assume that the fields are transported diffusion-free 
+carried by a velocity field $\vec{v}$. 
+The particle are initialized at the nodes
+of the mesh. Thereafter each particle is followed $-\delta t$ in time i.e. the following 
+integral is evaluated 
+\begin{equation}
+\vec{r} = \vec{r}_0 + \int_0^{-\delta t} \vec{v}\, dt .
+\end{equation}
+Currently the integral may be evaluated using first order explicit scheme
+or a second order Runge-Kutta scheme. In the first order scheme a quadratic correction term
+is available making the scheme effectively comparable with the Runge-Kutta scheme. 
+There the following approximation is used
+\begin{equation}
+<\vec{v}> = \vec{v}_0 + \frac{1}{2} ( \nabla \vec{v}_0 ) \cdot \vec{v}_0 \, dt.
+\end{equation}
+
+When the particles have been transported the field may be evaluated from
+\begin{equation}
+f(\vec{r}_0,t) = f(\vec{r},t-\delta t)
+\end{equation} 
+The treatment of boundaries results to some additional complication. It is assumed that if the particles
+vanishes in the upstream boundary then the boundary values of $f$ are used. 
+
+The particles may have some properties along the path integral. For this purpose the user may 
+evaluate evolution over time,
+\begin{equation}
+I_t = \int c(t) \, dt
+\end{equation}
+and over distance, 
+\begin{equation}
+I_s = \int c(t) \, ds
+\end{equation}
+
+
+\section{Parallel operation}
+
+The parallel operation of the particle advector routine is much more complicated than the serial. 
+The particles are followed in the partitioned mesh and if they pass the partition interface they 
+are passed to the next partition. Finally the values must be sent back to the originating partition
+in order to collect the results. 
+
+The 2nd order Runge-Kutta method will probably have problems in parallel so the user should 
+rather choose the quadratic correction method which offers similar accuracy. 
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [ParticleAdvector]}The name of the equation.
+\sifitem{Procedure}{File "ParticleAdvector"\ "ParticleAdvector"}The name of the procedure.
+%
+\sifitem{Advect Elemental}{Logical}
+Should we advect the particles on center of elements instead of nodes.
+This is often more robust as the velocity field is well defined within elements.
+\sifitem{Advect DG}{Logical}
+Initialize particles at corners of DG elements with reduced size.
+This may also be more robust but also significantly more costly. 
+\sifitem{Advect IP}{Logical}
+Initialize particles at integration points.
+May yield optimal accuracy with high computational cost.
+%
+\sifitem{Coordinate Initialization Method}{String}
+This is automatically enforced to \texttt{nodal ordered}.
+\sifitem{Particle Node Fraction}{Real}
+This is automatically enforced to one in order to have one particle for each node.
+\sifitem{Initialization Mask Variable}{String}
+If this is given then the particles are initialized only in nodes
+where the variable has a positive value. 
+\sifitem{Reinitialize Particles}{Logical}
+Reinitialize particles after each time visiting the solver. This could be desired
+operation in transient simulation if we just want to advect for one timestep.
+\sifitem{Velocity Initialization Method}{String} This is enforced to 
+\texttt{nodal velocity} which means that the first velocity is taken from the nodal point.
+%
+\sifitem{Velocity Variable Name}{String}
+Name of the velocity field in vector form. Default is \texttt{flow solution}.
+\sifitem{Time Order}{Integer}
+This is defaulted to zero which means that the velocity field is used directly for the particle velocity.
+%
+\sifitem{Timestep Size}{Real}
+There are several keywords related to the timestepping strategy. All of them are available also here.
+The negative sign is added internally. Here just the most typical ones are given.
+This keyword gives the internal timestep size.
+\sifitem{Simulation Timestep Sizes}{Logical}
+Alternatively, one may use the timesteps as defined by the \texttt{Timestep Sizes} of the 
+\sifitem{Max Timestep Intervals}{Integer}
+Maximum number of internal timesteps. 
+%
+\sifitem{Max Integration Time}{Real}
+This keyword may be used to retire particles after following them long enough in time.
+This may help to save some time if there are regions with almost zero velocities or
+closed circulation loops. 
+\sifitem{Particle Accurate At Face}{Logical}
+When hitting the well this keyword enforces the more accurate integration method which returns the correct 
+point of exit. This is then used in the advection as the point of evaluation.
+When using accurate particle detection the algorithms might not always be as robust. 
+\sifitem{Runge Kutta}{Logical}
+Use the 2nd order Runge-Kutta method for integration.
+\sifitem{Velocity Gradient Correction}{Logical}
+This is an alternative way of increasing the accuracy of the integral. Here the gradient of the 
+velocity field is evaluated at the point of the particle to account for the curvature of the flow.
+\sifitem{Source Gradient Correction}{Logical}
+This is a way to increase accuracy of the path integrals by evaluating the integrands $c(t)$ and $c(s)$
+using gradient correction over the step.
+%
+\sifitem{Variable i}{String}
+Names of the variables to be advected (i=1,2,3,\ldots). 
+Any proper field variable of Elmer may be advected. 
+The field may exist in advance, if not it will be created 
+There is also a group of internal variables with fixed name:
+\texttt{particle status,
+particle number,
+particle distance,
+particle coordinate,
+particle coordinate\_abs,
+particle velocity, 
+particle velocity\_abs,
+particle time, 
+particle time integral, and 
+particle distance integral}
+These are related to the particle tracking machinery. 
+\sifitem{Result Variable i}{String}
+The default name of the advected 
+variable is obtained by adding the prefix \texttt{Adv} to the field name.
+Alternatively, the user may give the name of the result variable by this keyword.
+\sifitem{Operator i}{String}
+Possible operator that may be applied to the variable. The choices are
+\texttt{derivative} (with respect to time), \texttt{difference}, and \texttt{cumulative}.
+By default no additional operator is applied. 
+\sifitem{Norm Variable Index}{Integer}
+The solver may compute the change in one specific field value in order to provide information
+for consistency check, or convergence monitoring. This keyword sets the index related to the 
+\texttt{Variable i} list. Default is zero i.e. no norm is computed. 
+\sifitem{Particle Info}{Logical}
+Show the particle information at the end of the solver execution.
+\sifend
+%
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Particle Distance Integral Source}
+The integrands $c(s)$ related to the distance path integral. Existence of this keyword will activate also the 
+path integral variable named \texttt{Particle Distance Integral}. 
+\sifitem{Particle Time Integral Source}
+The integrands $c(t)$ related to the time path integral. Existence of this keyword will activate also the 
+path integral variable named \texttt{Particle Time Integral}. 
+\sifitem{Particle Fixed Condition}{Real}
+We may want to freeze the particles on the body depending on the physics.
+This is done if this condition has a positive value. 
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Particle Wall}
+This will mark the wall which the particle cannot go though and by default stops at.
+\sifitem{Particle Fixed Condition}{Real}
+We may want to freeze the particles on the boundary depending on the physics.
+This is done if this condition has a positive value. 
+\sifend
+%
+\sifend
+
+
+
+
+

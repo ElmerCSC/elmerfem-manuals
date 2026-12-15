@@ -1,0 +1,135 @@
+\Chapter{Coupling Elmer with OpenFOAM via file IO}
+ 
+\modinfo{Module name}{\Idx{Elmer2OpenFoamIO},\Idx{OpenFOAM2ElmerIO}}
+\modinfo{Module subroutines}{\Idx{Elmer2OpenFoamIO},\Idx{OpenFOAM2ElmerFit}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{24.3.2017}
+%\modindo{Document edited}{31.5.2018}
+
+
+\section{Introduction}
+
+These solver modules provides the possibility to transfer field values from Elmer into
+OpenFOAM and back. The data transfer is done via file IO and has therefore some limitations regarding
+speed of operation. However, the approach also has some flexibility since it does not set
+any additional constraints to how Elmer and OpenFOAM have been compiled. 
+
+
+The solvers assume a working Elmer case and OpenFOAM case directory. The solvers assume that the OpenFOAM directory \texttt{0}
+includes the cell centers computed with \texttt{writeCellCenters} in file \texttt{C}. For a multiblock case the mesh directory
+will include subdirectories and then the cell centers should be available at least in one subdirectory. Note that the Elmer
+field will only be mapped if the cell center file \texttt{C} is provided. 
+
+The Elmer2OpenFoamIO solver first reads the cell centers, then creates a temporal mesh structure from them, and interpolates
+the desired field using the standard interpolation routines within Elmer. The interpolation uses octree search tree and
+therefore it should be rather fast -- in serial.
+The interpolated field is written into the same directory where cell centers \texttt{C} were found. The format is 
+a one that can be used to initialize object from class \texttt{volScalarField}.
+
+The coupling from OpenFOAM to Elmer is performed with the OpenFOAM2ElmerFit routine. It
+again read the cells centers from files \texttt{C}. The solution with a given name is not fetched from directory \texttt{0}
+but rather from the time step given by the user. The resulting values are not interpolated using the basis function
+since there is no OpenFOAM mesh available at Elmer. Rather a procedure similar to \texttt{\Idx{DataToFieldSolver}}
+is used. There diffusivity may be given as a regularization parameter. A good choice may be the physical diffusivity related
+to the solver. I.e. if you're reading in temperatures they may be regularized by heat conductivity. 
+
+In case the performance of the routines is not satisfactory or one needs parallel operation then the MPI coupler
+\texttt{EOF library} mainly written by Juris Vencels could be a better choice for the problem. 
+
+\section{Keywords for module Elmer2OpenFoamIO} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [Elmer2OpenFoamIO]} 
+The name of the equation.
+\sifitem{Procedure}{File "Elmer2OpenFoamIO"\ "Elmer2OpenFoamWrite"}
+The name of the procedure for writing Elmer fields to be read by OpenFOAM.
+%
+\sifitem{Filename}{File}  
+Full name of the target file (with the suffix). 
+\sifitem{Target Variable}{String}  
+Name of the Elmer field to be mapped for OpenFOAM. Currently only one field is supported. 
+
+\sifitem{OpenFoam Directory}{File}
+Name of the OpenFOAM directory that includes the whole OpenFOAM case tree.
+
+\sifitem{OpenFoam File}{File}
+Name of the OpenFOAM file that will include the exported field from Elmer interpolated to the
+cell centers.
+
+\sifitem{OpenFoam Mesh i}{File}
+If the OpenFOAM mesh directory cannot be retrieved automatically for some reason the user may define
+the OpenFOAM meshes to be treated. This could be the case in Windows where the system commands might not be available.
+\sifend
+\sifend
+
+
+\section{Keywords for module OpenFoam2ElmerIO} 
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [OpenFoam2ElmerIO]} 
+The name of the equation.
+\sifitem{Procedure}{File "OpenFoam2ElmerIO"\ "OpenFoam2ElmerFit"}
+The name of the procedure for importing fields from OpenFOAM to Elmer.
+%
+\sifitem{OpenFoam Directory}{File}
+Name of the OpenFOAM directory that includes the whole OpenFOAM case tree.
+
+\sifitem{OpenFoam Mesh i}{File}
+If the OpenFOAM mesh directory cannot be retrieved automatically for some reason the user may define
+the OpenFOAM meshes to be treated. This could be the case in Windows where the system commands might not be available.
+
+\sifitem{OpenFoam Field}{String}  
+Name of the OpenFOAM field to be read from the directory tree. Currently only one scalar field is supported.
+Typical files are \texttt{T} (temperature) and \texttt{p} (pressure). 
+
+\sifitem{OpenFoam Timestep}{Integer}  
+Name timestep number to define the subdirectory where the field is read from. Zero refers to the initial state. 
+
+\sifitem{Fit Coefficient}{Real}
+This constant gives the factor that is used to weight the data when performing the fitting.
+This has a relevance only with respect to the diffusivity used for regularization. Default value is one.
+
+\sifitem{Diffusion Coefficient}{Real}
+This constant gives the diffusivity used for regularization.
+
+\sifitem{Diffusivity Name}{String}
+The user may give an existing material parameter for the diffusivity. Then this is the name
+which is searched in \texttt{Material} section.
+
+\sifitem{Passive OpenFOAM Coordinate}{Integer 3}
+In case the initial file is 3D and we want to interpolate the results into a 2D mesh we may give the
+passive coordinate index that will be used in dimensional reduction. If not given, 3D interpolation
+will be assumed. 
+
+\sifend
+\sifend
+
+
+\section{Example}
+
+This example is used to map the field \texttt{joule heating} from Elmer to the OpenFOAM initialization
+file \texttt{fieldSolidHS.dat} to be used in temperature distribution computations.
+
+\ttbegin
+Solver 2
+  Equation = ElmerToOpenFOAM
+  Procedure = "Elmer2OpenFoamIO" "Elmer2OpenFoamWrite"
+
+! The variable to be mapped
+  Target Variable = joule heating
+
+! The OpenFOAM project directory containing the mesh etc. 
+  OpenFOAM Directory = FILE "ofdir"
+
+! The file to write the OpenFOAM sources to.
+  OpenFOAM File = File "fieldSolidHS.dat"
+End
+\ttend

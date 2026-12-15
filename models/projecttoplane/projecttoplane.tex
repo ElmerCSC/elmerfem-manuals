@@ -1,0 +1,99 @@
+\Chapter{Projection to plane}
+
+\modinfo{Module name}{ProjectToPlane}
+\modinfo{Module subroutines}{\Idx{ProjectToPlane},\Idx{ParallelProjectToPlane}}
+\modinfo{Module authors}{Juha Ruokolainen and Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document edited}{18.6.2010}
+
+
+\section{Introduction}
+
+Sometimes the solution of a complex problem calls for a dimensional reduction 
+of some field variables. 
+%Such need arises, for example, when we want to couple the 
+%3D melt flows to axisymmetric heat transfer in the Czochralski crustal growth process. 
+A possible scenario for using the solver is in extracting some useful information from
+DNS or LES type of flow simulations. 
+%Also for postprocessing of LES data in basic research a cartesian dimensional reduction from 3D to 2D is 
+%often needed. 
+This module offers the subroutines needed in such a cases.
+
+There are currently a serial and a parallel version of 
+the subroutine which are both located in this module. The reason for the fork is that 
+the parallel version uses techniques that are not optimal in the serial problem. Therefore 
+the user should herself choose the correct version. Optimally these two approaches should 
+of course be fused.
+
+\section{Theory}
+
+In principle the dimensional reduction is performed taking on average of a 2D (or axisymmetric)
+nodal point $\vec{r}_{2D}$ when it travels through the 3D mesh.
+\begin{equation}
+  f_{2D}(\vec{r}_{2D}) = \frac{1}{S} \int f(\vec{r}_{3D} ) \, dS .
+\end{equation}
+
+In practice this is implemented with the following steps
+\begin{enumerate}
+\item Create a list of faces for the 3D mesh
+\item Loop though each nodal point in the 2D mesh
+\begin{enumerate}
+\item Loop through each face in the 3D mesh
+\begin{enumerate}
+\item Check if there is an intersection between the integration line and face
+\item If intersection found memorize the point of intersection
+\end{enumerate}
+\item Order the intersection points in the integration direction
+\item Take a weighted average over the ordered list, $(f_i,r_i)$
+\end{enumerate}
+\end{enumerate}
+The algorithm is accurate for linear elements. For higher order elements it is suboptimal
+in accuracy. Also in axisymmetric mapping the elements should be small enough so that the
+curvature of the line segment is not significant. Near the origin there may be few hits and 
+then the averaging is done by just taking a small number of values around the center axis.
+
+
+\section{Keywords} 
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{ProjectToPlane}
+The arbitrary name of the equation.
+\sifitem{Procedure}{File "ProjectToPlane"\ "ProjectToPlane"}
+or
+\sifitemnt{Procedure}{File "ProjectToPlane"\ "ParallelProjectToPlane"}
+%
+\sifitem{Convert From Equation Name}{String}
+The solver needs a 3D mesh which is associated determined by the association to the solver
+given by this keyword. 
+%
+\sifitem{Convert From Variable}{String}
+The variable to be converted. 
+%
+\sifitem{Volume Permutation}{Integer}
+The algorithm is build so that integration direction is the second coordinate ($y$). 
+This is typically valid for axisymmetric cases, for example. If the integration should
+be performed with respect to some other direction the volume coordinates may be permuted by this keyword.
+%
+\sifitem{Plane Permutation}{Integer}
+Permutation of the plane coordinates.
+%
+\sifitem{Rotate Plane}{Logical}
+Should rotation be performed.
+%
+\sifitem{Max Relative Radius}{Real}
+For the axisymmetric projection the outer radius may be difficult since the 3D
+mesh typically may have faces that do not quite extend to the surface. This is a 
+result of finite sized linear elements. To ease this problem the user may give the 
+maximum relative radius that is used when trying to find the point of intersection.
+%
+\sifitem{Minimum Hits At Radius}{Integer}
+The number of hits needed for a accepted integration. The default is one. 
+%
+\sifitem{Integration Points At Radius}{Integer}
+If no minimum number of hits is achieved then a few points around the axis are used to determine the value.
+The default is two.
+\sifend 
+\sifend
+

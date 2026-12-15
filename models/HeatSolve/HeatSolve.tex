@@ -1,0 +1,825 @@
+\Chapter{Heat Equation}
+
+\modinfo{Module name}{\Idx{HeatSolve},\Idx{HeatSolveVec}}
+\modinfo{Module subroutines}{\Idx{HeatSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Peter R{\aa}back, Matthias Zenker}
+\modinfo{Document authors}{Juha Ruokolainen, Ville Savolainen, Peter R{\aa}back}
+%%\modindo{Document edited}{July 29th 2002}
+
+
+\section{Introduction}
+
+Heat equation results from the requirement of \Idx{energy conservation}.
+In addition the Fourier's law is used to model
+the heat conduction. The linearity of the equation may be 
+ruined by temperature dependent thermal conductivity, or by
+heat radiation.
+
+Note that there are two versions of the heat solver. The older one in module
+\texttt{HeatSolve} includes some more physics while the newer one in module
+\texttt{HeatSolveVec} has been optimized for speed and also has some new features. 
+
+
+\section{Theory}
+
+\subsection{Governing Equations}
+The incompressible heat equation is expressed as
+\begin{equation}
+\rho  c_p\left( \frac{\partial T}{\partial t}+(\vec u\cdot\nabla) T\right) - 
+\nabla\cdot(k\nabla T) =
+\overline{\overline\tau}:\overline{\overline \varepsilon} + \rho h,
+\label{heat_equation}
+\end{equation}
+where $\rho$ is the density, $c_p$ the heat capacity at constant pressure, 
+$T$ the temperature, $\vec u$ the convection velocity, $k$ the heat 
+conductivity and $h$ is source of heat.
+The term $\overline{\overline\tau}:\overline{\overline \varepsilon}$ is the
+frictional viscous heating, which is negligible in most cases. For Newtonian
+fluids, the viscous
+part of the stress tensor is
+\begin{equation}
+\overline{\overline\tau} = 2\mu \overline{\overline\varepsilon},
+\end{equation}
+where $\overline{\overline \varepsilon}$ the linearized strain rate tensor.
+
+Eq.\ref{heat_equation} applies also for solids, setting $\vec u = 0$. For
+solids, conduction may be anisotropic and the conductivity a tensor.
+
+For compressible fluids, the heat equation is written as
+\begin{equation}
+\rho c_v\left(\frac{\partial T}{\partial t} + \vec{u}\cdot\nabla T\right) -
+\nabla\cdot\left(k\nabla T\right) = - p \nabla\cdot\vec{u} 
++ \overline{\overline\tau}:\overline{\overline \varepsilon}
++ \rho h,
+\end{equation}
+where $c_v$ is the heat capacity at constant volume. The density needs to be
+calculated from the equation of state, e.g., perfect gas law. More
+information is given in the chapter describing the Navier-Stokes equation.
+
+The Elmer heat equation module is capable of simulation heat transfer by
+conduction, convection, and diffuse gray radiation. Also a phase change
+model is included. Couplings to other modules include, convection by
+fluid flow, frictional heating (modules providing flow fields), and
+resistive heating (modules providing magnetic and/or electric fields).
+
+
+\subsection{\Idx{Arbitrary Lagrangian-Eulerian} (\Idx{ALE}) coordinates}
+
+For problems involving a deforming mesh the transient heat equation
+must be solved using Arbitrary Lagrangian-Eulerian (ALE) frame of reference. 
+Assume that the mesh velocity is $\vec{c}$. Then
+the convective term yields
+\begin{equation}
+\rho  c_p\left( (\vec u - \vec c ) \right ) \cdot \nabla) T
+\end{equation} 
+
+
+
+\subsection{Phase Change Model}
+
+Elmer has an internal fixed grid phase change model. Modelling phase change is done
+by modifying the definition of heat capacity according to whether
+a point in space is in solid or liquid phase or in a 'mushy' region.
+The choice of heat capacity within the intervals is explained in detail
+below.
+
+This type of algorithm is only applicable, when the phase change occurs
+within finite temperature interval. If the modelled material is such that
+the phase change occurs within very sharp temperature interval, this
+method might not be appropriate.
+
+For the solidification phase change model Elmer uses,  we need enthalpy.
+The enthalpy is defined to be
+\begin{equation}
+H(T) = \int_0^T \left ( \rho c_p + \rho L\frac{\partial f}{\partial \lambda}\right )d\lambda,
+\end{equation}
+where $f(T)$ is the fraction of liquid material as a function of
+temperature, and $L$ is the latent heat.
+The enthalpy-temperature curve is used
+to compute an effective heat capacity, whereupon the equations become identical
+to the heat equation. There are two ways of computing the effective heat capacity in Elmer:
+\begin{equation}
+c_{p,\mathrm{eff}} = \frac{\partial H}{\partial T},
+\end{equation}
+and
+\begin{equation}
+c_{p,\mathrm{eff}} = \left ( \frac{\nabla H\cdot\nabla H}{\nabla T\cdot\nabla T}\right )^{1/2}.
+\end{equation}
+The former method is used only if the local temperature gradient is very small, while
+the latter is the preferred method. In transient simulations a third method is used, given
+by
+\begin{equation}
+c_{p,\mathrm{eff}} = \frac{\partial H/\partial t}{\partial T/\partial t}.
+\end{equation}
+
+Note that for the current implementation of the heat equation heat capacity and enthalpy are additive. 
+So if heat capacity is present in the command file it should not be incorporated to enthalpy as an integral.
+
+\subsection{Additional Heat Sources}
+
+Frictional heating is calculated currently, for both incompressible and 
+compressible fluids, by the heat source
+\begin{equation}
+h_f = 2\mu\overline{\overline\varepsilon}:\overline{\overline\varepsilon}.
+\end{equation}
+
+In case there are currents in the media the also the 
+the resistive heating may need to be considered.
+The \Idx{Joule heating} is then given by
+\begin{equation}
+h_m = \frac{1}{\sigma} \vec J \cdot \vec J.
+\end{equation}
+In the above equations, $\vec B$ and $\vec E$ are the magnetic and electric
+fields, respectively. The current density $\vec J$ is defined as
+\begin{equation}
+\vec J = \sigma(\vec E + \vec u\times \vec B).
+\end{equation}
+
+In modeling biological tissue perfused with blood acting as heat sink an 
+additional heat source term of the Pennes' Bioheat equation is needed. 
+The term is 
+\begin{equation}
+h_b = c_b  \rho_b  w  (T_b - T)
+\end{equation}
+where $c_b$ is the specific heat capacity, $\rho_b$ the density, and $T_b$ the temperature of the blood.
+The perfusion rate $w$ is the volume of blood flowing through a unit volume of tissue per second.
+This additional source term is modeled so that the part including $T$ is treated implicitly 
+for better convergence. Even though the model was written for the biological application in mind
+the additional heat source may find also other uses. 
+
+
+
+
+\subsection{Boundary Conditions}
+For temperature one can apply boundary conditions and have either temperature 
+or heat flux prescribed.
+
+\Idx{Dirichlet boundary condition} (temperature is 
+prescribed) reads as
+\begin{equation}
+T=T_b.
+\end{equation}
+\noindent The value  of $T_b$ can be constant or a function of time, position or 
+other variables. 
+
+Heat flux depending on heat transfer coefficient $\alpha$ and external
+temperature $T_{\mathrm{ext}}$ may be written as
+\begin{equation}
+-k\frac{\partial T}{\partial n} =\alpha (T-T_{ext} ).
+\end{equation}
+Both variables $\alpha$ and $T_\mathrm{ext}$ can be constant or functions of time, 
+position or other variables. If the heat transfer coefficient $\alpha$ is equal
+to zero, it means that the heat flux on a boundary is identically zero. The 
+\Idx{Neumann boundary condition} $-k\partial T/\partial n =0$ is also used in a 
+symmetry axis in 2D, axisymmetric or cylindrical problems.
+
+Heat flux can consist of idealized radiation whereupon
+\begin{equation}
+-k\frac{\partial T}{\partial n} =\sigma\varepsilon (T^4 -T^4_\mathrm{ext} ).
+\label{radcondition}
+\end{equation}
+Above,  $\sigma$ is the \Idx{Stefan-Boltzmann constant} and $\varepsilon$ the 
+surface emissivity. The emissivity and the external temperature can 
+again be constant or functions of time, position, or other variables.
+
+
+The heat equation is nonlinear when radiation is modelled.
+The nonlinear term in the boundary condition (\ref{radcondition})
+can be linearized as
+\begin{eqnarray}
+T^4 - T^4_\mathrm{ext} \approx
+( {\cal T}^3 + T_\mathrm{ext} {\cal T}^2  + T^2_\mathrm{ext} {\cal T} + 
+T^3_\mathrm{ext} )( T-T_\mathrm{ext} ),
+\end{eqnarray}
+where $\cal{T}$ is the temperature from the previous iteration. Alternatively Newton's linearization
+may be used. The latter is usually converging faster but may have a smaller radius of convergence.
+
+
+In many problems involving thermal radiation the geometry is such that the objects sees itself at least
+partially. This involves the use of view factors 
+
+If the surface $k$ is receiving radiation from other surfaces in the system,
+then the heat flux for the Gebhart factors model is 
+\begin{equation}
+-k_k \frac{\partial T_k}{\partial n_k} = \sigma \varepsilon_k (T_k^4 -
+{1\over {A_k \varepsilon_k}} \sum_{i=1}^N G_{ik} \varepsilon_i  T_i^4 A_i ),
+\end{equation}
+where the subscripts $i$ and $k$ refer to surfaces $i$ and $k$, and the parameters $A_i$ and
+$A_k$ to the specific surface areas. The factors $G_{ik}$ are \Idx{Gebhart factors}, and
+$N$ represents the total number of radiating surfaces present in the system.
+The radiosity model computes the radiosity vectors $J$ which relate to the flux as
+\begin{equation}
+-k_k \frac{\partial T_k}{\partial n_k} = {\varepsilon_k A_k\over {(1-\varepsilon_k)}}(\sigma T_k^4 - J_k)
+\end{equation}
+
+
+A "radiator" is a pointlike source radiating energy, giving raise to flux
+\begin{equation}
+-k\frac{\partial T}{\partial n} = \sum_i{ P_i\alpha_i }
+\end{equation}
+where $P_i$ is the power of the point source and $\alpha_i$ is vector of geometrical factors giving the portion
+of energy incident on a given boundary element. The factors take into account the orientation of the
+boundary element with respect to the sources and shadowing. Note that this type of source is not
+available in cylindrically symmetric cases. A radiator may also be an infidecimally thin cylindrical radiator.
+
+One may also give an additional heat flux term as
+\begin{equation}
+-k\frac{\partial T}{\partial n} = q.
+\end{equation}
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Stefan Boltzmann}{Real}
+The value of the Stefan-Boltzmann constant needed for 
+thermal radiation.
+\sifend
+
+\sifitem{Simulation}{}
+The simulation section gives the case control data:
+\sifbegin
+\sifitem{Simulation Type}{String} Heat equation may be either 
+{\tt Transient} or {\tt Steady State}.
+\sifitem{Coordinate System}{String} Defines the coordinate system to be used, one of:
+{\tt Cartesian 1D}, {\tt Cartesian 2D},~ ~{\tt Cartesian 3D},~ ~{\tt Polar 2D},~ 
+~{\tt Polar 3D},~ ~{\tt Cy\-lin\-dric},~ ~{\tt Cylindric Symmetric}~
+~and~ ~{\tt Axi Symmetric}.
+% These keywords have become obsolete and invoke the old style of view factor computation
+%
+%\sifitem {Gebhart Factors}{File}
+%If the model includes diffuse gray radiation, the file containing the Gebhart factors
+%must be given. This file is written by the program {\tt GebhartFactors} as a preprocessing step.
+%\sifitem{View Factors}{File} 
+%If the model includes diffuse gray radiation, the file containing the view factors
+%must be given to the program computing the Gebhart factors. 
+%This file is written by the program {\tt ViewFactors} as a
+%preprocessing step. The tasks of computing view factors and the Gebhart 
+%factors have been divided, because
+%the view factors depend only on geometry (and thus the mesh), while the Gebhart factors also depend on
+%the boundary emissivities. 
+%
+\sifitem{Timestepping Method}{String} 
+Possible values of this parameter are {\tt Newmark} (an additional
+parameter {\tt Newmark Beta} must be given), {\tt BDF} ({\tt BDF Order} must be given). Also as a
+shortcut to {\tt Newmark}-method with values of {\tt Beta}$=0.0, 0.5,$ $1.0$ the keywords 
+{\tt Explicit Euler}, {\tt Crank-Nicolson}, and {\tt Implicit Euler} may be given respectively.
+The recommended choice for the first order time integration is the BDF method of order 2.
+\sifitem{BDF Order}{Integer}
+Value may range from 1 to 5.
+\sifitem{Newmark Beta}{Real} Value in range from 0.0 to 1.0. The value 0.0 equals to
+the explicit Euler integration method and the value 1.0 equals to the implicit Euler method. 
+\sifend
+
+\sifitem{Solver}{solver id}
+The solver section defines equation solver control variables. Most of the possible
+keywords -- related to linear algebra, for example -- are common for all the solvers and are 
+explained elsewhere.
+\sifbegin
+\sifitem{Equation}{String [Heat Equation]}
+The name of the equation. If it is \texttt{Heat Equation} then an old logic will define the following keyword. 
+\sifitem{Procedure}{File "HeatSolve"\ "HeatSolver"}
+The name of the procedure for the heat equation. This must be given as stated here.
+\sifitem{Variable}{String [Temperature]}
+This may be of any name for temperature as long at it is used consistently elsewhere. The default name is \texttt{Temperature}.
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+The criterion to
+terminate the nonlinear iteration after the relative change of the norm of the field variable
+between two consecutive iterations is small enough
+$$
+ ||T_i-T_{i-1}|| < \epsilon ||T_i||,
+$$
+where $\epsilon$ is the value given with this keyword.
+\sifitem{Nonlinear System Max Iterations}{Integer}
+The maximum number of nonlinear iterations the
+solver is allowed to do.
+\sifitem{Nonlinear System Newton After Iterations}{Integer}
+Change the nonlinear solver type to
+Newton iteration after a number of Picard iterations have been performed. If a given
+convergence tolerance between two iterations is met before the iteration count is met,
+it will switch the iteration type instead. In the heat equation the Picard iterations 
+means that the radiation term is factorized to linear and third-power terms.
+\sifitem{Nonlinear System Newton After Tolerance}{Real}
+Change the nonlinear solver type to
+Newton iteration, if the relative change of the norm of the field variable meets a
+tolerance criterion:
+$$
+ ||T_i-T_{i-1}|| < \epsilon ||T_i||,
+$$
+where $\epsilon$ is the value given with this keyword.
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Giving this keyword triggers the use
+of  relaxation in the nonlinear equation solver.
+Using a factor below unity is sometimes required to achieve convergence of the nonlinear system.
+A factor above unity might speed up the convergence. Relaxed variable is defined as follows:
+$$
+ T^{'}_i = \lambda T_i + (1-\lambda) T_{i-1},
+$$
+where $\lambda$ is the factor given with this keyword. The default value for the relaxation factor
+is unity.
+\sifitem{Steady State Convergence Tolerance}{Real}
+With this keyword a equation specific steady state or coupled system
+convergence tolerance is given.
+All the active equation solvers must meet their own tolerances before the 
+whole system is deemed converged.
+The tolerance criterion is:
+$$
+ ||T_i-T_{i-1}|| < \epsilon ||T_i||,
+$$
+where $\epsilon$ is the value given with this keyword.
+%
+\sifitem{Stabilize}{Logical} 
+If this flag is set true the solver will use stabilized finite element method
+when solving the heat equation with a convection term. If this flag is set to
+{\tt False} RFB (Residual Free Bubble) stabilization is used instead (unless
+the next flag {\tt Bubbles} is set to {\tt False} in a problem with Cartesian
+coordinate system).
+If convection dominates stabilization must be used in order to successfully solve the equation.
+The default value is {\tt False}.
+%
+\sifitem{Bubbles}{Logical}
+There is also a residual-free-bubbles formulation of the stabilized finite-element
+method. It is more accurate and does not include any ad hoc terms. However, it may
+be computationally more expensive. The default value is {\tt True}.
+If both {\tt Stabilize} and {\tt Bubbles} or set to {\tt False}, no stabilization
+is used. Note that in this case, the results might easily be nonsensical.
+\sifitem{Smart Heater Control After Tolerance}{Real}
+The smart heater control should not be activated before the 
+solution has somewhat settled. By default the smart heater 
+control is set on when the Newtonian linearization is 
+switched on for the temperature equation. Sometimes
+it may be useful to have more stringent condition for 
+turning on the smart heater control and then this keyword
+may be used to give the tolerance. 
+%
+\sifitem{Apply Limiter}{Logical}
+The generic soft limiters may be applied for the heat equation equation. They could for example, 
+account for the effects of phase change under circumstances where it may be assumed that the 
+temperature does not go over the phase change temperature. 
+With this flag active the minimum and maximum 
+limiters are accounted. 
+\sifend
+
+Radiating sources ("radiators") are activated using the following keywords
+(see also the "Boundary Conditions" section). Also some of the view factor
+shadowing subdivision/accuracy keywords are used when resolving the  shadowing
+between the radiation sources and participating boundary surfaces.
+
+\sifbegin
+\sifitem{Radiator Coordinates(n,3)}{Real}
+Activate $n$ radiating point sources by giving their coordinates in space.
+
+\sifitem{Radiator Coordinates(n,6)}{Real}
+Activate $n$ radiating infidesimal cylinders by giving their end points in space. Note that whether we have a
+point or cylinder radiating depends currently only on the size of the table! 
+
+\sifitem{Radiator Power}{Real}
+Give power of each of the radiating sources introduced with "Radiator Coordinates" -keyword.
+This may be a vector also. However, if the powers have a functional dependence, on e.g.\ time,
+rather use separate keyword \texttt{Radiator Power i} for each point source. 
+
+
+\sifitem{Radiator Temperature}{Real}
+This keyword has only an effect when the spectral radiosity model is used! Otherwise the temperature
+of the radiator does not have any effect.
+Also this may be a vector. However, if the powers have a functional dependence, on e.g.\ time,
+rather use separate keyword \texttt{Radiator Temperature i} for each point source. 
+
+\sifitem{Compute Radiator Factors}{Logical}
+Force computation of the radiator factors even if the factors have been previously computed
+and stored to still existing file. One might want to set this flag when changing the computational
+mesh, for example.
+Note that you should be able to recompute
+radiator factors also manually before start of the simulation simply by invoking the binary \texttt{Radiators}.
+\texttt{False} is the default, unless the factors don't exist.
+
+\sifitem{Update Radiator Factors}{Logical}
+The recomputation of the radiator factors is activated by 
+setting the value of this flag to \texttt{True}. Note that you should be able to recompute
+radiator factors also manually before start of the simulation simply by invoking the binary \texttt{Radiators}.
+\texttt{False} is the default.
+
+\sifitem{Radiosity Newton Relaxation Factor}{Real}
+The radiosity model may have a hard time converging. In principle the Newton linearization of radiosity should lead
+to improved convergence but in many cases a compromise between Piacard and Newton linearization gives best convergence.
+Value one corresponds to pure Newton linearization and value zero to pure Picard. Typically values 0.7--0.8 seem to be optimalö
+for this parameter whereas the \texttt{Nonlinear System Relaxation Factor} is then in range 0.3--0.4.
+Note that this keyword has no effect unless Newton linearization has been activated. 
+
+\sifend
+
+In some cases the geometry of the radiation boundaries 
+change. This may require the recomputation of the \Idx{view factors}.
+For that purpose also dynamic computation of the factors
+is enabled and it is controlled by the keywords below.
+The view factors are also automatically computed if
+no view factors can be loaded from files.
+\sifbegin
+\sifitem{Update View Factors}{Logical}
+The recomputation of the view factors is activated by 
+setting the value of this flag to \texttt{True}. Note that you should be able to recompute
+view factors also manually before start of the simulation simply by invoking the binary \texttt{ViewFactors}.
+\texttt{False} is the default.
+%
+\sifitem{Minimum View Factor}{Real}
+This keyword determines the cut-off value under which the view factors are
+omitted. Neglecting small values will not only save memory but also will
+make the matrix used for solving the Gebhart factors less dense. 
+This consequently will enable more efficient sparse matrix strategies
+in solving the Gebhart factors.
+The value for this parameter might be of the order 10e-8. 
+%
+\sifitem{View Factors Geometry Tolerance}{Real}
+The view factors take a lot of time to compute. Therefore during the iteration a test is performed 
+to check whether the geometry has changed. If the relative maximum change in the coordinate 
+values is less than the value given by this parameter the view factors are not recomputed and
+the old values are used. 
+%
+\sifitem{View Factors Fixed After Iterations}{Integer} 
+Sometimes the iteration changes the geometry of the radiation
+boundaries as an unwanted side-effect. Then the geometry on the radiation 
+boundary may be set fixed after some iterations. In practice this is done by adding
+suitable Dirichlet conditions in the boundary conditions.
+%
+\sifitem{View Factors Fixed Tolerance}{Real}
+This keywords defines the coupled system tolerance for the heat equation after which the 
+recomputation of view factors is omitted. Typically this should be defined by a geometry 
+tolerance but if the temperature solver follows the changes in geometry this may be a good 
+control as well.
+%
+\sifitem{Viewfactor Divide}{Integer}
+For axisymmetric view factor computation gives the number of divisions for each element.
+The default is 1. 
+%
+\sifitem{Viewfactor Symmetry x}{Logical}
+We may enforce view factors to be symmetric. The code for computing view factors creates the full
+mesh internally but all other computations may then be done assuming symmetric geometry.
+Also keywords \texttt{Viewfactor Symmetry y} and \texttt{Viewfactor Symmetry z} exist correspondingly.
+% 
+\sifitem{Viewfactor Use Symmetry}{Logical}
+In view factor computation with symmetry we can roughly half the computational cost by treating only
+half of the rows of the full mesh. This also saves memory since only half of the rows of the full geometry
+view factor rows are needed. After the reduction the view factors are mapped only to the symmetric half.
+It is recommended that this keyword is used always when there is mirror symmetry of given by the previous keyword. 
+% 
+\sifitem{Viewfactor Combine Elements}{Logical}
+There may be a significant amount of saved time we can combine elements in the shading computation
+to a smaller number of elements. This can be done both in 2D and 3D even though the implementations differ heavily.
+In 2D boundary elements that are aligned and share a common node are united. In 3D the process is similar but
+much more complicated.
+It first groups adjacent elements with nearly identical normals using a recursive traversal.
+For each patch, boundary edges are extracted and assembled into ordered polygonal loops.
+Depending on its shape, it is then replaced by a reduced representation: a single quadrilateral or a set of triangles.
+This reduces element count while preserving geometric accuracy for efficient view factor computations.
+
+\sifitem{Viewfactor Number Of Rays}{Integer}
+In 2D and 3D cases the shadowing is resolved by casting rays between elements. This is the number of
+rays sent between elements when computing view factors. It is also used for "radiators" when resolving
+shadowing between boundary elements and the radiating sources.
+The default is 1. 
+
+\sifitem{Viewfactor Area Tolerance}{Real}
+In 2D and 3D cases the shadowing is resolved by casting rays between elements. This setting gives a
+size of the boundary patch, which is not to be divided into smaller pieces even if shadowing is
+undetermined for the patch (the number of hits is larger than zero or fewer than number of rays). If the 
+area tolerance is used stop the recursive division, the viewfactor is multiplied by $hits / max rays$.
+This keyword is also used for "radiators" when resolving
+shadowing between boundary elements and the radiating sources.
+The default is 1. 
+
+\sifitem{Viewfactor Factor Tolerance}{Real}
+In 2D and 3D cases the shadowing is resolved by casting rays between elements. This setting gives
+the maximum of the computed factor which is accepted for a boundary patch even if shadowing is
+undetermined for the patch (the number of hits is larger than zero or fewer than number of rays).
+shadowing between boundary elements and the radiating sources.
+The default is 1. 
+
+\sifitem{Viewfactor Binary Output}{Logical}
+By default the view factors are saved in ascii format. While this may be nice for debugging purposes it
+is recommended to use binary format for real production runs. This reduced the size of the view factor files
+with a roughly with a factor four. Also the speed of writing the viewfactor file is reduced to a fraction of the
+original -- depending significantly on the platform. 
+
+\sifitem{Viewfactor Single Precision}{Logical}
+The view factors are computed in double precision since also the PDE's in Elmer are solved in the same precision.
+However, the actual values of the view factors are usually accurate enough also with single precision.
+This keyword enables that view factors are written are read assuming single precision for the values.
+This reduces roughly one third from the size of the file. 
+
+\sifitem{Viewfactor Volume Shadow Mesh}{String}
+This is an alternative way to define the coarse mesh to be used to detect shadowing in view factor computation.
+The mesh must have the same geometry as the primary mesh but if it has significantly less elements the speed of
+view factor computation will be improved. Usually this strategy is unnecessary if we can combine the boundary elements
+geometrically. However, this method provides another alternative if combining of the elements does not work. 
+
+
+\sifitem{Viewfactor Mapping Solver}{Logical}
+This keyword signals that this is an auxiliary solver is used to deform the mesh when calling \texttt{ElmerSolver}. 
+Typically this would be \texttt{RigidMeshMapper} or \texttt{MeshSolver}. If the mesh is deformed only once it makes sense to
+allow also the view factor computation to perform the exact same mesh deformation. This way the view factors can be computed
+as a preprocessing step. Otherwise the view factor computation is performed with a system call from \texttt{ElmerSolver} that
+also manipulates the mesh coordinates. A separate preprocessing step is usefull in resolving memory bottle-necks and
+allowing more flexibility in using parallelization via multithreading or MPI. 
+
+
+\sifend
+%
+
+For radiation problems we may use either \texttt{Gebhart factors} or radiosity model. Gebhart factors results to
+better convergence of the nonlinear system but comes with a higher computational cost than the radiosity model.
+By default Gebhart factors are computed only once. They may however be updated if the emissivity is a function
+of temperature. Also there are some other keywords to control their computation. 
+\sifbegin
+\sifitem{Update Gebhart Factors}{Logical}
+If the emissivities depend on the solution the Gebhart factors may need to 
+be recomputed. This is activated by setting giving this flag value \texttt{True}.
+\texttt{False} is the default. Gebhart factors are computed fully internally in ElmerSolver. 
+%
+\sifitem{Minimum Gebhart Factor}{Real}
+The Gebhart factors make part of matrix dense. By neglecting the smallest Gebhart factors
+the matrix structure for the heat equation 
+may become significantly sparser and thus the solution time may drop.
+The value for this parameter might also be of the order 10e-8. 
+%
+\sifitem{Implicit Gebhart Factor Fraction}{Real}
+In computing heat transfer problems with radiation in an implicit manner the matrix structure 
+becomes partially filled. This affects the performance of the linear equation solvers
+and also increases the memory requirements. On the other hand explicit treatment 
+of radiation slows down the convergence significantly. This keyword allows
+that the largest Gebhart factors are treated in an implicit manner whereas
+the smallest are treated explicitly. The value should lie in between 
+zero (fully explicit) and one (fully implicit).
+%
+\sifitem{Matrix Topology Fixed}{Logical}
+If the Gebhart factors change the matrix structure of the heat equation
+may also have to be changed unless this flag is set to \texttt{False}.
+Then all factors that do not combine with the matrix structure are omitted.
+%
+\sifitem{Gebhart Factors Fixed After Iterations}{Integer} 
+Sometimes the emissivity depends on temperature but recomputing it every time 
+may be costly. By this keyword the recomputation may be limited to 
+the given number of visits to the heat equation solver.
+%
+\sifitem{View Factors Fixed Tolerance}{Real}
+This keywords defines the coupled system tolerance for the heat equation after which the 
+recomputation of view factors is omitted. Typically this should be defined by a geometry 
+tolerance but if the temperature solver follows the changes in geometry this may be a good 
+control as well.
+%
+\sifitem{Gebhart Factors Fixed Tolerance}{Real} 
+This keywords defines the coupled system tolerance for the heat equation after which the 
+recomputation of Gebhart factors is omitted. The temperature dependence of emissivity is typically not
+so strong that small temperature changes would result to a need to recompute the Gebhart factors as well.
+%
+\sifend
+
+The other model for considering radiation is to use radiosity vectors. These do not mess with the
+matrix structure and thereby enable the use of all linear solver strategies, usually with good success.
+There is also a spectral version available. Hence the radiosity models should often be the method of choice.
+\sifbegin
+\sifitem{Radiosity Model}{Logical} Use radiosity model instead the default one based on Gebhart factors.
+\sifitem{Spectral Model}{Logical} Spectral model is a variation of the radiosity model where heat radiation to
+different temperature intervals are treated separately. If this flag is set to \texttt{True}, the radiosity model is
+activated automatically.
+\sifitem{Spectral Dt}{Real} This is a parameter related to the spectral radiation model. It describes the width
+of temperature intervals. There is a cost of adding more intervals so probably an value of, say 20~\texttt{K},
+could be suitable. It is desirable that within the interval the emissivity is not changing too much. 
+\sifend
+
+Both the Gebhart factors and the radiosity model require solution of linear systems. For Gebhart factors the number
+of linear systems is the same as number of radiating surface elements. These remain constant for the whole
+simulation unless the relevant part of the geometry changes and an update of the factors is needed. For
+constant-emissivity radiosity, the number of
+linear systems is one for each nonlinear iteration (two when using Newton linearization), while for the spectral model
+the number of linear systems per nonlinear iteration is the same as the number of active temperature intervals,
+i.e.\ typically some tens.
+
+Because these linear systems are solved
+often more times than the linear system related to the heat equation it is often important to optimize the speed of these
+computations. This is especially true when using the Gebhart factors model, where an matrix inverse is computed by
+solving the same linear system $n$ times --- direct solver, such as MUMPS or UMFPACK, is often faster than the iterative
+solvers, as the LU-decomposition can be saved and reused. For the radiosity (and spectral) model iterative solvers
+should remain faster.  Most linear system keywords can basically be used here. Here are just few ones
+explained.
+\sifbegin
+%
+\sifitem{radiation: Linear System Keyword}{}
+Sometimes the default routines for computing Gebhart factors are not suitable. For that purposes
+the user may specify any linear system strategy using namespace \texttt{radiation:} and the standard
+linear system keywords. The solver instance is created on the fly and the keywords are passed to it
+without the suffix.
+%
+\sifitem{radiation: Linear System Solver}{String}
+If the radiation factors are solved from a sparse matrix equation 
+also the type of solver may be selected. Often the iterative strategies (as opposed to direct solvers) provided
+better speed with lower memory consumption. This keyword may be used to choose between iterative or direct solvers. 
+%
+\sifitem{radiation: Linear System Symmetric}{True}
+Makes the computation of Gebhart factors symmetric. This can only be done if all emissivities
+are less than one. When the system is symmetric, there are more economical linear solvers available.
+%
+\sifitem{radiation: Linear System Positive Definite}{True}
+If the linear system is made symmetric, it is also positive definite. Also this may be used by some
+linear solvers for better efficiency.
+%
+\sifend
+
+\sifitem{Equation}{eq id}
+The equation section is used to define a set of equations for a body or set of bodies.
+\sifbegin
+\sifitem{Heat Equation}{Logical} If set to {\tt True}, solve the heat equation.
+\sifitem{Convection}{String}
+The type of convection to be used
+in the heat equation, one of: {\tt None}, {\tt Computed}, {\tt Constant}.
+\sifitem{Phase Change Model}{String}
+One of: {\tt None},~ {\tt Spatial 1},
+~{\tt Spatial 2}~ and~ {\tt Temporal}.
+Note that when solidification is modelled, the
+enthalpy-temperature- and viscosity-temperature-curves must be defined in 
+the material section.
+\sifend
+
+
+\sifitem{Body Forces}{bf id} 
+The body force section may be used to give additional force terms for the equations.
+The following keywords are recognized by the base solver:
+\sifbegin
+\sifitem{Heat Source}{Real}
+A heat source $h$ for the heat equation may be given
+with this keyword. Note that by default the heating is given per unit mass, not unit volume. 
+\sifitem{Friction Heat}{Logical}
+Currently redundant keyword, the frictional heating $h_f$ is automatically
+added.
+\sifitem{Joule Heat}{Logical}
+If set {\tt True}, triggers use of the electromagnetic heating. 
+This keywords accounts for the heating of many different solvers; electrostatics,
+magnetostatics, and induction equation.
+%
+\sifitem{Smart Heater Control}{Logical}
+Sometimes the predescribed heat source does not lead to the desired 
+temperature. Often the temperature is controlled by a feedback and therefore
+a similar heater control in the simulation may give more realistic results.
+This flag makes sets the smart heater control on for the given body force.
+%
+\sifitem{Integral Heat Source}{Real}
+This keyword activates a normalization of the \texttt{Heat Source} so that the 
+integral heating power is the desired objective. 
+%
+\sifitem{Temperature Lower Limit}{Real}
+The lower limit for temperature that is enforced iteratively when the soft limiters are applied.
+\sifitem{Temperature Upper Limit}{Real}
+The upper limit for temperature that is enforced iteratively when the soft limiters are applied.
+\sifend
+There are four optional keywords related to the Pennes' Bioheat equation term that 
+model the perfusion process. 
+\sifbegin
+\sifitem{Perfusion Rate}{Real} The rate of the perfusion $w$. Activates the perfusion process. 
+\sifitem{Perfusion Reference Temperature}{Real} Temperature $T_b$ of the perfusion fluid. 
+\sifitem{Perfusion Density}{Real} Density $\rho_b$ of the perfusion fluid.
+\sifitem{Perfusion Heat Capacity}{Real} Heat capacity $c_b$ of the perfusion fluid.
+\sifend
+
+\sifitem{Initial Condition}{ic id}
+The initial condition section may be used to set initial values for temperature.
+\sifbegin
+\sifitemnt{Temperature}{Real}
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following material parameters may be effective when heat equation is solved.
+\sifbegin
+\sifitem{Density}{Real}
+The value of density is given with this keyword. The value may be constant,
+or variable. For the compressible flow, the density is computed internally,
+and this keyword has no effect.
+\sifitem{Enthalpy}{Real} 
+Note that, when using the solidification modelling,
+an enthalpy-temperature curve must be given. The enthalpy is derived with
+respect to temperature to get the value of the effective heat capacity.
+\sifitem{Viscosity}{Real} Viscosity is needed if viscous heating 
+is taken into account. When using the solidification modelling,
+a viscosity-temperature curve must be given. The viscosity must be set
+to high enough value in the temperature range for solid material to effectively
+set the velocity to zero.
+\sifitem{Heat Capacity}{Real}
+The value of heat capacity in constant pressure $c_p$ is given
+with this keyword. The value may be constant,
+or variable. For the phase change model, this value is modified according to
+rules given in the theory section.
+\sifitem{Heat Conductivity}{Real}
+The value of heat conductivity $k$ is given with this keyword. The value may
+be a constant or variable.
+\sifitem{Convection Velocity i}{Real} 
+Convection velocity {\tt i}$=1,2,3$ for the constant convection model.
+\sifitem{Compressibility Model}{Real} This setting may be used to set the compressibility
+model for the flow simulations. Choices are {\tt Incompressible} and {\tt Perfect Gas}.
+If set to the latter there may
+be mechanical work performed by the heating.
+Then also the settings {\tt Reference Pressure} and {\tt Specific Heat Ratio} must also be given.
+\sifitem{Reference Pressure}{Real} With this keyword a reference level of pressure may be given.
+\sifitem{Specific Heat Ratio}{Real} The ratio of specific heats (in constant pressure
+versus in constant volume) may be given with this keyword.
+The default value of this setting is $5/3$, which
+is the appropriate value for monoatomic ideal gas.
+\sifitem{Emissivity}{Real}
+Emissivity of the radiating surface, required for radiation model is present.
+If the emissivity is not found in the radiating boundary only then will it be looked at the 
+material properties of the parent elements.
+Often locating the emissivity here makes the case definition more simple.
+\sifitem{Transmissivity}{Real}
+For the diffuse gray radiation model also transmissivity of the surface may be provided. It gives the part of the 
+energy that is lost as it passes through the wall. By default transmissivity is zero. 
+\sifitem{Absorptivity}{Real}
+For radiosity models we may use different model for emissivity and absorptivity.
+Otherwise absorptivity is assumed to be the same as emissivity. 
+\sifitem{Radiator Absorptivity}{Real}
+Radiators may have a different spectra not compatible with the theory of black body radiation.
+Then the temperature of the radiator does not result to the same absorptivity as temperature
+of a black body object. This keywords enables the user to give different absorptivity for the radiator spectra when using
+the spectral model. 
+\sifend
+
+\sifitem{Boundary Condition}{bc id}
+The boundary condition section holds the parameter values for various
+boundary condition types. In heat equation we may set the temperature directly 
+by Dirichlet boundary conditions or use different flux conditions for the temperature.
+The natural boundary condition of heat equation is zero flux condition.
+\sifbegin
+\sifitemnt{Temperature}{Real}
+\sifitem{Heat Flux BC}{Logical} 
+Must be set to {\tt True},  if heat flux boundary
+condition is present.
+\sifitem{Heat Flux}{Real} A user defined heat flux term.
+\sifitem{Heat Transfer Coefficient}{Real}
+Defines the parameter $\alpha$ in the heat flux boundary
+condition of the type
+$$
+    -k\frac{\partial T}{\partial n} = \alpha(T-T_{ext}) .
+$$
+\sifitem{External Temperature}{Real} 
+Defines the variable for ambient temperature $T_{ext}$ in the previous equation.
+\sifitem{Radiation}{String}
+The type of radiation model for this boundary,
+one of: {\tt None}, {\tt Idealized}, {\tt Diffuse Gray}. 
+%Note that, when using the diffuse gray radiation model, the file containing
+%the Gebhart factors must be given in the simulation section.
+\sifitem{Radiation Boundary}{Integer}
+If there are many closures with radiation boundary conditions that do not
+see each other the view factors may be computed separately. This keyword
+is used to group the boundaries to independent sets. The default is one.
+\sifitem{Radiation Boundary Open}{Logical}
+The closures may be partially open. Then no normalization of the view factors
+is enforced. The missing part of the radiation angle is assumed to be 
+ideal radiation. Therefore if this option is enforced also 
+the parameter \texttt{External Temperature} must be given. 
+\sifitem{Radiation External Temperature}{Real} 
+In case the external temperature related to the heat transfer coefficient is different
+than that related to the radiation they cannot be given with the same keyword. For this 
+purpose an alternative keyword is provided for radiation problems. This is used 
+instead if it is present.
+%
+\sifitem{Emissivity}{Real}
+Emissivity of the radiating surface, required for radiation model is present.
+If the emissivity is not found here it will be searched at the parent elements. 
+\sifitem{Transmissivity}{Real}
+If the transmissivity is not found here it will be searched at the parent elements. 
+%
+
+\sifitem{Radiator BC}{Logical}
+This boundary is getting radiated by "radiators". The surface normal is determined
+similarly to diffuse gray radiation model (see "Radiation Target Body" -keyword).
+Default 1 "False".
+
+\sifitem{Radiation Target Body}{Integer} 
+This flag may be used to set the
+direction of the outward pointing normal. This is used when computing view factors.
+If the value of emissivity is given in the \texttt{Material} section, 
+then the normal is assumed to point outwards from the material having the property.
+If the value of emissivity is given in the \texttt{Boundary Condition} section, then
+the direction of normal is ambiguous. This keyword may then be used to give the direction
+of the normal by specifying the material to which the normal points to. Value -1 means that the normal
+is pointing outwards to non-existing material (this is also the default). Hence, this keyword should be given
+on internal ambiguous boundaries or on external boundaries where we are radiating into the domain. 
+%
+\sifitem{Smart Heater Boundary}{Logical}
+If the smart heater is activated the point for monitoring the temperature is 
+the point with maximum $x$-coordinate on the boundary where this 
+keyword is set \texttt{True}. Alternatively the logical variable \texttt{Phase Change}
+is looked for. 
+\sifitem{Smart Heater Temperature}{Real}
+The desired temperature for the smart heater system is set by this keyword. 
+Alternatively the real variable \texttt{Melting Point} may be used. 
+\sifend
+\sifend
+
+
+%\include{viewfactors}
+
+

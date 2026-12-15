@@ -1,0 +1,54 @@
+\Chapter{Statistics of finite element mesh}
+
+\modinfo{Module name}{\Idx{ElementStats}}
+\modinfo{Module subroutines}{ElementStats}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%\modinfo{Module status}{alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{17.5.2017}
+%\modindo{Document edited}{17.5.2017}
+
+
+
+
+\section{Introduction}
+
+This module is used to calculate provide information on the mesh.
+The quality of the mesh will have a great effect on the solution.
+This solver may help the user to determine whether the mesh is
+suitable for the need. 
+
+Currently three different operations are performed:
+\begin{itemize}
+\item element size \\
+  This is the metric determinant given by the ElementInfo.
+\item element skew \\
+  This is the skewness (in degrees) of the mesh, if applicable.
+  Only quadrilaterals, pyramids, wedges and hexahedrons may be skewed.
+\item element ratio \\
+  This refers to the ratio between maximum and minimum edge lengths of an element. 
+\end{itemize}
+
+The operations are performed separately for bulk and boundary elements. 
+
+It is available currently only in serial.
+
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String ElementStats}
+\sifitemnt{Procedure}{File "ElementStats"\ "ElementStats"}
+\sifitem{Create Histogram}{Logical}
+When analyzing the mesh the results may be shown also as a histogram with an even
+distribution between min and max values. This flag activates the
+classification of the statistics into a histogram.
+\sifitem{Histogram Intervals}{Integer}
+The number of intervals in the histogram when classifying the element properties.
+\sifend
+\sifend

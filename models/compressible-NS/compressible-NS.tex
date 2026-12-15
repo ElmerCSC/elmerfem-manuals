@@ -1,0 +1,161 @@
+\Chapter{Large-amplitude Wave Motion in Air}
+
+\modinfo{Module names}{CompressibleNS}
+\modinfo{Module subroutines}{\Idx{CompressibleNS}}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Aug 14, 2012}
+
+\section{Introduction}
+
+This module contains a monolithic solver for the 
+compressible Navier--Stokes equations subject to the ideal gas law.
+It can be used to model the fully nonlinear 
+wave propagation in the time domain.
+
+
+\section{Mathematical model}
+
+
+The acoustic wave motion in a fluid is generally characterized by the compressional
+Navier--Stokes equations. If the medium obeys the ideal gas law, so that the fluid pressure $p$
+satisfies
+\begin{equation}\label{ideal-gas}
+p = R \rho T, 
+\end{equation}
+the Navier--Stokes system may be 
+reduced to consist of the equation of motion
+\begin{equation}
+\label{equation-of-motion}
+\rho[\frac{\partial\vec v}{\partial t}+(\vec v \cdot \nabla)\vec v] - \mu\Delta\vec v - 
+(\mu+\lambda)\nabla(\nabla\cdot\vec v) 
++ R\rho\nabla T + RT\nabla\rho = \vec b,
+\end{equation}
+the energy equation
+\begin{equation}
+\label{energy-equation}
+\rho C_V(\frac{\partial T}{\partial t} + \vec v\cdot\nabla T) - K\Delta T + R\rho T \nabla\cdot\vec v = 0, 
+\end{equation}
+and the continuity equation
+\begin{equation}
+\label{continuity-equation}
+\frac{\partial\rho}{\partial t}+\vec v\cdot\nabla\rho + \rho\nabla\cdot\vec v = 0.
+\end{equation}
+Here $\vec v$, $\rho$ and $T$ are the fluid velocity, density and temperature, respectively, and
+the material properties are expressed in terms of the viscosity parameters 
+$\mu$ and $\lambda$, the heat conductivity $K$ and the specific heat $C_V$, with 
+$R = (\gamma-1)C_V$.
+
+If $\rho_0$ and $T_0$ are the equilibrium values of density and temperature, we may then write
+\begin{equation}\label{fluctuations}
+\rho = \rho_0 + \delta,   \quad \quad T = T_0 + \tau,
+\end{equation}
+so that $\delta$ and $\tau$ give the disturbances in $\rho$ and $T$.
+To solve the coupled system consisting of (\ref{equation-of-motion})--(\ref{continuity-equation})
+the fully implicit time integration is employed. At each time level a nonlinear iteration
+is thus applied.
+Given nonlinear iterates $\vec v_k$, $\tau_k$ and $\delta_k$, new approximations are generated via
+\begin{equation}
+\begin{split}
+(\rho_0&+\delta_k)[(\vec v_t)_{k+1}+(\vec v_k \cdot \nabla)\vec v_{k+1}] - \mu\Delta\vec v_{k+1} - 
+(\mu+\lambda)\nabla(\nabla\cdot\vec v_{k+1}) \\
+&+ R(\rho_0+\delta_k)\nabla \tau_{k+1} + R(T_0+\tau_k)\nabla\delta_{k+1} = \vec b,\\
+(\rho_0&+\delta_k) C_V[(\tau_t)_{k+1} + \vec v_k\cdot\nabla \tau_{k+1}) - K\Delta \tau_{k+1} 
++ R(\rho_0+\delta_k) (T_0+\tau_k) \nabla\cdot\vec v_{k+1} = 0, \\
+(\rho_t&)_{k+1}+\vec v_k\cdot\nabla\delta_{k+1} + (\rho_0+\delta_k)\nabla\cdot\vec v_{k+1} = 0,
+\end{split}
+\end{equation}
+with the time derivatives approximated using suitable finite difference schemes.
+It is recommended that the BDF(2) method is used for the time discretization. 
+It is also noted that 
+the pressure is not approximated directly, so it
+has to be computed separately using (\ref{ideal-gas}) and (\ref{fluctuations}). 
+
+
+It should be noted that the solver is tailored to the case of the lowest-order 
+continuous temperature and density approximation. To obtain stable finite element solutions
+the velocity discretization must be enhanced by using elementwise bubble functions or
+by rising the polynomial order of the velocity approximation. Therefore
+a special element type definition in the solver input file should be given.
+
+
+
+
+\section{Keywords} 
+
+The keywords that are related especially to this solver are described in the following.
+
+\sifbegin
+
+
+
+\sifitemnt{Simulation}{}
+\sifbegin
+
+\sifitem{Coordinate System}{String} 
+The coordinate system must be set to be one of the following options:
+{\tt Cartesian 2D},\\ {\tt Cartesian 3D} or
+{\tt Axi Symmetric}. 
+\sifend
+
+
+\sifitemnt{Solver}{solver id} 
+
+\sifbegin
+\sifitem{Equation}{String}
+A name to the equation may be given by using this keyword.
+\sifitem{Procedure}{File "CompressibleNS"\ "CompressibleNS"}
+This keyword is used to give the Elmer solver the place where
+to search for the compressible Navier--Stokes solver.
+\sifitem{Variable}{String}
+A name to the solver variable should be given by using this keyword. 
+\sifitem{Variable DOFs}{Integer}
+The value of this keyword should equal to $dim + 2$ where $dim$ is
+the coordinate system dimension. The field variables are organized in such a way that
+the first $dim$ components correspond to the velocity solution and the temperature 
+and density fluctuations come after the velocity.
+\sifitem{Element}{String}
+The user has to specify what strategy is used for enhancing the velocity approximation
+by giving the element type definition.
+If the command {\tt Element = ''p:2''} is given, then
+the velocity is approximated using the shape functions of the second order elements.
+The element type definition {\tt Element = ''p:1 b:1''} can be given 
+to enhance the velocity approximation with one bubble function.  
+\sifend
+
+
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Equilibrium Density}{Real}
+The equilibrium density $\rho_0$ should be specified by using this keyword.
+\sifitem{Equilibrium Temperature}{Real}
+The equilibrium temperature $T_0$ should be specified by using this keyword.
+\sifitem{Specific Heat}{Real}
+The value of this keyword specifies $C_V$.
+\sifitem{Specific Heat Ratio}{Real}
+The value of this keyword specifies $\gamma$.
+\sifitem{Heat Conductivity}{Real}
+The heat conductivity $K$ should be defined by using this keyword. 
+\sifitem{Viscosity}{Real}
+The viscosity parameter $\mu$ should be defined by using this keyword. 
+\sifitem{Bulk Viscosity}{Real}
+The viscosity parameter $\lambda$ is taken to be $\lambda = \kappa  -2/3 \mu$,
+with $\kappa$ the value of this keyword.
+\sifend
+
+
+
+\sifitemnt{Body Force}{bc id}
+\sifbegin
+\sifitem{Body Force i}{Real}
+This keyword defines the i's component of the body force.
+\sifend
+
+%\sifitem{Boundary Condition}{bc id}
+
+\sifend
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}

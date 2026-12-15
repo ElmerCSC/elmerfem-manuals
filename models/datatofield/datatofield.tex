@@ -1,0 +1,113 @@
+\Chapter{Data to field solver}
+
+\modinfo{Module name}{DataToFieldSolver}
+\modinfo{Module subroutines}{\Idx{DataToFieldSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+%\modinfo{Module status}{Alpha}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{4.8.2011}
+%\modindo{Document edited}{7.3.2013}
+
+\section{Introduction}
+
+This subroutine may be used fit data to a continuous field. In principle just a simple 
+identity equation with some diffusion for regularization is solved. The origin of the data 
+could be from a particle trace of a Monte-Carlo simulation, measurement data read from an
+external file, etc. 
+
+\section{Theory}
+
+Galerkin method minimizes the L2 norm of the solution and is therefore a good choice also for problems where
+a regular field must be fitted into data. Imagine a case where we have an initial field $\hat{f}$ and want to 
+a field $f$ on it. Then we need to solve an equation $f=\hat{f}$ with the Galerkin method. Now if the initial data is 
+noisy the fitting should include some regularization. The natural way to introduce regularization in this context is
+to add artificial diffusion such that we are really solving for
+\begin{equation}
+  -\nabla \cdot D \nabla f + f = \hat{f}
+\end{equation}
+which is a linear diffusion-reaction equation. The weak formulation for this is 
+\begin{equation}
+  \int D \nabla f \cdot \nabla \psi \, d\Omega - \int D \frac{\partial f}{\partial n} \, d\Gamma
+\int f \, d\Omega
+  = \int \hat{f} \, d\Omega
+\end{equation}
+Now the data could be given already in the integral form i.e. as 
+\begin{equation}
+ \hat{F} = \int \hat{f} \, d\Omega .
+\end{equation}
+Also the user may know the weight $w$ that was accumulated when the data was generated. 
+
+The data may not always be accurate or even given. Therefore using the given data in all fields might not 
+be a good idea. We may introduce a masking field, say $p \in [0,1]$, that picks the values that are considered as
+accurate. On the other hand diffusion, might not be needed for those points. 
+
+Adding these generalizations
+we obtain the following form
+\begin{equation}
+  \int (1-p) D \nabla f \cdot \nabla \psi \, d\Omega - \int D (1-p) \frac{\partial f}{\partial n} \psi \, d\Gamma
++ \int p\, w\, f \psi \, d\Omega  = \int p\, \hat{f} \psi \, d\Omega + p \, \hat{F} .
+\end{equation}
+This formulation enables the use of various techniques for data fitting. 
+
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+Below are the dedicated keywords for the solver. In addition generic keywords such as many of those
+related to \texttt{Linear System} solution methods may be used. 
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [DataToFieldSolver]}The name of the equation.
+\sifitem{Procedure}{File "DataToFieldSolver"\ "DataToFieldSolver"}The name of the procedure.
+\sifitem{Variable}{String [FieldName]} The name of the resulting field. 
+\sifitem{Target Variable}{String}
+Name of the scalar field to be used as input data. This is either $\hat{f}$ or $\hat{F}$
+\sifitem{Diffusion Coefficient}{Real}
+The value of the diffusion constant used in the regularization.
+\sifitem{Normalize by Nodal Weight}{Logical}
+Normalize the particle properties with nodal weight i.e. the standard mass matrix.
+This would be a good choice if the right-hand-side is a result of an integral i.e. $\hat{F}$.
+\sifitem{Normalize by Given Weight}{Logical}
+Normalize the particle properties i.e. divide the trace with the corresponding weight. 
+Basically this corresponds to the integral over $w$. 
+Here an integral data set is assumed such that it is consistent with the given weight. 
+\sifitem{Weight Variable}{String}
+If there is a weight associated to the data the name of it should be given with this function.
+\sifitem{Set Constant Weight Sum}{Logical}
+If the weights are provided by the user and this flag is set \texttt{True} then the given weights
+are normalized so that their sum is always the same as the sum of nodal weights. The idea is that the
+solution will be independent on the given level of the weight, and only depend on the relative sizes.
+\sifitem{Mask Variable}
+The data points may selectively chosen to be considered. If a mask variable is given it may have both 
+lower and upper boundaries. Only if the mask variable is between these bounds will the data be considered.
+Effectively $p=1$ in the interval, and $p=0$ outside the interval.
+\sifitem{Max Mask Value}{Real}
+Maximum value for the mask interval. Default is \texttt{+HUGE}.
+\sifitem{Min Mask Value}{Real}
+Minimum value for the mask interval. Default is \texttt{-HUGE}, except if the maximum interval is not given 
+either. Then the default is \texttt{0}. 
+\sifitem{Mask Diffusion}{Logical}
+If the mask is true, should diffusion be neglected. Default is \texttt{False}.
+
+
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{FieldName}{Real}
+The user may set Dirichlet conditions for the field to be fitted if they are known. 
+\sifitem{FieldName Continue}{Logical}
+Enforce boundary conditions with constant slope. The default boundary condition is otherwise
+the natural boundary condition with zero gradient.
+\sifend
+\sifend
+
+
+
+
+

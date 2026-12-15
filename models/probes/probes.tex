@@ -1,0 +1,47 @@
+\Chapter{Integrate functions of scalar fields}
+
+\noindent
+\modinfo{Module name}{\Idx{Probes}}
+\modinfo{Module subroutines}{\Idx{VolumeProbe}}
+\begin{versiona}
+\modinfo{Module authors}{Juhani Kataja}
+\modinfo{Document authors}{Juhani Kataja}
+%\modindo{Document created}{31 August 2020}
+
+
+\section{Introduction}
+
+This subroutine integrates expressions over bodies. The resulting integrals are saved to disk
+via SaveScalars functionality. The integrands are defined as body force keywords. 
+
+For example, the following integrates the absolute value of the scalar field
+\verb|potential| over all those bodies where \verb|Body Force 1| is active if
+"absField" is listed under solvers keyword \verb|Body Force Probe Names|.
+
+\begin{verbatim}
+Body Force 1
+  absField = Variable potential
+    Real lua "(tx[0]^2)^0.5"
+End
+\end{verbatim}
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitem{Equation}{String "Probes"}
+Name of the solver instance. Can be chosen freely.
+
+\sifitem{Procedure}{File "Probes"\ "VolumeProbe"}
+The name of the file and subroutine. 
+
+\sifitem{Body Force Probe Names}{string "NameA NameB NameC ..."}
+List of body force keywords names which are to be integrated. The list is
+whitespace delimited.
+
+\sifend
+\sifend
+

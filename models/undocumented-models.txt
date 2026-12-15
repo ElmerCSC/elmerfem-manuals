@@ -1,0 +1,130 @@
+List of undocumented modules as of 12.3.2021 P.R. (43 solvers)
+
+- AllocateSolver.F90      % just dummy solver
+- CoordinateTransform.F90 % RotMSolver: using distances create direction
+- CraigBamptonSolver.F90  % model reduction solver
+- DCRComplexSolve.F90     % complex diffusion-convection-reaction
+- DFTSolver.F90           % charge density using the eigenvectors
+- DirectionSolver.F90
+- DistanceSolve.F90       % compute distance in two methods
+- DistributeSource.F90    % local to global mesh sources
+- ElementSizeSolver.F90   % element size with Galerkin
+- EliminateDirichlet.F90  
+- EliminatePeriodic.F90
+- EnergyRelease.F90       % energy release rate for crack propagation 
+- FacetShellSolve.F90
+- FDiffusion3D.F90        % Fourier vector transformed time-dependent for magnetics
+- FDiffusion.F90          % same for scalar
+- HarmonicSignals.F90     % not really a solver, by Eelis
+- HeatSolveVec.F90        % new generation HeatSolve
+- HelmholtzProjection.F90 % purifying vector potential
+- IncompressibleNSVec.F90 % new generation flowsolve
+- KESolver.F90            % turbulence 
+- Komega.F90              % turbulence 
+- Mesh2MeshSolver.F90     % interpolation
+- MeshChecksum.F90        % utility to check mesh consistency
+- ModelPDE.F90            % simple advection-diffusion-reaction
+- NormalSolver.F90        % calculate normal
+- OdeSolver.F90           % ordinary differential equation solver
+- PartitionMesh.F90       % partition mesh solver
+? PhaseChangeSolve.F90    % old, has been divided into two? 
+- PoissonDG.F90
+- Poisson.F90
+- RigidBodyReduction.F90  % Antti's reduction of rigid pieces
+- SaveMesh.F90            % Joe Todd's mesh saving
+- ScannedFieldSolver.F90  % Eelis: treating scanned field solutions
+- ShallowWaterNS.F90
+- ShearrateSolver.F90
+- Spalart-Allmaras.F90    % turbulence
+- SSTKomega.F90           % turbulence
+- StatCurrentSolveVec.F90 % new version of StatCurrentSolve
+- ThermoElectricSolver.F90 % strongly coupled thermal & electrostatics
+- TransientCost.F90       % integral over cost
+- UMATLib.F90
+- V2FSolver.F90           % turbulence
+- WPotentialSolver.F90    % potential for directions?
+
+
+For these there is some documentation (80 modules)
+
+x Acoustics.F90 
+x AdvectionDiffusion.F90
+x AdvectionReaction.F90
+x ArteryOutlet.F90
+x ArtificialCompressibility.F90
+x BeamSolver3D.F90
+x CircuitsAndDynamics.F90
+x CoilSolver.F90
+x CompressibleNS.F90
+x CoupledNSUpdate.F90
+x DataToFieldSolver.F90
+x DivergenceSolver.F90
+x DivProjection.F90
+x ElasticSolve.F90
+x ElectricForce.F90
+x Electrokinetics.F90
+x ElementStats.F90
+x Elmer2OpenFoamIO.F90
+x EMWaveSolver.F90
+x FilterTimeSeries.F90
+x FindOptimum.F90
+x FlowSolve.F90
+x FluidicForce.F90
+x FluxSolver.F90
+x FourierLoss.F90
+x FreeSurfaceReduced.F90
+x FreeSurfaceSolver.F90
+x GmshOutputReader.F90
+x HeatSolve.F90
+x HelmholtzBEM.F90
+x HelmholtzSolve.F90
+x Isosurface.F90
+x LevelSet
+x MagneticSolve.F90
+x MagnetoDynamics
+x MagnetoDynamics2D.F90
+x MarchingODESolver.F90
+x MeshSolve.F90
+x ModelMixedPoisson.F90
+x MovingElstatSolver.F90
+x NonphysicalMeshSolve.F90
+x OpenFoam2ElmerIO.F90
+x ParStokes.F90
+x ParticleAdvector.F90
+x ParticleDynamics.F90
+x PoissonBEM.F90
+x PoissonBoltzmannSolve.F90
+x PressurePrecond.F90
+x PressureUpdate.F90
+x ProjectToPlane.F90
+x RateOfChange.F90
+x ReloadData.F90
+x ReloadInput.F90
+x ResultOutputSolve
+x ReynoldsSolver.F90
+x RichardsSolver.F90
+x RigidMeshMapper.F90
+x SaveData
+x SaveGridData.F90
+x ScalarPotentialSolver.F90
+x ShellSolver.F90
+x Smitc.F90
+x SpringAssembly.F90
+x StatCurrentSolve.F90
+x StatElecBoundary.F90
+x StatElecSolve.F90
+x StatMagSolve.F90
+x SteadyPhaseChange.F90
+x Stokes.F90
+x StreamSolver.F90
+x StressSolve.F90
+x StructuredFlowLine.F90
+x StructuredMeshMapper.F90
+x StructuredProjectToPlane.F90
+x TransientPhaseChange.F90
+x TransportEquation.F90
+x VectorHelmholtz.F90
+x VelocityPrecond.F90
+x ViscousCompressibility.F90
+x VorticitySolver.F90
+x WaveSolver.F90

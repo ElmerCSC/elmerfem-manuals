@@ -1,0 +1,755 @@
+\chapter{The Linearized Navier--Stokes Equations in the Frequency Domain}
+%\label{Bubble-stabilization-Chapter}
+\noindent
+\modinfo{Module name}{Acoustics}
+\modinfo{Module subroutines}{AcousticsSolver}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Aug 14, 2012}
+
+\section{Introduction}
+
+The basic acoustic equations such as the Helmholtz equation, which is
+frequently taken as the starting point in acoustic analyses, are based
+on the assumption of lossless flow, i.e.\ the effects of viscosity and heat 
+conduction are neglected. These effects are significant, however, in thin 
+zones near a solid boundary.
+In this chapter, a system of acoustic field equations taking into account 
+the effects of viscosity and heat conduction is described. 
+Consideration is confined to the time-harmonic solution of these equations.  
+  
+\section{Mathematical model}
+
+The acoustic field equations may be derived using the general principles of
+continuum mechanics and supplementing these equations by suitable
+constitutive equations applicable for the fluid flow. Here the
+linearized versions of such equations are used to derive an approximate system 
+of field equations appropriate to the small-amplitude acoustics problem.   
+
+In the following the velocity, density, pressure and  temperature fields
+associated with the flow are denoted by $\vec v$, $\rho$, $p$ and $T$, 
+respectively. The notations $\rho_0$, $p_0$ and $T_0$ are used for the values of 
+the density, pressure and temperature at the equilibrium state.   
+
+\subsection{The field equations}
+
+Consider the acoustic equations based on the linearized equation of motion,
+the constitutive equation relating the stress to the motion for a Newtonian 
+fluid, the kinematic relation, the linearized continuity equation and the 
+linearized energy equation
+\begin{equation}\label{acoustic_field_equations}
+\begin{split}
+\rho_0\frac{\partial \vec v}{\partial t} &= \Div \overline{\overline\sigma}+
+\rho_0 \vec b, \\
+\overline{\overline\sigma} &=-p\overline{\overline I}+
+\lambda(\Div\vec v) \overline{\overline I} + 
+2\mu\overline{\overline D}(\vec v), \\
+\overline{\overline D}(\vec v)&=\frac{1}{2}(\nabla\vec v+\nabla\vec v^T), \\
+\frac{\partial \rho}{\partial t} &=-\rho_0\Div\vec v, \\
+\rho_0\frac{du}{dt} &= \kappa\Delta T - p_0\Div\vec v + \rho_0 h. \\ 
+%  \frac{T_0}{p_0}(\rho_0 C_V \frac{\partial p}{\partial t}-
+% p_0 C_p \frac{\partial \rho}{\partial t}).
+\end{split}
+\end{equation}
+Here $\overline{\overline\sigma}$ is the stress tensor, $\vec b$ is the
+body force (per unit mass), $\lambda$ and $\mu$ are parameters characterizing
+the viscosity of the fluid, $u$ is the specific internal energy, 
+$\kappa$ is the heat conductivity and $h$ is the internal supply of heat.
+
+We supplement the system (\ref{acoustic_field_equations}) by suitable 
+equations of state assuming that the properties of the medium are expressible 
+as functions of two state variables, say the temperature and density.
+We denote the specific entropy (entropy per unit mass) and its
+equilibrium value by $s$ and $s_0$ and assume that the relation 
+\begin{equation}\label{Gibbs_relation}
+du = T_0 ds + (p_0 / \rho_0^2) d\rho
+\end{equation}
+is valid. In addition, we approximate the equations which give
+the changes of pressure and specific entropy in terms of the changes of the 
+state variables by 
+% (cf.\ Equation (6.4.21) in \cite{Morse})  
+\begin{equation}\label{state_eq1}
+p-p_0 = \frac{(\gamma-1)\rho_0 C_V}{T_0\beta}(T-T_0)+
+\frac{(\gamma-1)C_V}{T_0\beta^2}(\rho-\rho_0)
+\end{equation}
+and 
+\begin{equation}\label{state_eq2}
+s-s_0 = \frac{C_V}{T_0}(T-T_0)-\frac{C_V(\gamma-1)}{T_0\rho_0\beta}
+(\rho-\rho_0),
+\end{equation}
+where $C_V$ is the specific 
+heat at constant volume (per unit mass), $\gamma$ is the ratio of the 
+specific heats at constant pressure and constant volume and 
+$\beta$ is the coefficient of thermal expansion defined by
+\begin{equation}
+\beta = -\frac{1}{\rho}\Big( \frac{\partial \rho}{\partial T}\Big)_p.
+\end{equation}  
+
+
+%These equations are supplemented by the 
+%assumption that the fluid obeys the ideal gas law 
+%\begin{equation}\label{ideal_gas_law}
+%\frac{\partial p}{\partial t}=R(\rho_0
+%\frac{\partial T}{\partial t}+T_0\frac{\partial \rho}{\partial t}),
+%\end{equation}
+%and the further assumption that the specific internal energy $u$ is
+%a function only of the temperature implying that   
+%\begin{equation}\label{equation_of_state}
+%\frac{du}{dt} = C_V T_0(\frac{1}{p_0}\frac{\partial p}{\partial t}-
+%\frac{1}{\rho_0}\frac{\partial \rho}{\partial t}).
+%\end{equation}
+%Here one has $R=(\gamma-1)C_V$ with $C_V$ and $\gamma$ being the specific 
+%heat at constant volume (per unit mass) and the ratio of the specific heats at 
+%constant pressure and constant volume.
+
+Confining consideration to the time-harmonic case, the solutions of the 
+primary unknowns are assumed to be of the form
+\begin{equation}\label{acoustic_ansatz}
+\begin{split}
+\vec v(x,t) &= \vec v(x)\exp(i \omega t), \\
+\rho(x,t) &= \rho_0 + \rho(x)\exp(i \omega t), \\
+T(x,t) &= T_0 + T(x)\exp(i \omega t),
+\end{split}
+\end{equation} 
+where $\omega$ is the angular frequency.
+By the substitution of (\ref{acoustic_ansatz}), the system of field equations 
+based on (\ref{acoustic_field_equations})--(\ref{state_eq2}) may be reduced 
+to a system where the only unknown fields are the amplitudes $\vec{v}(x)$ and $T(x)$ 
+of the disturbances of the velocity and temperature fields. 
+The reduced system may be written as
+\begin{equation}\label{reduced_field_equations}
+\begin{split}
+ i\omega\rho_0\vec v  + \frac{(\gamma-1)C_V\rho_0}{\beta T_0}\nabla T - 
+(\lambda+\mu-\frac{i(\gamma-1)C_V\rho_0}{\omega T_0 \beta^2})
+\nabla(\Div\vec v) - \mu\Delta\vec v &= \rho_0\vec b, \\
+-\kappa\Delta T + i\omega\rho_0 C_V T + \frac{(\gamma-1)C_V\rho_0}{\beta}
+\Div\vec v &=\rho_0 h.
+\end{split}
+\end{equation} 
+It is noted that 
+after the solution of the velocity and temperature the amplitudes 
+$p(x)$ and $\rho(x)$ of the 
+disturbances of the pressure and density fields can
+readily be obtained from the relations
+\begin{equation}
+\begin{split}
+p = \frac{(\gamma-1)C_V \rho_0}{\beta T_0}(T+
+\frac{i}{\omega\beta}\Div\vec v), \\
+\rho = \frac{i\rho_0}{\omega}\Div\vec v.
+\end{split}
+\end{equation} 
+
+%\begin{equation}\label{reduced_field_equations}
+%\begin{split}
+% i\omega\rho_0\vec v &= -\frac{p_0}{T_0}\Grad T + 
+%(\lambda+\mu-\frac{ip_0}{\omega})\Grad\Div\vec v +\mu\Delta\vec v +
+%\rho_0\vec b, \\
+%k\Delta T &= i\omega\rho_0C_VT+\rho_0T_0C_V(\gamma-1)\Div\vec v-\rho_0 h
+%\end{split}
+%\end{equation} 
+%and the disturbances of the pressure and density fields are obtained from
+%\begin{equation}
+%\begin{split}
+%p &= \frac{p_0}{T_0}T+\frac{ip_0}{\omega}\Div\vec v, \\
+%\rho &= \frac{i\rho_0}{\omega}\Div\vec v.
+%\end{split}
+%\end{equation} 
+
+%The reduced system (\ref{reduced_field_equations}) is used as the starting 
+%point for the finite element formulation of the problem. 
+For numerical approximation the system (\ref{reduced_field_equations})
+is rewritten as a mixed problem; to motivate this, see \cite{malinen04}. The mixed formulation is written as
+\begin{equation}\label{MixedProblem}
+\begin{split}
+\vec v -i\nabla \tau - i\nabla\phi
++i\epsilon\nabla(\nabla\cdot\vec v)+i\epsilon\Delta\vec v
+&= -(i/\omega)\vec b, \\
+-\frac{i\epsilon}{(\gamma-1) \delta}\Delta \tau  
+-\frac{1}{\gamma-1} \tau +
+\frac{1}{1+i\gamma k^2\epsilon\eta}\phi &= 
+\frac{ih}{\beta T_0\omega^2}, \\
+i\Div\vec v-
+\frac{\gamma k^2}{1+i\gamma k^2\epsilon\eta}\phi &=0,
+\end{split}
+\end{equation}  
+where $\phi$ is an auxiliary unknown,  
+$\tau$ is the scaled temperature defined by
+\begin{equation}
+\tau = \frac{\omega\beta}{\gamma k^2}T
+\end{equation}
+and  
+\begin{equation}
+k = \frac{\omega}{c} \quad\quad
+\epsilon = \frac{\mu}{\rho_0\omega} \quad\quad
+\delta = \frac{C_V\mu}{\kappa} \quad\quad  \eta=\frac{\lambda}{\mu} 
+%\quad\quad \hat\beta=\beta T_0
+\end{equation}
+with $c$ the adiabatic sound speed defined by the relation
+\begin{equation}
+T_0\beta^2c^2=\gamma(\gamma-1)C_V.
+ \end{equation} 
+It should be noted that although the solver of the acoustic equations 
+is based on the formulation (\ref{MixedProblem}), the solver overwrites 
+the approximations of $\tau$ and $\phi$ by the unscaled temperature and 
+the pressure, which may be expressed as
+\begin{equation}\label{pressure}
+p = \rho_0\omega(\tau+\frac{1}{1+i\gamma k^2\epsilon\eta}\phi).
+\end{equation} 
+
+It is assumed that $\beta=1/T_0$. This value is obtained by evaluating the 
+coefficient of thermal expansion for the equilibrium values of the state 
+variables in the case of an ideal gas.
+
+
+
+\subsection{Boundary conditions}
+
+Suitable boundary conditions must be adjoined to the field equations 
+(\ref{acoustic_field_equations}).
+In a usual manner, one may specify any component of the velocity vector
+on the boundary. Alternatively, if the component of the velocity vector is not specified 
+at a point on the boundary, the corresponding component of the surface force vector may 
+be prescribed. Similarly, as a boundary condition for the energy equation 
+one may specify either the disturbance of the temperature 
+or zero heat flux (the default boundary condition) on the boundary.
+
+Specifying two impedances on the boundary provides     
+an alternative way of prescribing boundary conditions in the normal direction
+to the boundary. 
+Firstly, one may specify the specific acoustic impedance $Z$ which is 
+defined to be the ratio of the normal component of the surface force vector 
+(which equals to the pressure in the case of a nonviscous Newtonian fluid 
+with no bulk viscosity) to the normal component of the velocity vector at a 
+point on the boundary,  i.e.\ one may specify
+\[ Z=\frac{\vec n \cdot \overline{\overline\sigma}\vec n}
+{\vec v\cdot \vec n}, \]
+where $\vec n$ is the outward unit normal vector to the boundary.
+Secondly, one may prescribe the ratio of the heat flux 
+to the disturbance of the temperature at a point on the boundary by specifying
+\[ Z_T= \frac{\nabla T(x)\cdot \vec n}{T(x)}. \] 
+%For a rationale of deducing values for these two impedances see Elmer 
+%Tutorials.
+For example, outgoing waves may be approximated by setting 
+$Z=-\rho_0 c$ and $Z_T = -i\omega/c$ on the outflow boundary.
+
+
+
+
+
+Slip boundary conditions may also be used.
+The velocity slip boundary condition relating the tangential
+component of the surface force vector to the tangential velocity jump at 
+a point on the boundary is written in the form
+\[ \overline{\overline\sigma}\vec n \cdot \vec t = 
+-\frac{c_\sigma}{2-c_\sigma}(\frac{2(\gamma-1)C_V(T_0+T_w)}{\pi})^{1/2}\rho_0
+(\vec v\cdot\vec t-\vec v_w\cdot \vec t),\] 
+where $\vec t$ is a tangent vector to the boundary, $c_\sigma$ is the momentum 
+accommodation coefficient and $T_w$ and $\vec v_w$ are the reference wall 
+temperature and velocity. Here the reference wall temperature is 
+defined to be the deviation of the wall temperature from the equilibrium 
+temperature $T_0$. The similar boundary condition for the heat flux is 
+given by
+\begin{equation*}
+\begin{split}
+\kappa \nabla T &\cdot \vec n = -\frac{c_T(\gamma+1)}{2(2-c_T)}(\frac{2(\gamma-1)C_V(T_0+T_w)}
+{\pi})^{1/2}\rho_0 C_V (T-T_w), 
+\end{split}
+\end{equation*}
+where $c_T$ is the energy accommodation coefficient. 
+
+
+\section{The use of block preconditioning}
+\label{ns_block_preconditioning}
+
+The finite element approximation of the system (\ref{MixedProblem}) 
+leads usually to large linear systems which have to be solved using
+preconditioned iterative methods. The general preconditioners
+available in Elmer may not always work satisfactorily well when the size of
+the system becomes larger and larger.
+To facilitate the solution of large problems,
+a problem-specific strategy for solving the linear systems that
+arise from the discretization of (\ref{MixedProblem}) has been developed. 
+We describe the essential
+features of this solution method in this section; for a full description see \cite{malinen07}.
+%For a detailed 
+%discussion of this approach the reader is referred to 
+%\cite{malinen05}.
+    
+The solution strategy discussed here is based on
+using nested GCR iterations in combination with a special 
+block-preconditioner. Given the linear system 
+\[ KU = F \]
+the standard GCR method generates a sequence of improving approximations such that 
+each iterate  $U^{(k)}$ minimizes 
+$|| F-KU^{(k)} ||$ over the so-called Krylov subspace. The standard algorithm 
+can be modified easily so that the update direction can be
+chosen flexibly. Obviously, an optimal update direction would be given by the current
+error $e^{(k)} = U - U^{(k)}$. To find an approximation to the error one may 
+apply an iterative method to 
+\[ Ke^{(k)} = r^{(k)}, \] 
+where $r^{(k)} = F - KU^{(k)}$ is the residual.
+The preconditioned GCR algorithm which employs this idea to find the update direction
+can be described as follows:
+\begin{tabbing}
+Form an initial guess $U^{(0)}$ \\
+$r^{(0)}=F-KU^{(0)}$ \\
+$k=0$ \\
+{\tt while} \=  (Stopping criterion is not met) \\
+\> Solve $Ks^{(k+1)}=r^{(k)}$ iteratively using at most $m$ iteration steps\\
+\>$v^{(k+1)}=Ks^{(k+1)}$ \\
+\>{\tt do} \=$j=1,k$ \\
+\> \>$v^{(k+1)}=v^{(k+1)}-<v^{(j)},v^{(k+1)}>v^{(j)}$ \\ 
+\> \>$s^{(k+1)}=s^{(k+1)}-<v^{(j)},v^{(k+1)}>s^{(j)}$ \\ 
+\>{\tt end do} \\
+\>$v^{(k+1)}=v^{(k+1)}/\Vert v^{(k+1)} \Vert$ \\
+\>$s^{(k+1)}=s^{(k+1)}/\Vert v^{(k+1)} \Vert$ \\
+\>$U^{(k+1)}=U^{(k)}+<v^{(k+1)},r^{(k)}>s^{(k+1)}$\\
+\>$r^{(k+1)}=r^{(k)}-<v^{(k+1)},r^{(k)}>v^{(k+1)}$\\
+\>$k=k+1$ \\
+{\tt end while}
+\end{tabbing}  
+Here the inner product and norm are defined by $<v,r>=\overline v \cdot r$ 
+and $\Vert v \Vert = <v,v>^{1/2}$.
+The GCR iteration steps used to 
+update the approximation of $U$ are referred to as outer iterations, while the iteration steps
+of the preconditioning iterative method used for 
+solving the new search direction $s^{(k+1)}$ are referred to as 
+inner iterations.
+
+Here the GCR algorithm is also used as the inner iterative method.
+In connection with the inner iterations a special block-preconditioner is used. 
+The preconditioning is done by solving approximately the block-triangular
+system of the form 
+\begin{equation}\label{preconditioner}
+\left[ \begin{array}{cccc} A   & B^\ast & B^\ast & 0 \\
+                           0   & C   & D  & 0  \\
+                           0   & E   & G  &  H \\
+                           0   & 0   & 0  &  M \end{array}\right]
+\left[ \begin{array}{c} s_v \\ s_\tau \\ s_\phi \\ \psi \end{array}\right] =
+\left[ \begin{array}{c} r_v \\ r_\tau \\ r_\phi \\ r_\phi \end{array}\right],
+\end{equation}
+where $s_v$, $s_\tau$ and $s_\phi$ are update directions for the errors of
+$v$, $\tau$ and $\phi$. In addition, $\psi$ is an auxiliary unknown which has been 
+introduced so as to handle the boundary conditions of the preconditioner is a consistent
+way. In practice, an approximate solution of (\ref{preconditioner}) is constructed 
+by applying iterative methods to the systems of the type
+\begin{equation}\label{pressure-massmatrix-sys} 
+M \psi = r_\phi, 
+\end{equation}
+\begin{equation}\label{schur-sys}    
+ \left[ \begin{array}{cc} C   & D   \\
+                            E   & G  \end{array}\right]
+\left[ \begin{array}{c} s_\tau \\ s_\phi \end{array}\right] =
+\left[ \begin{array}{c} r_\tau \\ \hat r_\phi \end{array}\right] 
+\end{equation}
+and
+\begin{equation}\label{velo-sys} 
+A s_v  = \hat r_v, 
+\end{equation}
+where $ \hat r_\phi$ and $\hat r_v$ are modified right-hand sides 
+the computation of which requires the evaluation of certain matrix-vector products.
+The special solver discussed hence requires that iterations are performed
+on three levels. 
+
+One of the key ideas in the nested application of the GCR algorithm is
+that the outer iteration can be made rapidly convergent. Consequently the optimality of the
+outer iteration need not be sacrificed by using such techniques as restarting or 
+truncation. 
+A few inner iterations are usually enough to produce a useful reduction 
+in the outer iteration residual. Therefore the maximum number of iterations 
+the inner iterative method may take need not be large. 
+We have found that limiting the number of 
+inner iterations by taking $m=5$ (this is the default value) or $m=10$
+leads often to an efficient method.
+In addition to specifying the maximum number of inner iterations, 
+the user can control the residual reduction in the outer iteration
+process by specifying the error tolerance $\delta_{\mathrm{inner}}$ 
+so that the inner GCR iteration is stopped if  
+\begin{equation}\label{inner_stopping_criterion}
+\Vert r^{(k)}-K\hat{s}^{(k+1)}\Vert < \delta_{\mathrm{inner}} \Vert r^{(k)} \Vert,
+\end{equation}
+where $\hat{s}^{(k+1)}$ is the approximation to ${s}^{(k+1)}$.
+The default value of $\delta_{\mathrm{inner}}$ is $0.1$.
+
+Ideally a mild stopping criterion should be used in the solution of the linear 
+systems of the type (\ref{pressure-massmatrix-sys})--(\ref{velo-sys}) which arise in the 
+block-preconditioning of the inner iteration. 
+The iterative solution of (\ref{pressure-massmatrix-sys}) being a cheap operation,
+the overall cost of the block-preconditioning is essentially determined
+by the solution of the systems of the type (\ref{schur-sys}) and (\ref{velo-sys}).
+These systems are solved using the preconditioned BiCGStab(l) method.
+In this connection the Jacobi and incomplete LU factorization 
+preconditioners can be applied. 
+
+
+
+
+
+\section{Utilities}
+
+The dissipative acoustics solver may be used in resolving the
+acoustic impedance of a system. The value of the impedance 
+defined by 
+\begin{equation}
+z_i = \frac{\int_{S_i} p~dS}{\int_{S_i} \vec{v}\cdot(-{\vec{n}})~dS}
+\end{equation} 
+may automatically be calculated for a given boundary $S_i$. Here
+this impedance will be referred to as the specific acoustic impedance of
+the surface ($S_i$).
+
+%The value of specific acoustic
+%impedance $z_i$ may automatically be calculated for given
+%boundaries. The specific acoustic impedance is defined by
+%\begin{equation}
+%z_i = \frac{\int_{S_i} p~dS}{\int_{S_i} \vec{v}\cdot{\vec{n}}~dS}.
+%\end{equation} 
+%The normal vector $\vec{n}$ in this case is the inner unit normal
+%vector of surface $S_i$. 
+
+The acoustic impedance is divided into two parts, a part in phase with
+velocity and a part out of phase with velocity. The value of the impedance
+$z_i$ is meaningful only when the velocity on the input boundary is
+considered. It is though possible to calculate the response over an other
+boundary $S_j$ and to compare it to the input velocity, i.e.\ one 
+may compute
+\begin{equation}
+z_{ij} = \frac{\int_{S_j} p~dS}{\int_{S_i} \vec{v}\cdot(-{\vec{n}})~dS}.
+\end{equation}
+This impedance is here called the cross specific acoustic impedance. 
+
+
+
+%\section{Examples}
+
+%The reader is referred to Elmer Tutorials for illustrative examples 
+%showing also how to write Elmer Solver input data.
+
+\section{Keywords}
+
+The following keywords are particularly related to the acoustics solver. 
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Angular Frequency}{Real} 
+This keyword is used to declare the angular frequency. Alternatively one
+may define the frequency by using the {\tt Frequency} keyword.
+
+\sifitem{Frequency}{Real} 
+This keyword is used to declare the frequency. Alternatively one
+may define the angular frequency by using the {\tt Angular Frequency} keyword.
+
+\sifitem{Simulation Type}{String} 
+The value of this keyword should be either {\tt Steady State} or {\tt Scanning}.
+The value {\tt Scanning} may be used to obtain results for several frequencies
+by using a single sif-file.
+
+\sifitem{Coordinate System}{String} 
+The coordinate system must be set to be one of the following options:
+{\tt Cartesian 2D}, {\tt Cartesian 3D} or
+{\tt Axi Symmetric}. 
+\sifend
+
+%\sifitemnt{Equation}{eq-id} 
+%
+%To include the acoustic equations in the set of the
+%equations to be solved the following declaration is needed in Equation
+%section: 
+%\sifbegin
+%\sifitem{Acoustic Equations}{Logical True} 
+%\sifend
+%This declaration is not needed if one uses the {\tt Active Solvers} keyword
+%for defining the equation set which is to be solved.
+
+
+\sifitemnt{Solver}{solver-id}
+
+The following keywords may be used in the solver section that contains
+solver parameters for the acoustics solver.
+
+%{\tt Equation = String ''Acoustic Equations''}
+
+
+  
+\sifbegin
+
+%\sifitem{Equation}{String Acoustic Equations.}
+
+\sifitem{Equation}{String}
+This keyword can be used to give a name for the discrete acoustic equations
+
+\sifitem{Procedure}{File Acoustics AcousticsSolver} 
+This keyword is used to give the Elmer solver the place where to search for 
+the acoustics solver. 
+
+\sifitem{Variable}{String Flow}
+The name {\tt Flow} is used for the solution of the acoustics equations
+consisting of the amplitudes of the disturbances of the velocity, temperature 
+and pressure from the equilibrium state (note that the disturbance of the 
+density is not computed explicitly).
+The acoustics solver uses a convention that if $dim$ is the coordinate system 
+dimension then the components $1,...,2 \times dim$ of {\tt Flow} give 
+the real and imaginary parts of velocities ({\tt Flow.1} and {\tt Flow.2}
+are the real and imaginary parts of the first velocity component, etc.). 
+The temperature and pressure
+solutions come after the velocity solution.
+
+
+\sifitem{Variable Dofs}{Integer}
+The value of this keyword should equal to $2 \times (dim+2)$ where
+$dim$ is the coordinate system dimension.
+ 
+\sifitem{Element}{String}
+The use of standard finite elements in the approximation of the acoustic
+equations is likely to lead to an unstable method. The finite element formulation
+can be stabilised by using additional bubble finite element functions in
+the approximation of velocities. If this keyword is given the value {\tt p:1 b:n}, 
+with $n$ an integer, then $n$ additional bubble functions contained in the $p$-element library
+are used in the approximation of each velocity component. 
+
+\sifitem{Bubbles in Global System}{Logical}
+This keyword should be given the value {\tt False}, so that the additional
+bubble basis functions needed for the stability are eliminated via the static 
+condensation.
+
+
+%An alternative bubble basis can be employed if {\tt Mini Bubbles} keyword is used 
+%or bubble shape functions contained in the $p$-element library are utilized.
+
+%\sifitem{Mini Bubbles}{Logical}
+%If this keyword is given the value {\tt True}, 
+%then the stabilisation is done by introducing only one bubble function 
+%per each velocity component. See also {\tt Bubbles} keyword.
+
+\sifitem{Utilize Previous Solution}{Logical}
+If a single sif-file is used to compute the solutions for several
+frequencies, then the previous solution can be used as an initial
+guess for the next iterative solution. This can be done by giving the
+value {\tt True} for this keyword.
+\sifend
+
+
+\sifitemnt{Material}{material-id}
+\sifbegin
+\sifitem{Specific Heat}{Real} 
+This keyword is used to define the specific heat (per unit mass) at constant 
+volume.
+
+\sifitem{Specific Heat Ratio}{Real} 
+This keyword is used to define the ratio of the specific heats at constant 
+pressure and constant volume.
+
+\sifitem{Equilibrium Density}{Real} 
+This keyword is used to declare the density at the equilibrium state.
+
+\sifitem{Equilibrium Temperature}{Real} 
+This keyword is used to declare the absolute temperature at the equilibrium 
+state.
+
+\sifitem{Heat Conductivity}{Real} 
+This keyword is used to define the value of the heat conductivity.
+
+\sifitem{Viscosity}{Real} 
+This keyword is used to define the value of the viscosity $\mu$.
+
+\sifitem{Bulk Viscosity}{Real} 
+The material parameter $\lambda$ is determined by giving the bulk viscosity
+$\kappa^\prime$ defined by $\kappa^\prime=\lambda + 2/3\mu$. 
+If the value of this keyword is not 
+given, the Stokes condition is assumed, i.e.\ the value of $\lambda$ is
+determined by the condition $\kappa^\prime=0$.
+
+\sifitem{Re Heat Source}{Real}
+This keyword is used to define the real part of the heat source (per unit 
+mass).
+
+\sifitem{Im Heat Source}{Real}
+This keyword is used to define the imaginary part of the heat source (per unit 
+mass).
+
+\sifitem{Re Body Force i}{Real} 
+This keyword is used to define the real part of the i's component of the body 
+force vector (per unit mass).
+
+\sifitem{Im Body Force i}{Real} 
+This keyword is used to define the imaginary part of the i's component of the 
+body force vector (per unit mass). 
+\sifend
+
+
+\sifitemnt{Boundary Condition}{bc-id}
+\sifbegin
+\sifitem{Re Velocity i}{Real}  
+This keyword is used to prescribe the real part of the i's component of 
+the velocity vector.
+
+\sifitem{Im Velocity i}{Real}  
+This keyword is used to prescribe the imaginary part of the i's component of 
+the velocity vector.
+
+\sifitem{Re Temperature}{Real}  
+This keyword is used to prescribe the real part of the amplitude of 
+the disturbance of temperature.
+
+\sifitem{Im Temperature}{Real}  
+This keyword is used to prescribe the imaginary part of the amplitude of
+the disturbance of temperature.
+
+\sifitem{Re Surface Traction i}{Real}  
+This keyword is used to define the real part of the i's component of 
+the surface force vector.
+
+\sifitem{Im Surface Traction i}{Real}  
+This keyword is used to define the imaginary part of the i's component of 
+the surface force vector.
+
+\sifitem{Re Specific Acoustic Impedance}{Real}
+This keyword is used to define the real part of the ratio of the normal
+component of the surface force vector   
+to the normal component of the velocity vector at a point on the boundary.
+
+\sifitem{Im Specific Acoustic Impedance}{Real}
+This keyword is used to define the imaginary part of the ratio of the normal
+component of the surface force vector 
+to the normal component of the velocity vector at a point on the boundary.
+
+\sifitem{Re Specific Thermal Impedance}{Real}
+This keyword is used to define the real part of the ratio of the normal derivative
+of temperature 
+to the disturbance of the temperature at a point on the boundary.
+
+\sifitem{Im Specific Thermal Impedance}{Real}
+This keyword is used to define the imaginary part of the ratio of the normal derivative 
+of temperature to the disturbance of the temperature at a point on the boundary.
+
+\sifitem{Slip Boundary}{Logical}
+The value of this keyword should be set to be {\tt True} if slip boundary 
+conditions were given.
+
+\sifitem{Momentum Accommodation Coefficient}{Real} 
+This keyword is used to define the momentum accommodation coefficient 
+$c_\sigma$. 
+
+\sifitem{Energy Accommodation Coefficient}{Real} 
+This keyword is used to define the energy accommodation coefficient 
+$c_T$. 
+
+\sifitem{Re Reference Wall Velocity i}{Real}
+This keyword is used to prescribe the real part of the i's component of
+the reference wall velocity.
+
+\sifitem{Im Reference Wall Velocity i}{Real}
+This keyword is used to prescribe the imaginary part of the i's component 
+of the reference wall velocity.
+
+\sifitem{Reference Wall Temperature}{Real}
+This keyword is used to define the reference wall temperature.
+
+\sifitem{Calculate Acoustic Impedance}{Logical}
+This keyword is used to define the boundary for which the specific acoustic
+impedance $z_i$ is calculated. 
+
+\sifitem{Impedance Target Boundary}{Logical}
+When calculating the cross impedance $z_{ij}$, this keyword defines the
+boundary $S_j$. The input velocity boundary ($S_i$) is defined 
+using the {\tt Calculate Acoustic Impedance} keyword.
+
+\sifend 
+\sifend
+
+The following keywords are related to the use of block preconditioning and
+may be given in the Solver section.
+
+\sifbegin
+\sifitemnt{Solver}{solver-id}
+\sifbegin
+\sifitem{Block Preconditioning}{Logical} 
+The value of this keyword should be set to be {\tt True} to enable the
+use of block preconditioning. 
+
+\sifitem{Max Outer Iterations}{Integer}
+The value of this keyword defines the maximum number of outer iterations. 
+
+\sifitem{Max Inner GCR Iterations}{Integer}
+This keyword is used to define the value of the parameter $m$, i.e.\ the
+maximum number of inner iterations. The default value is 5.
+
+\sifitem{Ratio of Convergence Tolerances}{Real}
+This keyword is used to define the stopping criterion for
+the outer iteration. The outer iteration is stopped when
+\[ \Vert F-KU^{(k)} \Vert_\infty < (\varepsilon_r \times \varepsilon) 
+(\Vert K \Vert_\infty \Vert U^{(k)} \Vert_\infty +
+   \Vert F \Vert_\infty ). \]
+Here $\varepsilon_r$ is defined using this keyword and
+$\varepsilon$ is the value of the {\tt Linear System Convergence Tolerance} keyword.
+Having $\varepsilon_r \ll 1$ is desirable.
+
+\sifitem{Residual Reduction Ratio}{Real}
+This keyword is used to define the value of the parameter $\delta_{\mathrm{inner}}$
+in the stopping criterion (\ref{inner_stopping_criterion}).
+The default value is 0.1. 
+
+\sifitem{Linear System Convergence Tolerance}{Real}
+In connection with the block-preconditioning 
+the keyword {\tt Linear System Convergence Tolerance} defines 
+the stopping criterion used in connection with the iterative solution of (\ref{schur-sys})
+and (\ref{velo-sys}). In this connection the stopping criterion of the type
+\[ \Vert \hat r_v^{(k)}-As_v^{(k)}\Vert < \varepsilon \Vert \hat r_v^{(k)} \Vert \]
+is used. Here $\varepsilon$ is the value of this keyword.
+It is noted that the solution accuracy of (\ref{pressure-massmatrix-sys}) 
+need not be specified by the user.
+
+\sifitem{Velocity Convergence Tolerance}{Real}
+The systems (\ref{schur-sys})
+and (\ref{velo-sys}) may solved with different degrees of accuracy.
+Instead of using the {\tt Linear System Convergence Tolerance} keyword
+one may specify the solution accuracy for (\ref{velo-sys}) by using this keyword.
+
+\sifitem{Schur Complement Convergence Tolerance}{Real}
+The systems (\ref{schur-sys})
+and (\ref{velo-sys}) may solved with different degrees of accuracy.
+Instead of using the {\tt Linear System Convergence Tolerance} keyword
+one may specify the solution accuracy for (\ref{schur-sys}) by using this keyword.
+
+\sifitem{Linear System Max Iterations}{Integer}
+In connection with the block-preconditioning 
+the {\tt Linear System Max Iterations} keyword is used for defining 
+the maximum number of iteration steps which can be taken in the iterative solution
+of (\ref{pressure-massmatrix-sys})--(\ref{velo-sys}).
+
+
+%\sifitem{Max Outer GCR Cycles}{Integer}
+
+
+\sifitem{Velocity Assembly}{Logical}
+The coefficient matrix $A$ in (\ref{velo-sys}) corresponds to the (1,1) block
+of the coefficient matrix $K$. As the elements of $A$ can be extracted
+from $K$, the assembly of $A$ can be avoided if a diagonal preconditioning 
+is used in the iterative solution of (\ref{velo-sys}). 
+If an incomplete factorization preconditioner is used, 
+the matrix $A$ is assembled explicitly.
+In this case the value {\tt True} must be given for this keyword.
+
+\sifitem{ILU Order for Schur Complement}{Integer}
+The value of this keyword defines 
+the fill level for the incomplete LU factorization preconditioner that 
+is applied in the iterative solution of the linear systems of the 
+type (\ref{schur-sys}).   
+
+\sifitem{ILU Order for Velocities}{Integer}
+The value of this keyword defines 
+the fill level for the incomplete LU factorization preconditioner that 
+is applied in the iterative solution of the linear systems of the type  
+(\ref{velo-sys}). If this keyword is not given, then a diagonal
+preconditioning is used. This keyword has an effect only when 
+the {\tt Velocity Assembly} keyword is given the value {\tt True}. 
+
+\sifend
+\sifend
+
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

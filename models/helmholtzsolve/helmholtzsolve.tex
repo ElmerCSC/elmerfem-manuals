@@ -1,0 +1,213 @@
+\Chapter{The Helmholtz Model}
+
+\modinfo{Module name}{HelmholtzSolve}
+\modinfo{Module subroutines}{\Idx{HelmholtzSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Mikko Lyly, Mika Malinen, Peter R{\aa}back}
+\modinfo{Document authors}{Juha Ruokolainen, Peter R{\aa}back}
+%\modindo{Document created}{30.3.2006}
+%\modindo{Document edited}{30.6.2011}
+
+\section{Introduction}
+
+This module solves the Helmholtz equation, which is the Fourier transform
+of the wave equation. In addition to the basic equation the solver may take into consideration 
+variable density, background convections field, simple damping and special boundary conditions
+to interface with other time-harmonic solvers.
+
+\section{Theory}
+
+For example, sound propagation in air is fairly well described by the
+wave equation
+\begin{equation}
+\frac{1}{c^2}\frac{\partial^2 p}{\partial t^2} - \nabla^2p  = 0,
+\end{equation}
+where $c$ is the sound speed.
+When linear, the equation may be written in frequency space to give the Helmholtz equation
+\begin{equation}
+-k^2 P - \nabla^2P  = 0,
+\end{equation}
+where $k=\omega/c$ gives the wave number in terms of the angular frequency $\omega$.
+The instantaneous pressure may then be computed
+from the complex-valued field $P$ as
+\begin{equation}
+p(t) = \Re(P e^{i\omega t}) = \Re(P)\cos(\omega t) - \Im(P)\sin(\omega t),
+\end{equation}
+where $i=\sqrt{-1}$ is the imaginary unit.
+
+In Elmer the equation has an added term which is proportional
+to the first time derivative of the field, whereupon the equation becomes
+\begin{equation}
+-(k^2 - ikD)P - \nabla^2P  = 0,
+\label{eq-sdamp}
+\end{equation}
+where $D$ is the damping factor. In order to construct special preconditioners for
+iterative linear solvers, the discretization of the original Helmholtz problem
+with a complex shift may be used in the preconditioning. If we consider the case $D=0$,
+the shifted equation is given by
+\begin{equation}
+-k^2 (1-\eta) P - \nabla^2P  = 0,
+\end{equation}
+where $\eta$ is the complex-valued shift parameter. Usually $\eta$ is taken to be imaginary,
+i.e.\ the real part of $\eta$ is then zero. This approach is motivated by the fact
+that the shifted problem is easier to solve iteratively when $\eta$ is sufficiently large. 
+
+
+\subsection{Boundary Conditions}
+
+The usual boundary condition for the Helmholtz equation is to
+give the flux on the boundary:
+\begin{equation}
+\nabla P\cdot\Vec{n} = g.
+\end{equation}
+Dirichlet boundary conditions may also be set.
+The Sommerfeldt or far-field boundary condition is written as
+\begin{equation}\label{Sommerfeldt-bc}
+\nabla P\cdot\Vec{n} + \frac{i\omega}{Z}P = 0,
+\end{equation}
+where the complex-valued quantity $Z$ may be defined by the user.
+It is noted that incoming and outgoing waves may be approximated by
+setting $Z=-c$ and $Z=c$, respectively.
+
+A special kind of flux condition is expressed in terms of a given
+velocity field that is the time-harmonic solution of a flow
+or structure equation. When the velocity field $\vec{v}$ is given, then the flux
+is obtained from
+\begin{equation}
+  g = - i \omega \rho \vec{v} \cdot \vec{n},
+\end{equation}
+where $\rho$ is the fluid density. If a time-harmonic displacement is given instead,
+a further multiplication with the term $i\omega$ appears in the equation. 
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+
+\sifitem{Simulation}{}
+This section gives values to parameters concerning the simulation
+as whole.
+\sifbegin
+\sifitem{Frequency}{Real}
+Give the simulation frequency in units of $1/\mathrm{s}$.
+Alternatively use the {\tt Angular Frequency} keyword.
+\sifitem{Angular Frequency}{Real}
+Give the simulation frequency in units of $1/\mathrm{rad}$.
+Alternatively use the {\tt Frequency} keyword.
+\sifend
+
+\sifitem{Solver}{solver id} 
+Note that all the keywords related to linear solver (starting
+with {\tt Linear System})
+may be used in this solver as well.  They are defined elsewhere. 
+Note also that for the Helmholtz equation {\tt ILUT} preconditioning
+works well.
+
+\sifbegin
+\sifitem{Equation}{String [Helmholtz]} 
+The name of the equation.
+\sifitem{Procedure}{File ["HelmholtzSolve"\ "HelmholtzSolver"]}
+This keyword is used to give the Elmer solver the place where
+to search for the Helmholtz equation solver.
+\sifitem{Variable}{String [Pressure]}
+Give a name to the field variable.
+\sifitem{Variable DOFs}{Integer [2]}
+This keyword must be present and {\it must} be set to the value $2$.
+\sifitem{Bubbles}{Logical}
+If set to {\tt True}, this keyword activates the bubble stabilization.
+\sifitem{Linear System Preconditioning Damp Coefficient}{Real} The real
+part of the shift $\eta$.
+\sifitem{Linear System Preconditioning Damp Coefficient Im}{Real} The imaginary
+ part of the shift $\eta$.
+% Use Density is obsolete!
+%\sifitem{Use Density}{Logical}
+%Historically the solver was able to solve only cases with constant density when it may be eliminated.
+%If the density is however not constant, this flag must be set \texttt{True}. 
+\sifitem{Velocity Variable Name}{String}
+If there is a \texttt{Flow Interface}, then the name of the time-harmonic velocity variable may be specified.
+The default is \texttt{Flow}. Note that a normal real-valued velocity field is not suitable.
+\sifitem{Displacement Variable Name}{String}
+If there is a \texttt{Structure Interface}, then the name of the time-harmonic displacement variable may be specified.
+The default is \texttt{Displacement}. Note that a normal real-valued displacement field is not suitable,
+whereas a complex-valued eigenmode is.
+\sifitem{Displacement Variable Eigenmode}{Integer}
+If an eigenmode is used for the interface, this keyword is used to specify the number of the mode.
+\sifitem{Displacement Variable Frequency}{Logical}
+If an eigenmode is used for the interface, this keyword may be used to choose the frequency to be the 
+frequency of the computed eigenmode.
+\sifend
+
+%\sifitem{Equation}{eq id}
+%The equation section is used to define a set of equations for a body or set of bodies:
+%\sifbegin
+%\sifitem{Helmholtz}{Logical} If set to {\tt True}, solve the Helmholtz equation,
+%the name of the variable must match the {\tt Equation} setting in the {\tt Solver} section.
+%Alternatively use the \texttt{Active Solvers} keyword.
+%\sifend
+
+
+%\sifitem{Initial Condition}{ic id} 
+%The initial condition section may be used to set initial values for the field
+%variables. The following variables are active:
+%\sifbegin
+%\sifitem{Pressure i}{Real} 
+%For each the real and imaginary parts of the solved field {\tt i}$=1,2$.
+%\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following material parameters may be set for the Helmholtz equation.
+\sifbegin
+\sifitem{Sound Speed}{Real} 
+This keyword is used to give the speed of sound.
+\sifitem{Sound Damping}{Real} 
+This keyword is used to give the value of the damping factor $D$ in
+equation (\ref{eq-sdamp}).
+\sifitem{Density}{Real}
+The density of the material must always be given so that the solver can be
+coupled with other time-harmonic solvers (although in basic cases the solution
+may not depend on the value of this keyword).
+\sifitem{Convection Velocity i}{Real}
+If the pressure field is convected by a background velocity field (as in the Doppler effect), then
+this keyword is used to give the velocity field.
+\sifend
+
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Pressure Source i}{Real}
+The real ($i=1$) and imaginary ($i=2$) parts of a source per unit volume. The use of this is infrequent.
+\sifend
+
+\sifitem{Boundary Condition}{bc id}
+The boundary condition section holds the parameter values for various
+boundary condition types. Those related to the Helmholtz equation
+are
+\sifbegin
+\sifitem{Pressure i}{Real} 
+This defines a Dirichlet boundary condition
+for the real and imaginary parts of the solver variable, which is here assumed to have the name {\tt Pressure}.
+The values {\tt i}$=1,2$ correspond to the real and 
+imaginary parts of the field.
+\sifitem{Wave Flux i}{Real}
+The real and imaginary parts of the boundary flux, with
+the values {\tt i}$=1,2$ corresponding to the real and 
+imaginary parts of the flux.
+\sifitem{Wave Impedance i}{Real}
+This keyword may be used to define the real and imaginary parts of
+the quantity $Z$ in (\ref{Sommerfeldt-bc}).
+Here the values {\tt i}$=1,2$ correspond to the real and 
+imaginary parts of $Z$.
+\sifitem{Plane Wave BC}{Logical} Automatically sets the boundary condition
+for outgoing plane waves if set \texttt{True}.
+\sifitem{Flow Interface}{Logical}
+Use a time-harmonic velocity field to set the flux.
+\sifitem{Structure Interface}{Logical}
+Use a time-harmonic displacement field to set the flux.
+\sifend
+\sifend
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}

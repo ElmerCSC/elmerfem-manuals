@@ -1,0 +1,173 @@
+\chapter{Advection-Reaction Equation}
+% AdvectionReactionSolver
+\noindent
+\modinfo{Module name}{AdvectionReaction}
+\modinfo{Module subroutines}{\Idx{AdvectionReactionSolver}}
+\modinfo{Module authors}{Mikko Lyly, Juha Ruokolainen, Thomas Zwinger}
+\modinfo{Document authors}{Thomas Zwinger}
+%\modindo{Document edited}{March 3rd 2009}
+
+\section{Introduction}
+
+Advection-reaction equation describes the transport of a passive scalar quantity,
+ $c$,  by a fluid. The advected quantity is assumed not to have an 
+effect on the velocity field. Besides a reaction rate, advection-reaction equation 
+may have sources or sinks. If no reaction rate and source are given, this equation 
+may be used to trace passive scalars through a given flow-field. If a constant
+source of unity value is given, the equation also may be used to evaluate the
+time a passive tracer has remained in the flow field.
+
+\section{Theory}
+
+\subsection{Governing Equations}
+
+The advective transport of a scalar $c$ can be written as 
+\begin{equation}\label{advectionreaction}
+ \frac{\partial c}{\partial t}+ \vec v\cdot\nabla c + \Gamma c = S,
+\end{equation}
+where $\vec v$ is the advection velocity, $\Gamma$ is the \Idx{reaction rate}
+and $S$ is a source/sink, depending on the sign. 
+
+Due to the absence of any diffusion, (\ref{advectionreaction}) has to be solved applying the \Idx{Discontinuous Galerkin} (DG) method. Elmer implements the particular method as presented in \cite{brezzi_etal_04}. In order to evaluated jumps across partition boundaries in parallel computations, DG requires the utilization of halo-elements for domain decomposition (see ElmerGrid manual for details).
+
+\subsection{Limiters}
+If the scalar has a lower, $c_{\mathrm{min}} \le c$  and/or an upper limit $c \le c_{\mathrm{max}}$ limit (where the limit can be also a function of another variable), the variational form of (\ref{advectionreaction}) becomes a variational inequality.  In order to obtain a  consistent solution a method using Dirichlet constraints within the domain is applied. The exact procedure is the following:
+\begin{enumerate}
+\item construct the linear system: $\Matr{A}\Matr{c} = \Matr{S}$, with the system matrix $\Matr{A}$ and the solution vector $\Matr{c}$ on the left-hand side and the force vector $\Matr{S}$ on the right-hand side
+\item set nodes as \textit{active} if the constraint is violated
+\item for \textit{active} nodes the matrix and force vector are manipulated such that effectively a Dirichlet condition $c = c_{\text{max/min}}$ is applied
+\item the manipulated system is solved: $\Matr{\tilde{A}}\Matr{\tilde{c}} = \Matr{\tilde{S}}$
+\item a residual is obtained from the un-manipulated system: $\Matr{R}=\Matr{A}\Matr{\tilde{c}} - \Matr{S}$
+\item an \textit{active} node is reset if the residual is $R<0$ (for lower limit) and $R>0$ (for upper limit)
+\end{enumerate}
+The whole algorithm is iterated (within the non-linear iteration loop) until the limit given in \texttt{Nonlinear System Convergence Tolerance} is reached. In the converged solution the residual represents the needed accumulation/volume flux (on matrix level, hence not in physical units) needed in order to obtain the limited solution. Consequently, the system not necessarily is volume conserving if the Dirichlet method is applied.
+
+\subsection{Boundary Conditions}
+
+At boundaries, a \Idx{Dirichlet boundary condition} reads as
+\begin{equation}
+c=c_{b}.
+\end{equation}
+By nature of the applied DG method, the condition above only applies at \Idx{inflow boundaries}, i.e., if 
+\begin{equation}
+\vec{v} \cdot \vec{n}_{b} < 0,
+\end{equation}
+where $ \vec{n}_{b}$ is the outwards facing surface normal of the boundary.
+
+On the boundaries where no boundary condition is specified, the
+boundary condition $c=0$ is applied upon inflow. 
+
+
+
+
+\section{Keywords} 
+
+\sifbegin
+\sifitem{Simulation}{}
+The simulation section gives the case control data:
+\sifbegin
+\sifitem{Simulation Type}{String} Advection-reaction equation may be either 
+{\tt Transient} or {\tt Steady State}.
+\sifitem{Coordinate System}{String} Defines the coordinate system to be used, one of:
+{\tt Cartesian 1D}, {\tt Cartesian 2D},~~ {\tt Cartesian 3D},~~ {\tt Polar 2D},~~
+ {\tt Polar 3D},~~ {\tt Cy\-lin\-dric},~~ {\tt Cylindric Symmetric}
+~~and~~ {\tt Axi Symmetric}.
+\sifitem{Timestepping Method}{String} 
+Possible values of this parameter are {\tt Newmark} (an additional
+parameter {\tt Newmark Beta} must be given), {\tt BDF} ({\tt BDF Order} must be given). Also as a
+shortcut to {\tt Newmark}-method with values of {\tt Beta=0.0,0.5, 1.0} the keywords 
+{\tt Explicit Euler}, {\tt Crank-Nicolson}, and {\tt Implicit Euler} may be given respectively.
+The recommended choice for the first order time integration is the BDF method of order 2.
+\sifitem{BDF Order}{Integer}
+Value may range from 1 to 5.
+\sifitem{Newmark Beta}{Real} Value in range from 0.0 to 1.0. The value 0.0 equals to
+the explicit Euler integration method and the value 1.0 equals to the implicit Euler method. 
+\sifend
+
+\sifitem{Solver}{solver id}
+The solver section defines equation solver control variables. Most of the possible
+keywords -- related to linear algebra, for example -- are common for all the solvers and are 
+explained elsewhere.
+\sifbegin
+\sifitem{Equation}{String \texttt{Advection-Diffusion}}
+The name of the equation, it can be arbitrary but unique.
+\sifitem{Discontinuous Galerkin}{Logical} needs to be set to \texttt{True}. This is currently
+also enforced internally. 
+\sifitem{Variable}{String Variable\_name}
+The name of the variable, e.g., {\tt Tracer}.
+\sifitem{Procedure}{File "AdvectionReaction"\ "AdvectionReactionSolver"}
+The name of the file and subroutine.
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+The criterion to
+terminate the nonlinear iteration after the relative change of the norm of the field variable
+between two consecutive iterations $k$ is small enough
+$$
+ ||c_k-c_{k-1}|| < \epsilon ||c_k||,
+$$
+where $\epsilon$ is the value given with this keyword.
+\sifitem{Nonlinear System Max Iterations}{Integer}
+The maximum number of nonlinear iterations the solver is allowed to do.
+\sifitem{Steady State Convergence Tolerance}{Real}
+With this keyword a equation specific steady state or coupled system
+convergence tolerance is given.
+All the active equation solvers must meet their own tolerances for their
+variable $c$ before the  whole system is deemed converged.
+The tolerance criterion is:
+$$
+ ||c_i-c_{i-1}|| < \epsilon ||c_i||,
+$$
+where $\epsilon$ is the value given with this keyword. 
+\sifitem{Limit Solution}{Logical} Assumes the variational inequality method to apply, if set to \texttt{true}. 
+\sifitem{Compute Nodal Average}{Logical} The user may choose to average the Discontinuous Galerkin
+field to nodes. This was historically needed to be able to visualize the fields using
+\texttt{ElmerPost} but \texttt{Paraview} can also handle cell fields. If this flag is set on
+then \texttt{Varname\_nodal} is the name used for the resulting field.
+\sifend
+
+\sifitem{Equation}{eq id}
+The equation section is used to define a set of equations for a body or set of bodies.
+\sifbegin
+\sifitem{Convection}{String}
+The type of convection to be used
+in the advection-reaction equation, one of: {\tt None}, {\tt Computed}, {\tt Constant}.
+\sifend
+
+\sifitem{Body Forces}{bf id} 
+The body force section may be used to give additional force terms for the equations.
+The following keyword is recognized by the solver:
+\sifbegin
+\sifitem{Variable\_name Source}{Real} defines the volumetric source for variable $c$
+\sifend
+
+
+\sifitem{Initial Condition}{ic id}
+The initial condition section may be used to set initial values for the
+scalar $c$.
+\sifbegin
+\sifitemnt{Variable\_name}{Real}
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. The
+following material parameters may be effective when advection-diffusion
+equation is solved.
+\sifbegin
+\sifitem{Convection Velocity i}{Real} 
+Convection velocity {\tt i}$=1,2,3$ for the constant convection model.
+\sifitem{Variable\_name Upper Limit}{Real} The upper limit, $c_{\mathrm{max}}$, for variable \texttt{Variable\_name}. Only used if keyword \texttt{Limit Solution} for the solver is set to \texttt{true}
+\sifitem{Variable\_name Lower Limit}{Real} The upper limit, $c_{\mathrm{min}}$, for variable \texttt{Variable\_name}. Only used if keyword \texttt{Limit Solution} for the solver is set to \texttt{true}
+\sifitem{Variable\_name Gamma}{Real} defines the reaction rate, $\Gamma$
+\sifend
+
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitemnt{Variable\_name}{Real} sets the value for $c$ at inflow boundaries
+\sifend
+\sifend
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}

@@ -1,0 +1,287 @@
+\Chapter{Magnetoquasistatic approximation for axial symmetry}
+\noindent
+\modinfo{Module name}{StatMagSolve}
+\modinfo{Module subroutines}{\Idx{StatMagSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Juha Ruokolainen, Ville Savolainen, Jussi Heikonen, Peter R{\aa}back, Antti Pursula}
+\modinfo{Document authors}{Ville Savolainen, Peter R{\aa}back, Antti Pursula, Mika Malinen}
+%\modindo{Document created}{29.6.2006}
+%\modindo{Document edited}{30.5.2013}
+
+\section{Introduction}
+
+Note: This solver is obsolete!
+
+
+Maxwell's equations may generally be expressed by employing
+a scalar potential and a vector potential. The magnetic flux density is then
+the curl of the vector potential. In some cases the effect of the scalar potential vanishes
+and the system is fully described by the vector potential. These
+cases include magnetostatics\index{magnetostatics} problems where time-independent magnetic
+fields may be created by electromagnets with given current
+distributions or permanent ferromagnets. The solver considered here allows the first option,
+with non-homogeneous and non-linear magnetic materials. 
+%Time-harmonic induction at low frequencies may also be considered.
+
+
+The scalar potential may also be ignored in two-dimensional magnetoquasistatic
+cases when the current density acts in a direction orthogonal to the plane considered. 
+Then eddy current effects relating to a sinusoidal evolution of the current density 
+may also be considered at low frequencies. If there are no conductors in the system,
+this approximation reduces to the equations of magnetostatics.
+
+
+
+%Magnetostatics\index{magnetostatics} describes the time-independent magnetic
+%fields. The magnetic field 
+
+%In some cases the current density varies sinusoidally with time.
+%If the field varies slowly and there are no conductors in the system
+%the problem is described with the stationary model. However, in conductors the
+%magnetic field results in additional currents that make the equation
+%complex.
+
+This solver was historically developed for the axially symmetric cases
+and it should only be used in those. For handling problems in orthogonal Cartesian coordinates,
+see the modules \texttt{MagnetoDynamics} and \texttt{MagnetoDynamics2D} for
+3-D and 2-D versions, respectively.
+
+
+\section{Theory}
+
+When there are no hard ferromagnets, a magnetostatics problem may be
+expressed using the magnetic vector potential $\vec{A}$ that gives the magnetic flux density as
+$\vec{B} = \nabla\times\vec{A}$. It is obtained directly
+using the Amp\`{e}re's law,
+% with the displacement current ignored, 
+so that
+\begin{equation}\label{Magnetostatics_with_vectorpot}
+\nabla \times \left(\frac{1}{\mu} \nabla \times \vec{A} \right) = \vec{\jmath}.
+\end{equation}
+Here $\mu$ is the magnetic permeability of the material. The equation may be
+non-linear through the magnetic permeability curve of a ferromagnetic material.
+%This solver simplified to a Poisson equation in case of 2D or axial symmetry. 
+The solver discussed is intended for handling the axially symmetric version of 
+(\ref{Magnetostatics_with_vectorpot}). 
+
+%The equation above may be solved either in axial symmetry or in three
+%dimensions. In 3D, a curl vector identity is used to transform the
+%equation into the form
+%\[
+%-\frac{1}{\mu} \nabla^2\vec{A} = \vec{\jmath},
+%\]
+%which is valid when $\mu$ is not a function of space
+%coordinates. Also, the vector potential $\vec{A}$ is {\em a priori}
+%assumed to satisfy the Coulomb gauge ($\nabla\cdot\vec{A}=0$).
+
+The axially symmetric version of (\ref{Magnetostatics_with_vectorpot}) may also employed to handle magnetoquasistatic
+problems where the effect of the displacement current is ignored.
+If there are conductors in the system, the current density is then written as 
+$\vec{\jmath} = \sigma \vec E + \vec{\jmath}_0$ where 
+$\sigma$ is the electric conductivity and the electric field $\vec{E}$ is given by
+\[
+  \vec{E} = -\Der{\vec{A}}{t}.
+\]
+In the time-harmonic case the source current density $\vec{\jmath}_0$ is considered to be
+$\vec{\jmath}_0(x,t) = \vec{\jmath}_0(x) e^{i \omega t}$,
+where $\omega=2\pi f$ is the angular frequency.
+Using a trial $\vec{A}(x,t)=\vec{A}_0(x) e^{i \omega t}$, we then obtain an equation
+for the amplitude:
+\[
+\nabla \times \left(\frac{1}{\mu} \nabla \times \vec{A}_0 \right) 
++ i \omega \sigma \vec{A}_0 = \vec{\jmath}_0.
+\]
+
+In the axially symmetric case, the magnetic flux density $\vec{B}$ has
+only $r$- and $z$-components, while the current density $\vec{\jmath}$ and the
+vector potential $\vec{A}$ have only $\phi$-components, so that the equation
+to be solved is
+\begin{equation}
+\nabla \times \left(\frac{1}{\mu} \nabla \times A_{\phi}\vec{e}_{\phi}\right)
++ i \omega \sigma A_{\phi}\vec{e}_{\phi} =j_{\phi}\vec{e}_{\phi}.\label{magnetostatic}
+\end{equation}
+The vector potential satisfies now automatically the Coulomb gauge.
+%The current density is given as a body force with the keyword {\tt Current
+%Density}. 
+After the solution the heat generation in the conductors
+may be computed from 
+\[
+  h = \frac{1}{2} \sigma \omega^2 | \vec{A}_0 |^2 .
+\]
+
+In contrast to the stationary case where
+$A_\phi$ is real and the equation has only one unknown,
+in the harmonic case the equation has two unknowns 
+--- the in-phase and the out-of-phase component of the vector potential. 
+The magnetic flux density may generally be calculated from the
+vector potential as a post-processing step. Both the vector potential and the magnetic flux density
+components are then provided. The variable names
+in the result file are {\tt magnetic vector potential} and {\tt magnetic flux
+density i}, with {\tt i=1} and {\tt i=2}.
+
+%This solver deals with steady-state and harmonic problems. However, the
+%problem may be solved nominally time-dependent. This merely means that it is
+%solved for a set of given current densities.
+
+\subsection{Boundary Conditions}
+
+For the magnetostatics equation one can apply either Dirichlet or homogeneous natural
+boundary conditions. In both cases, one must check that the computational
+domain is extended far enough to avoid numerical errors.
+
+The \Idx{Dirichlet boundary condition} for $A_\phi$ is
+\begin{equation}
+A_\phi = A_\phi^b.
+\end{equation}
+In practice, when the Dirichlet condition is used, one usually takes $A_\phi^b=0$.
+%The keyword for the Dirichlet boundary condition is
+%{\tt Magnetic Vector Potential}. 
+If a Dirichlet condition is not specified,
+the homogeneous natural boundary condition is used.
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Frequency}{Real} 
+Frequency $f$ if harmonic simulation is used.
+\sifitem{Angular Frequency}{Real} 
+Angular frequency $\omega=2\pi f$ if harmonic simulation is used, alternative to the previous one. 
+\sifend
+
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitemnt{Permeability of Vacuum}{Real [$4{\pi}10^{-7}$]}
+\sifend
+
+\sifitem{Solver}{solver id} 
+Note that all the keywords related to linear solver (starting with {\tt Linear System}) 
+may be used in this solver as well.
+They are defined elsewhere. 
+
+\sifbegin
+\sifitem{Equation}{String [Static Magnetic Field]} 
+The name of the equation.
+\sifitem{Variable}{String [Aphi]}
+The name of the variable.
+\sifitem{Variable Dofs}{Integer} 
+Number of dofs in the field, this should be one for the steady-state case and two for time-harmonic analysis.
+%, and three for 3D simulations.  
+\sifitem{Procedure}{File ["StatMagSolve"\ "StatMagSolver"]}
+The name of the file and subroutine.
+\sifitem{Harmonic Simulation}{Logical} 
+Assume time-harmonic simulation. 
+\sifitem{Calculate Magnetic Flux}{Logical [True]}
+By this flag the computation of the magnetic flux is activated.
+The default is \texttt{False}.
+\sifitem{Calculate Magnetic Flux Abs}{Logical [True]}
+Sometimes it is useful to have the absolute magnetic flux available for nonlinear
+material laws. Then this flag can be turned on.
+The default is \texttt{False}.
+%
+\sifitem{Calculate Joule Heating}{Logical [True]}
+In large computations the automatic computation of the Joule heating may be turned off
+by this keyword. The default is \texttt{False}. The keyword is only applicable 
+for the harmonic case. The computation results to two additional 
+variables. \texttt{Joule Heating} gives the absolute heating and 
+\texttt{Joule Field} the field that gives the heating when multiplied
+by the electric conductivity. This may be needed if the electric conductivity is 
+discontinuous making also the heating power discontinuous. 
+\sifitem{Desired Heating Power}{Real}
+A constant that gives the desired total heating power in Watts. If the keyword is active,
+then the \texttt{Joule Heating} and \texttt{Joule Field} are multiplied by the ratio of
+the desired and computed heating powers.
+\sifitem{Nonlinear System Convergence Tolerance}{Real} This keyword gives a criterion to
+terminate the nonlinear iteration after the relative change of the norm of the field variable
+between two consecutive iterations $k$ is small enough
+$$
+ ||A_\phi^k-A_\phi^{k-1}|| < \epsilon ||A_\phi^k||,
+$$
+where $\epsilon$ is the value given with this keyword.
+\sifitem{Nonlinear System Max Iterations}{Integer} 
+The maximum number of nonlinear iterations the
+solver is allowed to do. If neither the material parameters nor the boundary
+conditions are functions of the solution, the problem is linear and
+this should be set to be 1.
+\sifitem{Nonlinear System Relaxation Factor}{Real} Giving this keyword triggers the use
+of  relaxation in the nonlinear equation solver.
+Using a factor below unity is sometimes required to achieve convergence of the nonlinear system.
+A factor above unity might speed up the convergence. Relaxed variable is defined as follows:
+$$
+ A_\phi^{'} = \lambda A_\phi^k + (1-\lambda) A_\phi^{k-1},
+$$
+where $\lambda$ is the factor given with this keyword. The default value for the relaxation factor
+is unity.
+\sifend
+
+\sifitem{Equation}{eq id}
+The equation section is used to define a set of equations for a body or set of bodies:
+\sifbegin
+\sifitem{Static Magnetic Field}{Logical} If set to {\tt True}, solve the
+magnetostatics equation.
+\sifend
+
+\sifitem{Body Force}{bf id}
+The body force section may be used to give additional force terms for the equations.
+\sifbegin
+\sifitem{Current Density}{Real} Specifies the azimuthal component of the
+current density. It may be a positive or negative constant, or a function of a
+given variable.
+\sifitem{Current Phase Angle}{Real} Specifies the phase angle of the current
+density in degrees. The default phase angle is zero. Applies only to the 
+time-harmonic case.
+%\sifitem{Current Density i}{Real} In 3D simulatin the components of current density 
+%must be given, $i=1,2,3$. 
+\sifitem{Joule Heat}{Logical}
+If this flag is active, the heat equation will automatically include the computed Joule 
+heating as a heat source.
+Then it is assumed that Joule heating field $\phi$ is named \texttt{Joule field}.
+If there is no heat equation, this flag has no effect.
+\sifend
+
+\sifitem{Initial Condition}{ic id} 
+The initial condition section may be used to set initial values for the field
+variables. The following variable is active:
+\sifbegin
+\sifitem{Aphi}{Real} 
+The azimuthal component of the magnetic vector potential.
+\sifend
+
+\sifitem{Material}{mat id}
+The material section is used to give the material parameter values. 
+Material parameter available for the magnetostatics equation are.
+\sifbegin
+\sifitem{Relative Permeability}{Real} The relative magnetic permeability $\mu$ is set
+with this keyword, defining the material relation $\vec{B}=\mu_r \mu_0 \vec{H}$.
+By default the relative magnetic permeability is one, 
+but it may also be set otherwise or be a 
+function of a given variable,
+typically given by the relation $\mu_r=\mu_r(|\vec{B}|)$. The value of the
+magnetic flux density $|\vec{B}|$ is available by the variable named
+{\tt Absolute Magnetic Flux}.
+\sifitem{Electric Conductivity}{Real} 
+The electric conductivity defines the relation $\vec{\jmath}=\sigma \vec{E}$.
+Only isotropic case is possible.
+The parameter is needed only in the time-harmonic case.
+%\sifitem{MHD Velocity i}{Real}
+%The components of the user defined velocity with \texttt{i=1,2,3}.
+\sifend
+
+\sifitem{Boundary Condition}{bc id}
+The boundary condition section holds the parameter values for various
+boundary condition types. A Dirichlet boundary condition may be
+set for the vector potential. The one related to the the axially symmetric
+magnetostatics problem is
+\sifbegin
+\sifitem{Aphi}{Real} 
+The azimuthal component of the magnetic vector potential.
+\sifend
+
+\sifend
+
+
+
+%\bibliography{elmerbib}
+%\bibliographystyle{plain}

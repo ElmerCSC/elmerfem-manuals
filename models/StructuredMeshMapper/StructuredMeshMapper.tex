@@ -1,0 +1,132 @@
+\Chapter{Structured Mesh Mapper}
+ 
+\modinfo{Module name}{StructuredMeshMapper}
+\modinfo{Module subroutines}{\Idx{StructuredMeshMapper}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back and Thomas Zwinger}
+%\modinfo{Module status}{Beta}
+\modinfo{Document authors}{Peter R{\aa}back and Thomas Zwinger}
+%\modindo{Document created}{4.4.2011}
+%\modindo{Document edited}{21.10.2019}
+
+
+
+\section{Introduction}
+
+For structured meshes some operations may be done much more effectively than for
+generic meshes. One such operation is the mapping of mesh so that it is fitted for 
+given top and bottom surfaces.
+For example, the mesh for the computational glaciology could be deduced from a uniform initial
+mesh when its top and bottom surfaces would be known in terms of some given fields.
+
+
+\section{Theory}
+
+The algorithm used for the mapping has two sweeps. Assume that we would like to perform mapping in
+direction $\vec{e}_z$. At the first sweep over all elements we would deduce pairwise information over nodes
+on which nodes are in \texttt{up} and \texttt{down} directions from each other. Then using this directional
+information recursively one can easily deduce which nodes are the \texttt{top} and \texttt{bottom} representatives
+of any node in the mesh. With this information any node between the top and bottom surface may be mapped
+as the linear combination of the top and bottom displacements. In the end the top surface of the mesh is 
+mapped to the given top position and the bottom surface of the mesh to the given bottom position, 
+correspondingly.
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [StructuredMeshMapper]} 
+The name of the equation.
+\sifitem{Procedure}{File "StructuredMeshMapper"\ "StructuredMeshMapper"}
+The name of the procedure.
+%
+\sifitem{Active Coordinate}{Integer}
+The direction in which the structured mapping is performed i.e. 1, 2 or 3. 
+%
+\sifitem{Displacement Mode}{Logical}
+The values may be either used either directly as absolute coordinate values, or as displacement
+adding them to the original coordinate values. With this keyword the latter may be chosen. 
+%
+\sifitem{Dot Product Tolerance}{Real}
+When determining the structure of the mesh in the active direction this tolerance is used to 
+decide that an element edge is aligned with the direction of the action.
+%
+\sifitem{Top Surface Level}{Real}
+If the value is constant, then this keyword may be used to give the top surface position.
+%
+\sifitem{Top Surface Variable Name}{String}
+The top surface may be given by some auxiliary variable computed by some other solver, for example.
+%
+\sifitem{Bottom Surface Level}{Real}
+If the value is constant, then this keyword may be used to give the bottom surface position.
+%
+\sifitem{Bottom Surface Variable Name}{String}
+The bottom surface may be given by some auxiliary variable computed by some other solver, for example.
+%
+\sifitem{Mid Surface}{Real}
+Sometimes there is a middle layer that needs to be mapped as well. Then this keyword may be used. 
+The mapping is then done linearly in two parts.
+%
+\sifitem{Correct Surface}{Logical}
+If this keyword is set to True, a minimum height (see next keyword) is applied to the extrusion.
+%
+\sifitem{Minimum Height}{Real}
+Sets the constant minimum extrusion height. 
+%
+\sifitem{Mesh Height Map}{Real}
+Assuming that the mesh has height blow the minimum height how should the
+relative height to that (<1) be mapped. Allows for smoother geometry deformations
+avoiding large areas of constant thickness. 
+%
+\sifitem{Correct Surface Mask}{String}
+This optionally defines a name for a variable where the information
+on whether a point is part of a column that has been corrected to the minimum height.
+It is -1 if it has been corrected and +1 else.
+%
+\sifitem{Mesh Velocity Variable}{String}
+This keyword is used to give the variable in which mesh velocity will be computed to. 
+The mesh velocity will be really 1D only so this variable should be a scalar. If the user
+wants to compute a vector then the correct component of that should be given as the parameter. 
+%
+\sifitem{Mesh Update Variable}{String}
+This keyword is used to give the variable in which mesh coordinate will be computed to. 
+The new coordinate will be really 1D only so this variable should be a scalar. If the user
+wants to compute a vector then the correct component of that should be given as the parameter. 
+%
+\sifitem{Displacement Mode}{Logical}
+The coordinates resulting from this solver may be either absolute or cumulative. 
+If displacement mode is not enforced then the coordinates will be treated as absolute values.
+The default is \texttt{False}.
+%
+\sifitem{Mesh Velocity First Zero}{Logical}
+If this keyword is set \texttt{True} then the 1st time this routine is visited the 
+mesh velocity is enforced to zero. May be attractive if the initial geometry is not really the initial state. 
+%
+\sifitem{Always Detect Structure}{Logical}
+Redetect structure always when visiting solver. Does not really make sense except if the
+mesh has changed. 
+%
+\sifitem{Recompute Stabilization}{Logical}
+Mesh deformation may affect the stabilization. This flag activated the
+stabilization parameters (that may be used by FlowSolve or HeatSolve, for example).
+Using this flag enforces that the parameters are recomputed. 
+%
+\sifitem{Mapped Mesh Name}{File}
+We may want to save the mapped mesh. This keyword gives the output directory.
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Top Surface}{Real}
+The top surface position may also be given with a boundary condition.
+\sifitem{Bottom Surface}{Real}
+The bottom surface position may also be given with a boundary condition.
+\sifitem{Mid Surface}{Real}
+Optionally one may give a mid surface that should be between the top and bottom surfaces. This is the only method for giving 
+the mid surface since it also specifies the active nodes whereas for top and bottom they are defined even without the boundary condition.
+\sifend
+\sifend
+

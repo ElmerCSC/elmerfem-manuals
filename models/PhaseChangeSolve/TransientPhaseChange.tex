@@ -1,0 +1,241 @@
+\Chapter{Transient Phase Change Solver}
+
+\modinfo{Module name}{\Idx{PhaseChangeSolve}}
+\modinfo{Module subroutines}{TransientPhaseChange}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{22.10.2004}
+%\modindo{Document edited}{14.12.2009}
+
+
+\section{Introduction}
+
+There are many phenomena that involve an interface between liquid and solid phase. 
+Such problems occur, for example, in crystal growth and 
+casting processes. 
+This subroutine defines the position of the phase change boundary in a transient case using an
+Lagrangian approach.
+
+For Lagrangian steady state phase change algorithm look at the next chapter. 
+For Eulerian phase change algorithm look at the enthalpy method in the heat solver.
+Generally Lagrangian approaches are more accurate but their use is limited to rather 
+smooth interfaces with moderate displacements.
+
+
+\section{Theory}
+
+\subsection*{General theory}
+
+The phase change from solid to liquid occurs at the 
+\index{Melting point} melting point $T_m$. At the boundary the temperatures of the 
+liquid and solid are therefore equal to that. 
+The phase change results to a change in the internal energy
+known as the latent heat $L$. 
+
+The \index{Latent heat} latent heat makes the diffusive heat flux over the boundary discontinuous 
+and results to the so called Stefan condition
+\begin{equation} 
+\label{e:stefan}
+L\rho \Vec{v}  \cdot \Vec{n} =
+(\kappa_{s}\nabla T_{s}-\kappa_{l}\nabla T_{l})\cdot \Vec{n},
+\end{equation}
+where $\Vec{n}$ is the normal of the phase change boundary, 
+$\Vec{v}$ is the velocity of the phase change boundary,
+$\rho$ is the density of the solid 
+and $T_{s}$ and $T_{l}$ are the temperatures of the solid and liquid phases,
+and $\kappa_{s}$ and $\kappa_{l}$ are the thermal 
+conductivities, respectively.
+
+In steady state pulling and drawing processes 
+the velocity of the phase change boundary should be equal to pull velocity,
+$\Vec{v}=\Vec{V}$ (bulk velocity of the solid phase).
+
+
+\subsection*{Transient algorithm}
+
+In transient phase change problems the interface temperature is set to be at the melting point when 
+solving the heat equation. From the solution a heat flux is then obtained from
+\begin{equation}
+\Vec{q} = \kappa_{s}\nabla T_{s}-\kappa_{l}\nabla T_{l}.
+\end{equation}
+Now this heat flux is assumed to be used for the melting of the 
+solid phase into liquid phase. 
+Assuming that the phase change boundary is mapped to the new position
+moving it only in the $y$-direction we get 
+from equation~(\ref{e:stefan}) the velocity in the $y$-direction,
+\begin{equation}
+  \rho L n_y ( v_y - D_v \nabla^2 v_y) 
+= \Vec{q} \cdot \Vec{n}.
+\end{equation}
+Here an artificial diffusion $D_v$ has been added since the algorithm otherwise 
+is prone to numerical oscillations. In order for the diffusion not to affect the results significantly 
+it must fulfill the condition $D_v << h^2$ where $h$ is the size of the 1D elements. 
+
+The corresponding displacement is easily obtained from multiplication
+$u_y = v_y \, dt$, where $dt$  is the timestep.
+However, in the current formulation may also be done using the 
+Galerkin method to include the possibility of an additional diffusion factor.
+Therefore the equation is of the form,
+\begin{equation}
+  \Der{u_y}{t} - D_u \nabla^2 u_y = v_y.
+\end{equation}
+
+In continuous processes the triple point may be used to define the 
+pull velocity so that at the point the solution of the equation vanishes.
+In case the pull occurs in the $y$-direction this 
+means that $V_y = v_y$.
+
+The algorithm is ideally suited for relatively small time-steps
+where the change in the position is small compared to the other dimensions of the problem.
+Otherwise the transient algorithm may result to spurious oscillations.
+However, often the timestep size is most severely limited by the flow computations. 
+Therefore it may be possible to boost the convergence towards the true operation
+regime by multiplying the suggested change by a constant factor. 
+
+
+
+\section{Applicable cases and limitations}
+
+The method has some limitations which are described below
+\begin{itemize}
+\item Phase change surface must be nearly aligned with either of the main axis. 
+To be more precise the boundary must in all instances be such that for each coordinate there
+is only one point on the boundary.   
+\item Applicable in 2D and 3D cases
+\item Melting point and density over the interface may vary
+is assumed to be constant over the whole interface.
+\item The convection velocity of the interface should be constant.
+\item It should be noted that the solver only gives the position of the phase change 
+boundary. In order to modify the whole geometry a mesh update solver must 
+be applied. 
+\end{itemize}
+
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String "Transient Phase Change"}
+\sifitem{Procedure}{File "TransientPhaseChange"\ "TransientPhaseChange"}
+The subroutine that performs the phase change analysis.
+%
+\sifitem{Variable}{String PhaseSurface}
+The variable for the PhaseSurface coordinate.
+This may be of any name as far as it is used consistently also elsewhere.
+\sifitem{Variable DOFs}{Integer 1}
+Degrees of freedom for the free surface coordinate, the default.
+%
+\sifitem{Phase Change Variable}{String}
+By default the phase change analysis uses \texttt{Temperature} as the 
+active variable. The analysis may be performed also to any other scalar
+variable given by this keyword
+%
+\sifitem{Use Nodal Loads}{Logical}
+The most accurate method of computing the heat fluxes is to use the residual of the matrix
+equation. This is activated by the keyword \texttt{Calculate Loads} in the heat equation
+and it results to a variable named \texttt{Temperature Loads} that may be used directly to
+give the melting heat over the interface nodes.
+%
+\sifitem{Normal Variable}{String}
+The normal of an element may be computed directly from each element segment, or it may be computed 
+using Galerkin method in the \texttt{NormalSolver}. In the latter case the name of the normal field
+variable may be given by this keyword.
+%
+\sifitem{Triple Point Fixed}{Logical}
+This keyword enforces the triple point to be fixed. Depending on the type of algorithm this
+may mean different things. In the transient algorithm this means that 
+the interface velocity is tuned so that the velocity at the triple point is zero.
+Only applicable in 2D where the triple point is unique.
+%
+\sifitem{Pull Rate Control}{Logical}
+The pull rate may be set so that the triple point remains at a fixed 
+position. The feature is activated setting this keyword \texttt{True}.
+%
+\sifitem{Velocity Relaxation Factor}{Real}
+The relaxation factor for the interface velocity field. 
+%
+\sifitem{Velocity Smoothing Factor}{Real}
+The velocity diffusion factor of the interface, $D_v$.
+%
+\sifitem{Transient Speedup}{Real}
+The factor at which the change in the boundary position is changed in the transient 
+case. This may be used to speedup the transient convergence. 
+%
+\sifitem{Nonlinear System Max Iterations}{Integer}
+In case the pull-rate control is used the phase change algorithm may have
+to be solved several times in order to define the consistent pull-rate. 
+This keyword gives the maximum number of iterations.
+%
+\sifitem{Nonlinear System Convergence Tolerance}{Real}
+The tolerance for terminating the transient algorithm.
+%
+\sifend
+%
+\sifitemnt{Body}{body id}
+\sifbegin
+\sifitemnt{Solid}{Logical}
+\sifitem{Liquid}{Logical}
+The solver requires information on which of the materials in the system is solid
+and which is liquid. Currently the solver assumes that both the liquid and 
+solid is uniquely defined. 
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Heat Conductivity}{Real}
+In a transient case the heat conductivities of the materials must be given.
+\sifitem{Density}{Real}
+Density is needed to obtain the latent heat in units of energy per volume.
+%
+\sifitem{Latent Heat}{Real}
+The latent heat is the specific internal energy related to the phase change.
+The latent heat may also be a variable. 
+%
+\sifitem{Convection Velocity i}{Real}
+For the transient algorithm the pull velocity of the boundary may be given
+with this keyword. 
+\sifend
+%
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Body Id}{Integer}
+The phase change solver operates usually on a boundary of a two-dimensional 
+domain. Technically the equation on the boundary is treated in a normal finite element
+manner and therefore the boundary must be defined to be the body where the 
+equation is to be solved. Usually this would be the next free integer in the
+list of bodies. 
+%
+\sifitem{Phase Change Side}{Logical}
+This keyword is used for the boundaries that define the edges of the phase change interface.
+The diffusive operators used for smoothing create a weak term in the Galerkin formulation
+that must be cancelled. When this flag is active the weak terms are not assembled at all for the
+boundary thus eliminating the need to cancel them.
+\sifend
+%The module also includes subroutines \texttt{PullRate} and \texttt{PullPosition}
+%that may be used to give
+%boundary conditions for the mesh update solver.
+%The syntax of the subroutines is as the following,
+%%\sifbegin
+%\ttbegin
+%Mesh Update 2 = Variable Coordinate 1
+%  Real Procedure "TransientPhaseChange" "PullPosition"
+%\ttend
+%and 
+%\ttbegin
+%Convection Velocity 2 = Variable Coordinate 1
+%  Real Procedure "TransientPhaseChange" "PullRate"
+%\ttend
+\sifend
+
+
+
+
+\begin{versiona}
+\bibliography{elmerbib}
+\bibliographystyle{plain}
+\end{versiona}
+

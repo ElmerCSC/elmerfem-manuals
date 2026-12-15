@@ -1,0 +1,166 @@
+
+\Chapter{Mixed Approximation of the Poisson equation}
+
+\modinfo{Module name}{\Idx{ModelMixedPoisson}}
+\modinfo{Module subroutines}{\Idx{MixedPoisson}}
+%\begin{versiona}
+\modinfo{Module authors}{Mika Malinen}
+\modinfo{Document authors}{Mika Malinen}
+%\modindo{Document edited}{Jan 13, 2020}
+
+\section{Introduction}
+
+In some cases obtaining an accurate approximation of the flux connected with the solution of the Poisson equation 
+may be of a particular interest. To this end, the flux may be introduced as an additional independent
+variable which is solved simultaneously with the associated scalar variable. Such
+approximations where two finite elements spaces are employed at the same time are generally known 
+as mixed methods. 
+
+The mixed problem considered here also provides a basic example of the application of
+divergence-conforming finite elements. They are also known as face finite elements and
+offer a natural choice when just the continuity of the normal component of the solution can be assumed.
+It should be noted that the selection of face finite elements is not complete yet,
+so discretizations over simplicial (i.e., triangular or tetrahedral), quadrilateral and
+hexahedral meshes are only supported currently.
+
+
+\section{Governing equations and the weak formulation}
+
+Let us consider rewriting the Poisson problem
+\begin{equation}
+\begin{split}
+-\divs(a \nabla u) &= f \quad\mathrm{on}\ \Omega, \\
+u &= g \quad\mathrm{on}\ \Gamma_1, \\
+a \nabla u \cdot \tensor{n} &= q \quad\mathrm{on}\ \Gamma_2
+\end{split}
+\end{equation}
+as
+\begin{equation}\label{mixed_poisson}
+\begin{split}
+\tensor{q} - a \nabla u &= \tensor{0} \quad\mathrm{on}\ \Omega, \\
+-\divs\tensor{q} &= f \quad\mathrm{on}\ \Omega, \\
+u &= g \quad\mathrm{on}\ \Gamma_1, \\
+\tensor{q}\cdot\tensor{n} &= q \quad\mathrm{on}\ \Gamma_2.
+\end{split}
+\end{equation}
+Here $a$ is a material parameter and the physical interpretations of the fields $u$ and $\tensor{q}$ 
+depend on a case. For example, $u$ may be the temperature or a potential variable, while
+$\tensor{q}$ may represent the heat flux, electric field, current density, etc.
+
+If $U \equiv L_2(\Omega)$ denotes the set of square-integrable
+scalar functions over the $d$ dimensional body $\Omega$, we are thus led to seeking the weak solution 
+of the flux in the space of divergence-conforming functions defined by 
+\[ \tensorspace{Q} = \{ \tensor{v} \in L_2(\Omega)^d\ |\  \divs \tensor{v} \in L_2(\Omega)\ 
+\mathrm{and}\ \tensor{v}\cdot\tensor{n}=q\ \textrm{on}\ \Gamma_2 \}. \] 
+By defining $\mu\equiv 1/a$, multiplication with test functions and integration by parts lead us
+to seeking $(\tensor{q},u) \in \tensorspace{Q} \times U$ such that
+\begin{equation}\label{weak_mixed_poisson}
+\begin{split}
+\int\limits_{\Omega} \mu \tensor{q}\cdot \tensor{v}\, d\Omega + \int\limits_{\Omega} u \divs\tensor{v}\, d\Omega
+ &= \int\limits_{\Gamma_1} g (\tensor{v}\cdot\tensor{n})\, d\mathrm{S}, \\
+\int\limits_{\Omega} \divs\tensor{q}\, w\, d\Omega &= -\int\limits_{\Omega} f w\, d\Omega,
+\end{split}
+\end{equation}
+for any $(\tensor{v},w) \in \tensorspace{Q}_0 \times U$, with the test space of fluxes being
+defined by 
+\[ \tensorspace{Q}_0 = \{ \tensor{v} \in L_2(\Omega)^d\ |\  \divs \tensor{v} \in L_2(\Omega)\ 
+\mathrm{and}\ \tensor{v}\cdot\tensor{n}=0\ \textrm{on}\ \Gamma_2 \}. \]
+As a generalization, the scalar parameter $\mu$ can be replaced by a tensor of order 2.
+In addition the total time derivative may be added to the model.
+The weak formulation (\ref{weak_mixed_poisson}) is then replaced by
+\begin{equation}\label{transient_mixed_poisson}
+\begin{split}
+\int\limits_{\Omega} \tensor{\mu} \tensor{q}\cdot \tensor{v}\, d\Omega + \int\limits_{\Omega} u \divs\tensor{v}\, d\Omega
+ &= \int\limits_{\Gamma_1} g (\tensor{v}\cdot\tensor{n})\, d\mathrm{S}, \\
+\int\limits_{\Omega} \divs\tensor{q}\, w\, d\Omega
+-\int\limits_{\Omega}(\frac{\partial p}{\partial t}+\tensor{a}\cdot\tensor{q}) w\, d\Omega
+ &= -\int\limits_{\Omega} f w\, d\Omega,
+\end{split}
+\end{equation}
+where $\tensor{\mu}$ is a second-order tensor and 
+$\tensor{a}$ is the convection velocity treated as a model parameter.
+
+It is worth noting that the standard Neumann boundary condition is now built in 
+the construction of the solution space, i.e., it is specified as an essential boundary condition
+in the mixed formulation. On the other hand the standard Dirichlet condition 
+is handled as a natural condition. The boundary conditions of the standard and
+mixed formulation have thus opposite roles to another. 
+
+Finite element approximations to the solution of (\ref{weak_mixed_poisson}) are constructed
+in the standard manner by expressing the weak formulation in terms of finite element
+versions of the solution and test spaces. For the available face finite elements
+a natural finite dimensional version of $U$ is based on functions which are
+constants elementwise. For additional details on the construction of 
+divergence-conforming finite elements see also the Appendix ``{\it Face and edge elements}'' 
+of the ElmerSolver Manual.
+
+
+
+
+\section{Keywords} 
+
+\sifbegin
+
+
+\sifitem{Material}{mat id}
+  \sifbegin
+  \sifitem{Material Parameter}{Real} 
+  This keyword specifies the value of $a$.
+  \sifitem{Material Tensor(3,3)}{Real}
+  This keyword defines the tensor $\tensor{\mu}$ in the generalized model (\ref{transient_mixed_poisson}).
+  \sifitem{Convection Velocity i}{Real}
+  The components of the convection velocity $\tensor{a}$ may be given by
+  using these keywords.
+  \sifend
+
+\sifitemnt{Solver}{solver id}
+  \sifbegin
+  \sifitem{Equation}{String} 
+  A describing name for the solver. 
+  \sifitem{Procedure}{File "ModelMixedPoisson"\ "MixedPoisson"}
+  The name of the solver subroutine.
+  \sifitem{Variable}{}
+  The name of the solver variable can be chosen freely (but it must be used consistently elsewhere).
+  \sifitem{Variable DOFs}{Integer}
+  The value of this keyword should be 1.
+  \sifitem{Second Kind Basis}{Logical}
+  This keyword specifies whether the Brezzi-Douglas-Marini space or the N\'ed\'elec face elements of the second kind
+  are used in two or three dimensions, respectively.
+  \sifitem{Element}{String}
+  A special element definition is needed to obtain a suitable set of degrees of freedom.
+  The solver should be able to create an automated value for this keyword provided
+  the value of the keyword {\tt "Coordinate System"} specifies the dimension of coordinate system basis.
+  That is, one should use the value {\tt "Cartesian 2D"} or {\tt "Cartesian 3D"} to specify the coordinate system.
+
+%  A typical definition in two dimensions is {\tt"n:0 e:1 b:1"} or {\tt"n:0 e:2 b:1"} when 
+%  the Brezzi-Douglas-Marini space is used. In three dimensions the similar definitions are
+%  {\tt"n:0 f:1 b:1"} or {\tt"n:0 f:3 b:1"} when the N\'ed\'elec face elements of the second kind
+%  are used. If the nodal degrees of freedom are activated (by replacing {\tt n:0} in the above
+%  examples by {\tt n:1}) the solver generates the Galerkin projection of the scalar solution
+%  based on the nodal basis functions corresponding to the background mesh.
+  \sifend
+
+\sifitemnt{Body Force}{bf id}
+  \sifbegin
+  \sifitem{Source Field}{Real}
+  The value of this keyword gives $f$.
+  \sifend
+
+\sifitem{Boundary Condition}{bc id}
+  \sifbegin
+  \sifitem{Scalar Field}{Real}
+  This keyword is used to define the data $g$.
+
+  \sifitem{Q \{f\} j}{Real}
+  If the solver variable has been given the name {\tt Q},
+  this keyword defines a vector $\hat{\tensor{g}}$ so that its normal trace $\hat{\tensor{g}} \cdot \tensor n$
+  is approximated by $\tensor{q}_h \cdot \tensor n$, with $\tensor{q}_h$ the finite element solution.
+  The value of this keyword defines the components $\hat{g}_j$, $j\in \{1,2,3\}$, with respect to the global Cartesian
+  coordinate system.
+  \sifend
+
+\sifend
+
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}

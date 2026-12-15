@@ -1,0 +1,109 @@
+\Chapter{Free surface with streamlines}
+
+\modinfo{Module name}{StructureFlowLine}
+\modinfo{Module subroutines}{\Idx{StructureFlowLine}}
+\begin{versiona}
+\modinfo{Module authors}{Peter R{\aa}back}
+\modinfo{Document authors}{Peter R{\aa}back}
+%\modindo{Document created}{22.9.2010}
+%\modindo{Document edited}{23.9.2010}
+
+\section{Introduction}
+
+There are many different kinds of free surface problems. It is difficult to create 
+a generic algorithm that would be optimal for all problems. Therefore specific 
+cases may need specific solvers. This solver is intended for steady-state drawing and pulling 
+problems where the mesh is structured in the direction of the forced flow. 
+Then it is possible to follow the streamlines of the flow and map element edges with 
+the flow. When converged the streamlines will then coincide with the element edges
+providing an optimal solution for the problem.
+
+The solver can be used by itself as a free surface solver, or together with a 
+mesh adaptation solver so that the current solver only gives the suggested 
+displacement at the boundaries. 
+
+
+\section{Theory}
+
+Assume that we want to map the coordinates $\vec{r}_i$ so that 
+they coincide with the streamlines. Then
+\begin{equation}
+  \vec{r}_{i+1} = \vec{r}_i + \vec{v}_{a} \frac{|dr_{i,k}|}{|v_{a,k}|}
+\label{eq:vecri}
+\end{equation}
+where $k$ is the active coordinate direction of the pulling or drawing process. The average 
+velocity may be computed from
+\begin{equation}
+\vec{v}_{a} = \frac{1}{2}( \vec{v}_{i} + \vec{v}(\vec{r}_i+1) )
+\label{eq:veca}
+\end{equation}
+or from 
+\begin{equation}
+\vec{v}_{a} = \vec{v}\left( \frac{1}{2}( \vec{r}_i + \vec{r}_{i+1}) \right ) .
+\label{eq:veca2}
+\end{equation}
+When $\vec{r}_{i+1}$ is updated the information may be used to derive on improved 
+estimate of $\vec{v}_a$. This requires as an operation that the velocity must be evaluated within 
+an arbitrary position. For this purpose an octree structure for the elements is used to speedup the search.
+Typically even one corrector step will improve the results significantly. 
+
+
+
+\section{Keywords} 
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Solver}{solver id} 
+\sifbegin
+\sifitem{Equation}{String [StructuredFlowLine]} 
+The name of the equation.
+\sifitem{Procedure}{File "StructuredFlowLine"\ "StructuredFlowLine"}
+The name of the procedure.
+%
+\sifitem{Velocity Variable Name}{String}
+Name of the variable used to define the streamlines. 
+%
+\sifitem{Active Coordinate}{Integer}
+The drawing direction i.e. 1, 2 or 3. 
+%
+\sifitem{Dot Product Tolerance}{Real}
+When determining the structure of the mesh in the active direction this tolerance is used to 
+decide that an element edge is aligned with the direction of the action.
+%
+\sifitem{Displacement Mode}{Logical}
+The values may be either used either directly, or saved to a field. If this flag is set \texttt{True}
+the coordinate values will be changed directly. The default is \texttt{False}.
+%
+\sifitem{Hard Displacement Name}{String}
+The name of the field for the suggested displacement. These values may be used in a soft way in mesh deformations
+in order to avoid singularities that often appear at corners.
+%
+\sifitem{True Flow Line Iterations}{Logical}
+When computing the drawing shapes the first iterations lead to larger displacements and set higher 
+demands to the numerical methods. Close to convergence the velocity may be more accurately defined at the 
+existing flow line. This flag determines the number of the more costly iterations. The default is zero.
+%
+\sifitem{Averaging Order}{Integer}
+Order of iterations in evaluating the new position. Default is one. 
+%
+\sifitem{Averaging Method}{Integer}
+Whether to use velocity at the average point (1), or average of the velocity (2).
+%
+\sifitem{Nonlinear System Relaxation Factor}{Real}
+Relaxation may be used to relax already the suggested displacement field.
+%
+\sifend
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Flow Line}{Logical}
+By defining this keyword the solver is applied only to the 
+those boundary nodes where the flag is active. This reduces the computational time required.
+\sifend
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Flow Line}{Logical}
+By defining this keyword the solver is applied only to the 
+those bulk nodes nodes where the flag is active. 
+\sifend
+\sifend
+

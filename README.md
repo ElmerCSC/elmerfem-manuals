@@ -1,15 +1,28 @@
-ElmerGUI manual and tutorials
-=============================
+ElmerFEM Documentation
+======================
 
-* This repository includes the source files for building most of the Elmer documentation.
-* ElmerSolver Manual, ElmerGrid Manual, ElmerGUI Manual and Elmer Tutorials are provided.
-* Elmer Models Manual is still not in open repository.
+Note: Full documentation compiled from this repository is available in: \
+https://elmercsc.github.io/elmerfem-manuals/
+
+* This repository includes the source files for building the Elmer manuals and tutorials listed below.
+  ElmerSolver Manual, Elmer Models Manual, ElmerGrid Manual, MATC Manual, ElmerGUI Manual, Elmer Overview,
+  Elmer Tutorials and Get Started manual are provided, together with the TeX Start and TeX Template guides.
+  The TeX sources for ElmerParamManual and ElmerProgrammersTutorial are not part of this repository.
 * The documentation here is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), see the file LICENSE.
+* Elmer Models Manual and ElmerSolver Manual were held in a closed repository until Dec 2026. They
+  are provided here under the same license, but CSC additionally withholds the copyright so that the documentation
+  may be provided under different licences if needed.
+
+
 
 Content of the directories
 --------------------------
 
 * elmersolver - latex input files to build ElmerSolver manual
+* models - latex input files to build Elmer Models Manual
+* elmergrid - latex input files to build ElmerGrid manual
+* matc - latex input files to build the MATC manual
+* overview - latex input files to build the Elmer Overview document
 * elmer-getstart - Get Started with Elmer document
 * elmergui - latex input files to build ElmerGUI manual
 * tex-start - getting started with TeXworks and editing manuals
@@ -18,6 +31,13 @@ Content of the directories
 * tutorials-GUI - latex input files to build tutorials manual where ElmerGUI is used
 * tutorials-CL-files - sample input output files related to the tutorials without using the graphical user interface 
 * tutorials-GUI-files - sample input output files related to using ElmerGUI for the tutorials
+
+
+Contributing 
+------------
+Elmer documentation tends to be partly outdated and lagging. Contributions to improve the documentation are welcome! When creating a pull request you will be prompted with information about the pull request to help in the review process.
+
+
 
 Building in Linux
 -----------------
