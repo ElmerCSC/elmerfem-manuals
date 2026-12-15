@@ -94,9 +94,13 @@ The header section may further contain the commands
 \item \texttt{\Idx{Check Keywords} "warn"} controls the checking of keywords against
 the file of known keywords {\tt \Idx{SOLVER.KEYWORDS}}. The possible values are
 \texttt{ignore}, \texttt{warn}, \texttt{silent} and \texttt{abort}; the default
-is \texttt{warn}. With \texttt{abort} an unlisted keyword or a wrong value type
-is fatal, while \texttt{silent} suppresses the diagnostic but still checks the
-type. If new keywords are introduced, misleading warning messages
+is \texttt{warn}. With \texttt{ignore} keyword checking is disabled. With
+\texttt{warn} an unlisted keyword is reported and parsing continues; with
+\texttt{silent} the unlisted-keyword message is suppressed but the keyword is
+still checked; with \texttt{abort} an unlisted keyword is fatal. A keyword whose
+explicit type disagrees with the type listed in {\tt SOLVER.KEYWORDS} is fatal
+whenever checking is active (\texttt{warn}, \texttt{silent} or
+\texttt{abort}). If new keywords are introduced, misleading warning messages
 can be avoided by adding the new keywords to {\tt SOLVER.KEYWORDS}, located in
 the directory \texttt{share/elmersolver/lib} below the Elmer installation prefix
 (or in the directory named by \texttt{ELMER\_LIB}). A local
@@ -104,10 +108,14 @@ the directory \texttt{share/elmersolver/lib} below the Elmer installation prefix
 the installed keyword database.
 \item \texttt{Echo On} and \texttt{Echo Off} control the echoing of the parsed
 input. This is mainly intended for debugging purposes; the default is
-\texttt{off}. \texttt{Echo On Master} echoes only on the first MPI task.
+\texttt{off}. \texttt{Echo On Master} echoes only on the first MPI task,
+during the initial scan pass.
 \end{itemize}
-Any other field in the header section is a fatal input error, so unknown header
-commands cannot be silently ignored.
+An unrecognized field in the header section is a fatal input error. The header
+also accepts \texttt{Simulation ID} and section-count declarations such as
+\texttt{Bodies $n$}, \texttt{Boundaries $n$}, \texttt{Solvers $n$} and
+\texttt{Materials $n$} (and the corresponding names); these are currently parsed
+but have no effect.
 
 \subsubsection*{Simulation section}
 The simulation section is used for giving general information that is not specific
@@ -144,11 +152,14 @@ individual solver modules may test the string themselves and arbitrary values
 are not validated, so other spellings should not be used.
 The last option performs a sequence of steady-state solves for different parameter
 values. In a transient or scanning simulation the time levels are defined by the
-integer array \texttt{Timestep Intervals} and the real array \texttt{Timestep Sizes};
-a scalar \texttt{Timestep Size} may be used instead of the latter. The corresponding
-number of coupled iterations is given by \texttt{Steady State Max Iterations}
-(default 1) and \texttt{Steady State Min Iterations} (default 1). The number of
-time steps between saves is set by \texttt{Output Intervals}.
+integer array \texttt{Timestep Intervals} (which is mandatory) and the real array
+\texttt{Timestep Sizes}. A scalar \texttt{Timestep Size} may be used instead of
+\texttt{Timestep Sizes}; in a scanning simulation it may also be omitted, in
+which case the step size defaults to 1. The number of coupled iterations is given
+by \texttt{Steady State Max Iterations} (default 1) and \texttt{Steady State Min
+Iterations} (default 1). \texttt{Output Intervals} gives the number of time steps
+between saves (one entry per timestep interval, or a single value); the default
+is 1 and a value of zero disables saving for that interval.
 
 The keyword \texttt{Output File} in the \texttt{Simulation} section names the file
 used to save the solution for a later restart. It is not a post-processing result
@@ -568,11 +579,11 @@ Solver 1
   Linear System Preconditioning = ILU1
 End
 \ttend
-Blocks may be nested and several blocks may be opened on one line. Because the
-grouping is purely lexical, existing input files are unaffected and the solver
-sees the same flat keyword names as before. The closing bracket must be written
-on its own statement (or after a semicolon); it cannot be appended to a keyword
-value.
+Blocks may be nested up to 32 levels deep, and several blocks may be opened on
+one line. Because the grouping is purely lexical, existing input files are
+unaffected and the solver sees the same flat keyword names as before. The
+closing bracket must be written on its own statement (or after a semicolon); it
+cannot be appended to a keyword value.
 
 \begin{versiona}
 \section{Running several sequences}
