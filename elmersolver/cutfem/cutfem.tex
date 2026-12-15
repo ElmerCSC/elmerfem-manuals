@@ -113,8 +113,9 @@ marked with \texttt{SplitFEM = True}.
 The added interface elements receive the boundary-condition index given by
 \texttt{SplitFEM Interface BC}.  This makes it possible to impose a Robin or
 flux condition on the interface itself.  No boundary condition index is
-generated automatically, so the keyword must be set when an interface
-condition is needed.
+generated automatically: the index is read without a fallback, so it should be
+set whenever the split creates interface elements, and it is undefined if
+omitted.
 
 For two-dimensional and extruded three-dimensional meshes, a one-dimensional
 isoline mesh is also created on the zero levelset at every time step.  This
@@ -198,7 +199,8 @@ Exclude the positive side from the linear system.  The cut degrees of
 freedom are still present.  This is the normal one-sided mode.
 \sifitem{SplitFEM Passive Inside}{Logical [True if inside body is 0]}
 Exclude the negative side from the linear system.  This is used when the
-negative side is the inactive side.
+negative side is the inactive side.  If both passive flags are true,
+\texttt{SplitFEM Passive Outside} takes precedence.
 \sifitem{SplitFEM bodyfitted}{Logical [False]}
 Move original nodes that lie very close to the zero levelset onto the
 levelset, so that the original mesh follows the interface as closely as
@@ -206,9 +208,9 @@ possible.  This changes the original coordinates and should not be used in a
 transient problem where the same mesh is reused.
 \sifitem{SplitFEM Interface BC}{Integer [no default]}
 Boundary-condition index given to the interface elements created by the
-split.  The keyword must be set when an interface condition is needed.  The
-code reads it without a fallback value, so leaving it out while interface
-elements are created leaves the index undefined.
+split.  The keyword should be set whenever interface elements are created; the
+code reads it without a fallback value, so leaving it out leaves the index
+undefined.
 \sifend
 \sifend
 
@@ -335,12 +337,15 @@ keywords.  Only \texttt{isoline variable 1} and \texttt{project variable 1}
 are listed, although the implementation accepts any index.  Keyword checking
 may therefore report warnings for valid input.
 
-Some listed sections are also misleading: \texttt{Levelset Velocity 1} and
-\texttt{Levelset Velocity 2} are listed under \texttt{Material} but are read
-from \texttt{Simulation}; \texttt{Levelset Variable} is listed in both the
-solver and simulation lists but is read from \texttt{Simulation}; and
-\texttt{project variable 1} is listed under \texttt{Simulation} but is read
-from the solver section.
+Some listed sections are also misleading for SplitFEM.
+\texttt{Levelset Velocity 1} and \texttt{Levelset Velocity 2} are listed
+under \texttt{Material} (where the level-set solvers read them), but SplitFEM
+reads them from \texttt{Simulation}; the \texttt{Levelset Velocity 3} entry
+has no SplitFEM reader at all.  \texttt{Levelset Variable} is listed in both
+the solver and simulation lists but SplitFEM reads it from
+\texttt{Simulation}.  \texttt{project variable 1} is listed under both
+\texttt{Solver} and \texttt{Simulation}, and only the \texttt{Solver} entry
+matches the SplitFEM reader.
 
 \section{The ModelPDECutFEM solver}
 \label{sec:cutfem-modelpde}
@@ -401,8 +406,8 @@ There are further concrete limitations in the same source file:
       repeated nonlinear iterations assemble into a matrix that has not
       been zeroed.  The default number of nonlinear iterations is one, which
       hides the problem in the simplest cases.
-\item The solver is not mentioned in \texttt{SOLVER.KEYWORDS} under
-      \texttt{CutFEM}, so the keyword checker does not validate it.
+\item The \texttt{CutFEM} keyword is not listed in \texttt{SOLVER.KEYWORDS},
+      so the keyword checker does not validate it.
 \item There is no regression test for \texttt{ModelPDECutFEM}.  The
       historical \texttt{CutFEMPoisson*} tests were renamed to
       \texttt{SplitFEMPoisson*} when the library was renamed, and the
