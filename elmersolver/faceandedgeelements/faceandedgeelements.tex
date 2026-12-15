@@ -269,12 +269,16 @@ coordinate system.
 \sifend
 
 \noindent
-The component index is separated from the brace by a space, as in
-\texttt{Q \{f\} 1}, \texttt{Q \{f\} 2} and \texttt{Q \{f\} 3}. If the solver
-variable is a vector with several components, the brace follows the component
-name instead, for example \texttt{E re \{f\} 1}. A scalar keyword without a
-component index, \texttt{Q \{f\}}, is meaningful only for elements whose
-normal trace has a single scalar unknown.
+The integer following the brace is separated from it by a space, as in
+\texttt{Q \{f\} 1}, \texttt{Q \{f\} 2} and \texttt{Q \{f\} 3}, and selects
+the global Cartesian component $g_j$. For a variable with several named
+components the brace is attached to the component name instead, for example
+\texttt{E re \{e\} 1} for the real part of a complex edge-element field.
+Omitting the integer, \texttt{Q \{f\}}, prescribes a scalar trace
+contribution; this is the natural form for homogeneous data (for example
+\texttt{Q \{f\} = Real 0.0}) and for elements with a single scalar
+normal-trace unknown, whereas nonhomogeneous vector data should be given
+componentwise.
 
 
 
@@ -598,10 +602,11 @@ Instead one should then use the generic construct to specify the vector $\tensor
 \sifend
 
 \noindent
-For a vector-valued variable the component name precedes the brace, for
-example \texttt{E re \{e\} 1}, and the component index follows the brace after a
-space. The scalar option \texttt{U \{e\}} applies to a variable with a single
-component.
+The integer following the brace is separated from it by a space, as in
+\texttt{U \{e\} 1}, and for a variable with several named components the brace
+follows the component name, for example \texttt{E re \{e\} 1}. The scalar
+option \texttt{U \{e\}} applies to a variable with a single component (or to
+a single named component such as \texttt{E re \{e\}}).
 
 \subsection{Selecting the element family}
 
@@ -612,11 +617,22 @@ elements, the Brezzi--Douglas--Marini family for div-conforming elements).
 \texttt{Quadratic Approximation = Logical True} selects the second-order
 version of the selected family. \texttt{Use Piola Transform = Logical True}
 selects the Piola-transformed implementation; several solvers require it for
-two-dimensional models. These keywords are solver-specific, so check the
-documentation of the solver in question. The background mesh must have the
-right polynomial order: for example, the lowest-order (degree-one) second-kind
-basis requires a quadratic background mesh with six-node triangles or eight-node
-quadrilaterals.
+two-dimensional models. \texttt{Quadratic Approximation} and
+\texttt{Second Kind Basis} also enable the Piola transform internally if
+\texttt{Use Piola Transform} has not been given. These keywords are
+solver-specific, so check the documentation of the solver in question.
+
+The background mesh may be of lowest or quadratic order:
+\texttt{EdgeElementInfo} uses the quadratic nodal basis when the background
+element has additional nodes (for example a 306 triangle or 510 tetrahedron)
+and the linear basis for a 303/504 element; the lowest-order second-kind quad
+likewise accepts linear 404 as well as 408/409 background elements. The second
+family is not available for all shapes or orders, however: in
+\texttt{EdgeElementInfo} it is restricted to lines, triangles,
+quadrilaterals and tetrahedra (other shapes, including pyramids and bricks,
+stop with a fatal error), second- and third-order elements of the second kind
+on quadrilaterals are rejected, and the cubic second-kind tetrahedron is not
+available.
 
 
 
