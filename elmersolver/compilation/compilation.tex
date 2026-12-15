@@ -6,13 +6,10 @@ The main Elmer distribution channel is currently GitHub. The source code may hen
 \end{verbatim}
 and a local copy of the repository can be made by giving the command
 \begin{verbatim}
-  git clone git://www.github.com/ElmerCSC/elmerfem
+  git clone https://github.com/ElmerCSC/elmerfem
 \end{verbatim}
-or
-\begin{verbatim}
-  git clone https://www.github.com/ElmerCSC/elmerfem
-\end{verbatim}
-with the files placed under the working directory.
+with the files placed under the working directory. The obsolete anonymous
+\texttt{git://} protocol is no longer served by GitHub.
 
 There are different branches in the repository. The most important branch {\tt devel} contains the latest updates 
 of Elmer and should preferably be used for compilation. In order to see what is the current branch
@@ -26,7 +23,10 @@ If the branch is not currently {\tt devel}, one may switch to it by using the co
 \end{verbatim}
 
 The following simple instructions are intended mainly for Unix/Linux users. Additional \Idx{compilation instructions} may be found
-via the www-site of Elmer and Wiki pages. For example compiling a parallel version is not covered in the following.
+in the \texttt{compilation\_instructions} directory of the source tree (Ubuntu,
+macOS, Nix and Windows/MSYS2 are covered) and via the www-site of Elmer and Wiki
+pages. For example compiling a parallel version is not covered in detail in the
+following.
 
 
 \section{Compiling with CMake}
@@ -37,13 +37,45 @@ To compile, one should first create a separate directory for building. Now, if t
   mkdir build
   cd build
 \end{verbatim}
-CMake (version 2.8.9 or newer is needed) may then be called to generate makefiles. The following command may already produce what is needed:
+CMake (version 3.12 or newer is needed) may then be called to generate makefiles. The following command may already produce what is needed:
 \begin{verbatim}
   cmake -DWITH_ELMERGUI:BOOL=FALSE -DWITH_MPI:BOOL=FALSE 
     -DCMAKE_INSTALL_PREFIX=../install ../elmerfem
 \end{verbatim}
 The command line may include additional options. For example the place of BLAS and LAPACK libraries
 can be defined by using options {\tt -DBLAS\_LIBRARIES} and {\tt -DLAPACK\_LIBRARIES}.
+The main build options, with their defaults, are
+\begin{center}
+\small
+\begin{tabular}{l c p{0.40\textwidth}}
+\textbf{Option} & \textbf{Default} & \textbf{Meaning}\\
+\hline
+\texttt{WITH\_MPI}      & TRUE  & build the MPI-parallel solver\\
+\texttt{WITH\_OpenMP}   & FALSE & enable OpenMP threading and SIMD\\
+\texttt{WITH\_ELMERGUI} & FALSE & build the ElmerGUI graphical interface\\
+\texttt{WITH\_ElmerIce} & FALSE & build the Elmer/Ice solvers\\
+\texttt{WITH\_Mumps}    & FALSE & use the MUMPS sparse direct solver\\
+\texttt{WITH\_Hypre}    & FALSE & use the Hypre linear algebra library\\
+\texttt{WITH\_UMFPACK}  & TRUE  & use UMFPACK for LU factorization\\
+\texttt{WITH\_Zoltan}   & FALSE & build Zoltan mesh repartitioning (bundled unless \texttt{USE\_SYSTEM\_ZOLTAN})\\
+\texttt{WITH\_LUA}      & FALSE & enable Lua expressions in input files\\
+\texttt{WITH\_NETCDF}   & FALSE & enable NetCDF support\\
+\texttt{WITH\_CONTRIB}  & FALSE & build contributed solvers\\
+\end{tabular}
+\end{center}
+All the options in this table have real consumers in the build. Other real
+options include \texttt{WITH\_CHOLMOD}, \texttt{WITH\_CUDSS},
+\texttt{WITH\_FETI4I}, \texttt{WITH\_PERMON}, \texttt{WITH\_MMG},
+\texttt{WITH\_PARMMG} and \texttt{WITH\_XIOS}.
+The option \texttt{WITH\_Trilinos} is deliberately not listed as a solver
+option: it only locates Trilinos, ML and Belos and defines
+\texttt{HAVE\_TRILINOS}, but no source file consumes that macro. Setting the
+runtime keyword \texttt{Linear System Use Trilinos = True} is fatal as obsolete
+(\texttt{MainUtils.F90:209-210}).
+The default build type is \texttt{Release}. The installation directory for the
+shared libraries may be changed with the
+\texttt{ELMER\_\allowbreak INSTALL\_\allowbreak LIB\_\allowbreak DIR} variable; its default is
+\texttt{lib/elmersolver} relative to the installation prefix.
 
 If no errors are encountered in connection with running the {\tt cmake} command, one may proceed to compilation:
 \begin{verbatim}
@@ -60,9 +92,16 @@ or just perform a specific test (cf.\ the contents of {\tt ../elmerfem/fem/tests
 In order to be able to run Elmer from anywhere, one may define the following environment variables:
 \begin{verbatim}
   export ELMER_HOME=$HOME/elmer/install
-  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$ELMER_HOME/lib
+  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:\
+  $ELMER_HOME/lib/elmersolver
   export PATH=$PATH:$ELMER_HOME/bin
 \end{verbatim}
+The installed binaries already carry a runtime search path to
+\texttt{../lib/elmersolver}, so the library-path variable is mainly needed for
+user-built plugins and for non-standard installations. If the library directory
+was changed with \texttt{ELMER\_INSTALL\_LIB\_DIR}, use that directory instead.
+The keyword database is installed in the
+\texttt{share/elmersolver/lib} directory below \texttt{\$ELMER\_HOME}.
 
 
 %Elmer distribution comes in several different modules. Each of these may be compiled using
@@ -103,23 +142,33 @@ In order to be able to run Elmer from anywhere, one may define the following env
  
 \section{Compiling a user-defined subroutine}
 
-The {\tt elmerf90} command is provided to help compiling your own solvers. It is a wrapper script to the 
-compiler that was used to produce the Elmer installation % that is in the \texttt{PATH}.
-and may be used as
+The {\tt elmerf90} command is provided to help compiling your own solvers. It is a
+small wrapper executable that uses the same Fortran compiler that was used to
+produce the Elmer installation and adds the compiler flags, include paths and
+links needed for a shared object. It may be used as
 \begin{verbatim}
-  elmerf90 -o MySolver MySolver.f90
+  elmerf90 -o MySolver.so MySolver.f90
 \end{verbatim}
-
-In the MinGW system in Windows the suffix \texttt{.dll} should preferably be used
+On Unix-like systems the shared object is normally given the suffix
+\texttt{.so} (macOS uses \texttt{.dylib}), while in the MinGW system in Windows
+the suffix \texttt{.dll} should preferably be used
 \begin{verbatim}
   elmerf90 -o MySolver.dll MySolver.f90
 \end{verbatim}
-After successful compilation, the file \texttt{mysolver.dll} should be found in the local directory.
-In the filename declaration of the \texttt{Procedure}-keyword given in the solver input file, the suffix \texttt{.dll} can be omitted,
-so one should be able to define
+The output name is exactly the argument of \texttt{-o}; no suffix is added
+automatically. After successful compilation, the file \texttt{MySolver.so} or
+\texttt{MySolver.dll} should be found in the local directory. In the filename
+declaration of the \texttt{Procedure}-keyword given in the solver input file,
+the suffix may be omitted, so one should be able to define
 \ttbegin
 Solver 1
   Procedure = "MySolver" "SubroutineName"
   \ldots
 End
 \ttend
+The wrapper locates the installation through \texttt{ELMER\_LIB} or
+\texttt{ELMER\_HOME}; without either it uses the paths recorded at build time.
+The Fortran compiler may be overridden with \texttt{ELMER\_Fortran\_COMPILER}.
+It always adds the shared-library flags and links \texttt{-lelmersolver}, so an
+invocation intended only for compilation with \texttt{-c} is still treated as a
+shared-object build.
