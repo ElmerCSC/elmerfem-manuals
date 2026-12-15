@@ -14,7 +14,7 @@ Usage
 
 - Search through the pages until you see an example of what you want to accomplish.
 
-- Open that section of the StartTex.tex file
+- Open the relevant section of the `TexStart/TexStart.tex` file
 
 - Copy and paste into your .tex document
 
