@@ -8,7 +8,11 @@ format may be sometimes preferred for some software tools
 written to analyse Elmer results. ElmerSolver can still write this format
 through \texttt{ResultOutputSolver} by setting
 \texttt{Output Format = "elmerpost"} (or
-\texttt{Elmerpost Format = Logical True}) in the solver section.
+\texttt{Elmerpost Format = Logical True}) in the solver section. If
+\texttt{Output File Name} contains no dot, \texttt{ResultOutputSolver} appends
+\texttt{.ep}. The Simulation-section keyword \texttt{Post File} also writes this
+format through the older writer, except when the name contains
+\texttt{.vtu} (which selects VTU output instead).
 
 The lines of \Idx{ElmerPost input file} are organized as
 
