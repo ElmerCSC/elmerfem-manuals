@@ -16,7 +16,7 @@ Summary
 
 - The directory, 'tex-template', includes a LaTeX template for creating new ElmerGUI tutorials.
 - All the files needed to use Texworks to compile a single tutorial are included.
-- The bash script 'source makedoc' in the parent directory will also work.
+- The bash script 'source makedoc.sh' in the parent directory will also work.
 
 How to use the template
 -----------
@@ -25,7 +25,7 @@ How to use the template
 - Get a fresh copy of 'elmerfem-manuals' using git:
   - git clone  https://github.com/ElmerCSC/elmerfem-manuals.git
 - Create a new folder next to 'elmerfem-manuals' directory, such as 'MyNewTutorial'.
-- Copy the folder 'tex-template', and three files 'elmerdef.tex', 'elmerversion.tex', and 'makedoc' from the 'elmerfem-manuals' folder into the new folder 'MyNewTutorial'.
+- Copy the folder 'tex-template', and the files 'elmerdef.tex', 'elmerversion.tex', 'elmerlogo.png', and 'makedoc.sh' from the 'elmerfem-manuals' folder into the new folder 'MyNewTutorial'.
 - Change to 'MyNewTutorial' and then to the 'tex-template' directory.
 - Edit the file 'TexTemplate.tex' and search and replace the entries for 'Template' to 'MyTutorial'.  Specifically, change these entries:
   - \graphicspath{{./}{Template/}}
