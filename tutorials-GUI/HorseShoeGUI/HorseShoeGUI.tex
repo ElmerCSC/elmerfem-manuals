@@ -67,8 +67,9 @@ After we have the mesh we start to go through the Model menu from the top to bot
 In the Setup we choose things related to the whole simulation such as file names, 
 time stepping, constants etc.
 The steady-state simulation is carried out in 2-dimensional Cartesian
-coordinates. Nothing needs to be changed here. Currently the permeability of vacuum is not given
-in the ElmerGUI. To set other than the default value for it, the free text box can be used. 
+coordinates. Nothing needs to be changed here. The permeability of vacuum is
+predefined in the Constants section in SI units. To use another value, for
+example in a different unit system, change it in the Constants section.
 
 In the equation section we choose the relevant equations and parameters related to their solution. 
 In this case we'll have the MgDyn2D solver, as well as the postprocessing solver MgDyn2DPost.
@@ -90,6 +91,12 @@ Model
     Add 
     OK
 \ttend        
+Note that the MgDyn2DPost definition shipped with ElmerGUI uses the
+\texttt{BSolver} routine of the \texttt{MagnetoDynamics2D} module. The routine is
+still functional but is marked obsolete in the solver source, where
+\texttt{MagnetoDynamicsCalcFields} is the recommended postprocessor. The rest of
+this tutorial uses the GUI definition as shipped.
+
 The Material section includes all the material parameters. In this case we basically have two 
 different materials but the different magnetization must also be given as a material property.
 Hence we actually need to define four materials.  
@@ -152,7 +159,7 @@ need to know the indexes of each boundary.
 \ttbegin
 Model
   Set boundary properties
-    Choose the 4 pieces of the outer sphere -> set boundary condition Farfield
+    Choose the 4 pieces of the outer circular boundary -> set boundary condition Farfield
 \ttend
 
 For the execution 
