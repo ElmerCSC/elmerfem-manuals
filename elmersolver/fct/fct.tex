@@ -251,8 +251,9 @@ criterion and the relaxation concern the corrected solution and the fixed point
 of the iteration is the FCT solution. As the Zalesak limiter is not a smooth
 function of the solution, the nonlinear iteration may still stall at a level
 somewhat above that of the uncorrected scheme. See also the smooth limiter of
-section~\ref{sec:fctsmooth}. The nonlinear change cannot be computed in the
-scaled system together with FCT.
+section~\ref{sec:fctsmooth}. If \texttt{Nonlinear System Compute Change in
+Scaled System} is requested together with FCT, the code prints a warning and
+computes the nonlinear change in the unscaled system.
 \end{itemize}
 
 \section{Steady state}\label{sec:fctsteady}
@@ -410,9 +411,10 @@ right-hand-side before the solution, see section~\ref{sec:fctsteady}.
 The coefficient $c$ in (\ref{fct:correction}). The value zero gives the low order
 solution.
 
-\sifitem{FCT Correction Epsilon}{Real}
-The tolerance $\epsilon$ for the sums of fluxes $P_i^\pm$ below which the
-correction factor is set to zero. The default is the machine epsilon.
+\sifitem{FCT Correction Epsilon}{Real [machine epsilon]}
+The tolerance $\epsilon$ for the sums of fluxes $P_i^\pm$ below which the sums are
+treated as zero. With the Zalesak limiter the correction factor is then set to zero;
+with the smooth limiter it is set to one to keep the factor continuous.
 
 \sifitem{FCT Limiter}{String [zalesak]}
 The flux limiter. Options are \texttt{zalesak} and \texttt{smooth}, see
@@ -434,6 +436,8 @@ Saves the auxiliary vectors as fields for visualization. For a variable
 \texttt{u fctpp}, \texttt{u fctpm} ($P_i^\pm$),
 \texttt{u fctqp}, \texttt{u fctqm} ($Q_i^\pm$),
 \texttt{u fctmm} (lumped mass) and \texttt{u fctcorr} (the correction).
+In a steady state simulation there is no mass matrix and \texttt{u fctmm} contains
+instead the nodal coefficient $q_i=\sum_{j\ne i} l_{ij}$ used by the limiter.
 
 \sifitem{fct: Linear System ...}{}
 Any linear system keyword with the prefix \texttt{fct:} is used for the solution
