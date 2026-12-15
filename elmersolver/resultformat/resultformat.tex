@@ -209,11 +209,16 @@ written. In parallel each process appends its partition index to the name, so
 
 Two optional keywords change the naming. \texttt{Output File Cycle} (integer)
 keeps a fixed number of result files and cycles over them; the files are named
-\textit{name}\_\textit{N}\texttt{nc}. \texttt{Separate Results Files} (logical)
-writes one independent file per save with the same \textit{N}\texttt{nc} suffix.
-Both are read from the same solver-or-Simulation list as \texttt{Output File}.
-\texttt{Output File Each Timestep} (logical) appends the timestep number to the
-output name and resets the save counter.
+\textit{name}\_\textit{N}\texttt{nc} with \textit{N} running from 1 to the cycle
+count. In parallel the partition index is appended after this suffix, e.g.\
+\texttt{case.result\_1nc.0}. Rank 0 also writes \textit{name}\texttt{\_last\_nc}
+recording the index of the most recently written cycle file.
+\texttt{Separate Results Files} (logical) writes one independent file per save
+with the same \textit{N}\texttt{nc} suffix, starting from \texttt{\_0nc}. If
+both \texttt{Output File Cycle} and \texttt{Separate Results Files} are given,
+cycling takes precedence. Both are read from the same solver-or-Simulation
+list as \texttt{Output File}. \texttt{Output File Each Timestep} (logical)
+appends the timestep number to the output name and resets the save counter.
 
 \section{The positions file}
 
