@@ -325,7 +325,8 @@ waiting status.  \texttt{ParticleDynamics} releases a new set at the beginning
 of each solver call; \texttt{ParticleAdvector} releases the waiting particles
 when it initializes its particle set.  \texttt{Reinitialize Particles} recreates
 the particle set on every solver call.  In \texttt{ParticleAdvector},
-reinitialization resets the particles to the target field at every call; this is
+reinitialization recreates the particle positions from the mesh and
+\texttt{AdvectorData} at every call; this is
 appropriate when each call should perform a single advection step.  If it is
 false, the existing particle positions are advanced further.  A time-reversed
 run forces reinitialization automatically.
@@ -408,10 +409,12 @@ advected variables, in which case they are projected to nodal fields in the
 usual way.
 
 The path integrals are evaluated with the same step as the particle motion.
+In \texttt{ParticleDynamics} they can be projected with \texttt{Field i =
+particle time integral} and \texttt{Field i = particle distance integral}.
 \texttt{Source Gradient Correction} adds a gradient correction to the integrand
 over the step.  \texttt{Source Time Correction} evaluates time-dependent source
 fields at the correct particle time.  Both corrections are incompatible with the
-second-order Runge--Kutta integrator in \texttt{ParticleAdvector}; the code stops
+second-order \texttt{Runge Kutta} integrator; the code stops
 with a fatal error if they are combined.  \texttt{Particle Integral Dummy
 Argument} passes the current integral value as the first argument of the source
 expression, so that the source can depend on the integral itself.  It cannot be
@@ -454,10 +457,13 @@ update.
 
 The external fields are selected by name:
 \begin{itemize}
-\item \texttt{Velocity Variable Name} (alias \texttt{Velocity Variable}) is the
-  fluid velocity for drag.  In \texttt{ParticleDynamics} the keyword must be
-  given to activate fluid drag, while the velocity initialization methods default
-  to \texttt{Flow Solution} when the keyword is absent.  \texttt{Velocity
+\item \texttt{Velocity Variable Name} is the fluid velocity for drag.  In
+  \texttt{ParticleDynamics} the alias \texttt{Velocity Variable} is also
+  accepted by the drag code and the keyword must be given to activate fluid
+  drag, while the velocity initialization methods in \texttt{ParticleUtils}
+  default to \texttt{Flow Solution} when \texttt{Velocity Variable Name} is
+  absent (the alias is not recognized during velocity initialization or in
+  \texttt{ParticleAdvector}).  \texttt{Velocity
   Gradient Correction} evaluates the drag force with a local gradient correction;
 \item \texttt{Potential Variable Name} (alias \texttt{Potential Variable}) is an
   electrostatic potential.  A second potential may be given with
@@ -470,11 +476,12 @@ The external fields are selected by name:
   where the field is positive.
 \end{itemize}
 \texttt{Particle Gravity = True} uses the \texttt{Gravity} vector from the
-\texttt{Constants} section (the fourth entry, \texttt{Gravity(4,1)}, multiplies
+\texttt{Constants} section (the fourth entry, \texttt{Gravity(4)}, multiplies
 the three components).  \texttt{Particle Lift = True} adds buoyancy from the
 local material density, requires \texttt{Particle Radius}, and also requires the
 gravity definition.  \texttt{Particle Damping} is a velocity-proportional force
-in the second-order model.  \texttt{Particle Temperature} is used only by the
+multiplied by the particle mass in the second-order model; it has no effect in
+the particle-particle contact model.  \texttt{Particle Temperature} is used only by the
 thermal random velocity initialization.  \texttt{Particle MFP} is the mean free
 path required by \texttt{Particle Scattering}; a scattering event rotates the
 first two velocity components by a random angle.  The scattering model requires a
@@ -483,7 +490,8 @@ constant particle timestep.
 \subsection{Particle groups}
 
 \texttt{Number Of Particle Groups} activates the group concept.  If it is
-positive, the particle set can be created in three ways:
+positive, the particle set can be created in three ways; if the keyword is
+absent or non-positive, grouping is disabled:
 \begin{itemize}
 \item one namespace per group, using prefixes such as
   \texttt{group1: Number of Particles} and \texttt{group1: Coordinate
@@ -494,8 +502,9 @@ positive, the particle set can be created in three ways:
   \texttt{Group Condition i} expressions; a group is assigned where the
   expression is positive.
 \end{itemize}
-\texttt{Default Group} sets the group used during initialization and by the
-domain method; its default is one.  Group properties may be arrays, for example
+\texttt{Default Group} sets the group passed to the domain and condition
+assignment methods (particles not matching a condition keep it); its default is
+one.  Group properties may be arrays, for example
 \texttt{Particle Mass(2) = Real 1.0 2.0}.  Particle--particle collision and
 contact currently support only a single particle type; the code stops with a
 fatal error when those models are combined with more than one group.  Group
@@ -516,7 +525,9 @@ The interaction models are switched on in the \texttt{Solver} section:
   True} are cheaper alternatives for a rectangular or hexahedral domain.  The
   active directions can be restricted with \texttt{Box Contact Directions};
   \texttt{Box Particle Contact} requires \texttt{Wall Particle Spring}.  If
-  \texttt{Wall Particle Radius} is given, the box is shrunk by that radius;
+  \texttt{Wall Particle Radius} is given, the box is shrunk by that radius.  If
+  both box collision and box contact are enabled, collision handling takes
+  precedence;
 \item \texttt{Box Particle Periodic = True} maps particles that leave the bounding
   box through a minimum or maximum side to the opposite side.  The directions may
   be restricted with \texttt{Box Periodic Directions}; giving \texttt{Box
@@ -537,8 +548,9 @@ the mesh should be reasonably uniform.
 The common boundary actions are listed in Section~\ref{sec:particle:bc}.
 \texttt{ParticleDynamics} has a second, force-based wall model.  The generic
 wall routine is called only when the solver-level \texttt{Wall Particle Contact =
-True}.  Inside that routine each boundary selects \texttt{Wall Particle Collision
-= True} and/or \texttt{Wall Particle Contact = True}.  The relevant keywords are:
+True} and no box interaction is active.  Inside that routine each boundary
+selects \texttt{Wall Particle Collision = True} and/or \texttt{Wall Particle
+Contact = True}.  The relevant keywords are:
 \begin{itemize}
 \item \texttt{Wall Particle Radius} overrides \texttt{Particle Radius} for the
   wall interaction; if it is absent the particle radius is used;
@@ -552,13 +564,16 @@ True}.  Inside that routine each boundary selects \texttt{Wall Particle Collisio
   boundary under the accumulation conditions.  The optional \texttt{Particle
   Accumulation Max Speed} and \texttt{Particle Accumulation Max Shear} restrict
   accumulation to slow particles or to regions of low shear.  The shear limit
-  requires a velocity field.  Accumulation is evaluated in the wall-contact
-  branch, so it requires \texttt{Wall Particle Contact};
+  requires a velocity field.  Accumulation is evaluated in the boundary-contact
+  branch, so it requires \texttt{Wall Particle Contact = True} on the boundary,
+  the solver-level \texttt{Wall Particle Contact = True} that calls the wall
+  routine, and \texttt{Wall Particle Spring};
 \item \texttt{Particle Trace = True} writes the accumulated wall hits or
   collision forces into a nodal field named \texttt{Particle Trace}.
 \end{itemize}
 For photon-like bunches, \texttt{Particle Bunch = True} distributes
-\texttt{Initial Total Energy} over \texttt{Number of Particles} and tracks the
+\texttt{Initial Total Energy} (default 1.0) over \texttt{Number of Particles}
+(default one if absent) and tracks the
 energy lost at each reflection.  \texttt{Particle Reflectivity} is a
 boundary-condition real that gives the fraction of energy retained in a
 reflection; its default is zero.  The bunch model is reached through the
@@ -594,7 +609,7 @@ The projection is a nodal accumulation with the finite-element basis functions.
 The optional keywords are:
 \begin{itemize}
 \item \texttt{Particle To Field Weight} scales each particle by \texttt{distance}
-  (the distance travelled during the previous step), \texttt{time} (the previous
+  (current speed times the previous timestep size), \texttt{time} (the previous
   timestep size) or \texttt{speed} (the particle speed) instead of one;
 \item \texttt{Particle To Field Coefficient} is a user coefficient; the default
   is one;
@@ -613,7 +628,8 @@ The optional keywords are:
 \end{itemize}
 The projected fields can be used directly as loads or passed to
 \texttt{DataToFieldSolver}.  \texttt{Particle To Field Mode} is \emph{obsolete};
-giving it causes a fatal error.  Use \texttt{Field i} instead.
+when \texttt{Particle To Field} is active, giving it causes a fatal error.  Use
+\texttt{Field i} instead.
 
 \subsection{Particle output}
 
@@ -631,14 +647,14 @@ The main output controls are:
 \begin{itemize}
 \item For table output, \texttt{Filename Particle Numbering} or
   \texttt{Filename Timestep Numbering} selects the file numbering.  The two
-  switches are mutually exclusive; setting both is a fatal error.  VTU and Gmsh
-  output use their own file naming controls (\texttt{Output Count} and
-  \texttt{Fileindex offset} for VTU);
+  switches are mutually exclusive; setting both is a fatal error.  VTU output
+  uses \texttt{Output Count} and \texttt{Fileindex offset} for its file
+  numbering, while Gmsh output appends to a single \texttt{.pos} file;
 \item \texttt{Particle Save Fraction}, \texttt{Particle Save Number} and
-  \texttt{Particle Save Group} select a subset of the particles for
-  visualization;
+  \texttt{Particle Save Group} select a subset of the particles for VTU
+  output;
 \item \texttt{Min Status for Saving} and \texttt{Max Status for Saving} restrict
-  the saved status range;
+  the saved status range in table and VTU output;
 \item \texttt{Scalar Field i} and \texttt{Vector Field i} add particle
   quantities to the VTU output.  The scalar names are \texttt{particle
   distance}, \texttt{particle time}, \texttt{particle dt} and \texttt{particle
@@ -646,13 +662,14 @@ The main output controls are:
   corresponding particle data must exist.
 \end{itemize}
 The VTU writer also accepts \texttt{Binary Output}, \texttt{Ascii Output},
-\texttt{Single Precision}, \texttt{Save Fields}, \texttt{Enforce Parallel
-format}, \texttt{Output Count} and \texttt{Fileindex offset}.  These are
-formatting controls only; they do not change the particle motion.
+\texttt{Single Precision}, \texttt{Save Fields} (default true), \texttt{Enforce
+Parallel format}, \texttt{Output Count} and \texttt{Fileindex offset}.  These
+are formatting controls only; they do not change the particle motion.
 \texttt{Particle Info} prints a summary at the end of the solver call,
 \texttt{Statistical Info} prints statistics of the particle positions and
-velocities, and \texttt{Timing Info} prints progress estimates during the
-internal timestep loop.
+velocities (and of the path integrals when those variables exist), and
+\texttt{Timing Info} prints progress estimates during the internal timestep
+loop.
 
 \subsection{A concise input-file example}
 
@@ -742,6 +759,7 @@ End
 \sifbegin
 \sifitem{Equation}{String [ParticleDynamics]}The name of the equation.
 \sifitem{Procedure}{File "ParticleDynamics" "ParticleDynamics"}The name of the procedure.
+\sifitem{Time Order}{Integer}Time integration order: 0 keeps the velocity fixed, 1 uses the drag-force balance, and 2 integrates the acceleration. Default 2.
 %
 \sifitem{Number of Particles}{Integer}Absolute number of particles to create.
 \sifitem{Particle Node Fraction}{Real}Fraction of active nodes used to determine the number of particles.
@@ -790,25 +808,25 @@ End
 \sifitem{Source Time Correction}{Logical}Evaluate time-dependent path-integral source fields at the particle time.
 \sifitem{Particle Integral Dummy Argument}{Logical}Pass the current integral value as the first argument of the source expression.
 %
-\sifitem{Particle Mass}{Real}Particle mass; required by gravity, collisions and \texttt{Time Order = 2}. May be an array for multiple groups.
+\sifitem{Particle Mass}{Real}Particle mass; used by gravity (a warning is issued if missing), required by collisions, wall collisions and \texttt{Time Order = 2}. May be an array for multiple groups.
 \sifitem{Particle Radius}{Real}Particle radius used in collisions, wall contact and buoyancy. May be an array for multiple groups.
-\sifitem{Particle Charge}{Real}Electric charge of the particle.
-\sifitem{Particle Damping}{Real}Velocity-proportional damping force.
+\sifitem{Particle Charge}{Real}Electric charge of the particle; required by potential and magnetic field models.
+\sifitem{Particle Damping}{Real}Velocity-proportional damping force (multiplied by mass) in the \texttt{Time Order = 2} update; not used by the particle contact model.
 \sifitem{Particle Drag Coefficient}{Real}Drag coefficient in the fluid velocity field; required by \texttt{Time Order = 1} and fluid drag.
 \sifitem{Particle Temperature}{Real}Temperature used by thermal random velocity initialization.
 \sifitem{Particle MFP}{Real}Mean free path required by \texttt{Particle Scattering}.
 \sifitem{Particle Scattering}{Logical}Enable random scattering of the first two velocity components; requires \texttt{Particle MFP} and a constant timestep.
 \sifitem{Particle Gravity}{Logical}Account for gravity from the \texttt{Constants} section.
 \sifitem{Particle Lift}{Logical}Account for buoyancy using the local material density; requires \texttt{Particle Radius} and gravity.
-\sifitem{Velocity Variable Name}{String}Name of the fluid velocity variable used for drag (alias \texttt{Velocity Variable}).
+\sifitem{Velocity Variable Name}{String}Name of the fluid velocity variable used for drag. In \texttt{ParticleDynamics} the alias \texttt{Velocity Variable} is accepted by the drag code; it is not recognized during velocity initialization or by \texttt{ParticleAdvector}.
 \sifitem{Velocity Gradient Correction}{Logical}Evaluate drag using a local velocity-gradient correction.
 \sifitem{Potential Variable Name}{String}Name of the electrostatic potential variable (alias \texttt{Potential Variable}).
 \sifitem{Secondary Potential Variable Name}{String}Name of a second electrostatic potential variable (alias \texttt{Secondary Potential Variable}).
 \sifitem{Magnetic Field Variable Name}{String}Name of the magnetic flux density variable (alias \texttt{Magnetic Field Variable}).
 \sifitem{Velocity Condition Variable Name}{String}Field that freezes particle velocity where positive (alias \texttt{Velocity Condition Variable}).
 \sifitem{Coordinate Condition Variable Name}{String}Field that freezes particle coordinates where positive (alias \texttt{Coordinate Condition Variable}).
-\sifitem{Number Of Particle Groups}{Integer}Number of particle groups (default one).
-\sifitem{Default Group}{Integer}Default group used during initialization and by the domain assignment; default one.
+\sifitem{Number Of Particle Groups}{Integer}Number of particle groups; if absent or non-positive, grouping is disabled.
+\sifitem{Default Group}{Integer}Default group for the domain and condition assignment methods; default one.
 \sifitem{Set Particle Group By Domain}{Logical}Assign the group from the body number of the element containing the particle.
 \sifitem{Set Particle Group By Condition}{Logical}Assign the group using the positive \texttt{Group Condition i} expressions.
 \sifitem{Group Condition i}{Real}Condition expression for group \texttt{i}.
@@ -828,12 +846,12 @@ End
 \sifitem{Wall Particle Contact}{Logical}Call the force-based wall interaction routine.
 \sifitem{Wall Velocity Variable Name}{String}Wall velocity variable used with \texttt{Moving Wall} (alias \texttt{Wall Velocity Variable}).
 \sifitem{Particle Bunch}{Logical}Enable photon-like bunch tracking.
-\sifitem{Initial Total Energy}{Real}Total energy distributed over the bunch particles.
+\sifitem{Initial Total Energy}{Real}Total energy distributed over the bunch particles. Default 1.0.
 \sifitem{Particle To Field}{Logical}Activate projection of particle data to nodal fields.
 \sifitem{Field i}{String}Field to project: \texttt{weight}, \texttt{energy}, \texttt{kinetic energy}, \texttt{potential energy}, \texttt{electrostatic energy}, \texttt{charge}, \texttt{speed}, \texttt{force}, or a \texttt{particle...} variable.
-\sifitem{Group i}{String}Group field selection for projection.
-\sifitem{Group Name i}{String}Name attached to a projected group field.
-\sifitem{Particle To Field Weight}{String}Weight each particle by \texttt{distance}, \texttt{time} or \texttt{speed}.
+\sifitem{Group i}{Integer}Group number selected for projected field \texttt{i}.
+\sifitem{Group Name i}{String}Name attached to a projected group field; required when \texttt{Group i} is positive.
+\sifitem{Particle To Field Weight}{String}Weight each particle by \texttt{distance}, \texttt{time} or \texttt{speed} (lower case).
 \sifitem{Particle To Field Coefficient}{Real}User coefficient for the projection; default one.
 \sifitem{Particle To Field Reset}{Logical}Clear projected fields before each accumulation. Default \texttt{False}.
 \sifitem{Particle Decay Time}{Real}Exponential decay time for particle weight in the projection.
@@ -850,9 +868,9 @@ End
 \sifitem{Filename Prefix}{String}Prefix of the output filenames; default \texttt{particles}.
 \sifitem{Filename Particle Numbering}{Logical}Use particle indexes for file numbering (table output).
 \sifitem{Filename Timestep Numbering}{Logical}Use timestep indexes for file numbering (table output).
-\sifitem{Particle Save Fraction}{Real}Save only this fraction of particles.
-\sifitem{Particle Save Number}{Integer}Save only this number of particles.
-\sifitem{Particle Save Group}{Integer}Save only particles in this group.
+\sifitem{Particle Save Fraction}{Real}Save only this fraction of particles in VTU output.
+\sifitem{Particle Save Number}{Integer}Save only this number of particles in VTU output.
+\sifitem{Particle Save Group}{Integer}Save only particles in this group in VTU output.
 \sifitem{Min Status for Saving}{Integer}Minimum particle status to save.
 \sifitem{Max Status for Saving}{Integer}Maximum particle status to save.
 \sifitem{Scalar Field i}{String}Scalar particle field to save in VTU output (\texttt{particle distance}, \texttt{particle time}, \texttt{particle dt}, \texttt{particle group}).
@@ -865,8 +883,19 @@ End
 \sifitem{Output Count}{Integer}Counter used for output file numbering.
 \sifitem{Fileindex offset}{Integer}Offset for the output file index.
 \sifitem{Particle Info}{Logical}Print a particle summary at the end of the solver call.
-\sifitem{Statistical Info}{Logical}Print statistics of particle positions and velocities.
+\sifitem{Statistical Info}{Logical}Print statistics of particle positions, velocities and path integrals (when present).
 \sifitem{Timing Info}{Logical}Print progress and remaining-time estimates during the internal timestep loop.
+\sifend
+%
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Gravity}{Size 4 Real [x y z abs]}Gravity vector; the first three components give the direction and the fourth gives its intensity. Used by \texttt{Particle Gravity} and \texttt{Particle Lift}.
+\sifitem{Boltzmann Constant}{Real}Boltzmann constant used to compute the amplitude of \texttt{thermal random} velocity initialization.
+\sifend
+%
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Random Number Seed}{Integer}Seed for the global random number generator. Default 314159265.
 \sifend
 %
 \sifitemnt{Body Force}{bf id}
@@ -909,6 +938,9 @@ End
   This is a code bug, not a usable option.
 \item \texttt{Particle Friction} is read by the particle contact routine but the
   damping force is set to zero in the current implementation; it has no effect.
+  The particle-particle contact model also sets its damping term to zero, so
+  \texttt{Particle Damping} acts only in the \texttt{Time Order = 2} equation of
+  motion.
 \item Initialization masks are effectively non-functional in this version.  The
   mask index is built only for the literal strings \texttt{nodal} and
   \texttt{elemental}, not for the implemented \texttt{nodal ordered} and
@@ -917,17 +949,18 @@ End
   \texttt{Particle Dt Constant = False}.  In the default constant-timestep mode
   it is never used: alone it triggers a fatal error about the unisotropic Courant
   number, and together with another criterion it is silently ignored.
-\item \texttt{Particle To Field Mode} is obsolete and causes a fatal error.  Use
-  the \texttt{Field i} list.
+\item \texttt{Particle To Field Mode} is obsolete and, when \texttt{Particle To
+  Field} is active, causes a fatal error.  Use the \texttt{Field i} list.
 \item \texttt{Particle Interact} is a hook for a solver-supplied wall kernel.  It
   is available in \texttt{ParticleDynamics} but not in \texttt{ParticleAdvector}.
 \item \texttt{Particle Bunch} and \texttt{Particle Reflectivity} are only
   reached through the \texttt{Particle Interact} kernel, not through the simpler
   \texttt{Particle Reflect} action.
 \item \texttt{Particle Trace} is detected from the boundary conditions, but the
-  collision branch of the wall model re-reads it from the solver parameters.  If
-  wall collisions are used, set \texttt{Particle Trace} in the \texttt{Solver}
-  section as well.
+  collision branch of the wall model re-reads it from the solver parameters.
+  If wall collisions are traced, set \texttt{Particle Trace = True} both on the
+  boundary and in the \texttt{Solver} section; otherwise the collision branch
+  can ignore the boundary flag or write to an uncreated field.
 \item \texttt{Delete Wall Particles} and \texttt{Reinitialize Field} from older
   versions are not implemented in the current particle sources.  Use
   \texttt{Particle To Field Reset} for reinitialization.

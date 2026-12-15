@@ -27,7 +27,7 @@ chapter describes the advection-specific model and keywords.
 
 In particle advection we assume that the fields are transported diffusion-free
 carried by a velocity field $\vec{v}$.
-The particle are initialized at the nodes
+The particles are initialized at the nodes
 of the mesh. Thereafter each particle is followed $-\delta t$ in time i.e. the following
 integral is evaluated
 \begin{equation}
@@ -38,15 +38,15 @@ or a second order Runge-Kutta scheme. In the first order scheme a quadratic corr
 is available making the scheme effectively comparable with the Runge-Kutta scheme.
 There the following approximation is used
 \begin{equation}
-<\vec{v}> = \vec{v}_0 + \frac{1}{2} ( \nabla \vec{v}_0 ) \cdot \vec{v}_0 \, dt.
+\langle\vec{v}\rangle = \vec{v}_0 + \frac{1}{2} ( \nabla \vec{v}_0 ) \cdot \vec{v}_0 \, dt.
 \end{equation}
 
 When the particles have been transported the field may be evaluated from
 \begin{equation}
 f(\vec{r}_0,t) = f(\vec{r},t-\delta t)
 \end{equation}
-The treatment of boundaries results to some additional complication. It is assumed that if the particles
-vanishes in the upstream boundary then the boundary values of $f$ are used.
+The treatment of boundaries results to some additional complication. It is assumed that if a particle
+vanishes at the upstream boundary then the boundary values of $f$ are used.
 
 The particles may have some properties along the path integral. For this purpose the user may
 evaluate evolution over time,
@@ -55,7 +55,7 @@ I_t = \int c(t) \, dt
 \end{equation}
 and over distance,
 \begin{equation}
-I_s = \int c(t) \, ds
+I_s = \int c(s) \, ds
 \end{equation}
 
 \section{Parallel operation}
@@ -80,8 +80,10 @@ f(\vec{r}_0,t) = f(\vec{r},t-\Delta t).
 \end{equation}
 The method is diffusion-free and is useful for sharp interfaces and
 transport problems where a conventional advection--diffusion solver would
-smear the solution.  Only scalar target variables are supported; a
-vector target variable produces a fatal error.
+smear the solution.  Only scalar field variables can be used as targets;
+an existing target field with more than one degree of freedom produces a
+fatal error.  The internal particle variables listed below include
+vector-valued outputs.
 
 The particle positions are initialized from the target field: one
 particle for each nodal value by default, or one for each element, DG
@@ -90,9 +92,11 @@ point or integration point with \texttt{Advect Elemental},
 usual particle-count and coordinate-initialization keywords are derived
 internally and need not be given.  \texttt{DG Nodes Scale} controls how
 far the DG points are moved towards the element centre; the default is
-$1/\sqrt{3}$.  The number of particles is taken from the size of the
-\texttt{AdvectorData} field (whose name may be changed with
-\texttt{Advector Variable Name}).
+$1/\sqrt{3}$, and the projected DG field is expanded back by the inverse
+factor.  When \texttt{AdvectorData} (whose name may be changed with
+\texttt{Advector Variable Name}) exists, the number of particles is
+taken from its size; otherwise the default nodal mode creates one
+particle for each mesh node.
 
 \subsection{Time integration}
 
@@ -134,7 +138,7 @@ internal particle variables:
 \texttt{particle index} & original node index of the particle\\
 \texttt{particle partition} & partition number in a parallel run\\
 \texttt{particle disp} & vector, displacement since initialization\\
-\texttt{particle disp\_abs} & magnitude of the displacement\\
+\texttt{particle disp abs} & magnitude of the displacement\\
 \texttt{particle time} & accumulated particle time\\
 \texttt{particle distance} & accumulated path length\\
 \texttt{particle time integral} & time path integral\\
@@ -154,8 +158,8 @@ contribution to the existing result.  The default is no operator.
 \texttt{Result Variable i} sets the output name.  If it is not given, the
 name is the operator name followed by the variable name; with no operator
 the default operator name is \texttt{adv}, giving names such as
-\texttt{adv Temperature}.  An existing vector target variable is not
-accepted.
+\texttt{adv Temperature}.  An existing target field with more than one
+degree of freedom is rejected.
 
 \texttt{Norm Variable Index} selects one of the listed variables for the
 pseudo-norm that is written to the solver log.  It is mainly useful for
@@ -170,7 +174,7 @@ backwards and then forwards again, so that both the departure point and
 the return path are available.  It forces \texttt{Reinitialize
 Particles} on, and it is a fatal error to request time reversal while
 explicitly disabling reinitialization.  The displacement variables
-\texttt{particle disp} and \texttt{particle disp\_abs} are only written
+\texttt{particle disp} and \texttt{particle disp abs} are only written
 at the end of the forward pass.  The path integrals are initialized at
 the turning point and projected after the forward pass.
 
@@ -291,13 +295,14 @@ cannot be combined with \texttt{Source Gradient Correction}.
 %
 \sifitem{Variable i}{String}
 Name of the $i$th variable to be advected ($i=1,2,3,\ldots$).  Any scalar field
-variable of Elmer may be advected; if the field does not exist in advance it will be
-created.  There is also a group of internal variables with fixed names:
+variable of Elmer may be advected; the field must already exist (an unknown
+non-internal variable causes a fatal error).  There is also a group of internal
+variables with fixed names:
 \texttt{particle status}, \texttt{particle number}, \texttt{particle index},
 \texttt{particle partition}, \texttt{particle distance}, \texttt{particle time},
 \texttt{particle coordinate}, \texttt{particle coordinate\_abs},
 \texttt{particle velocity}, \texttt{particle velocity\_abs}, \texttt{particle
-force}, \texttt{particle disp}, \texttt{particle disp\_abs},
+force}, \texttt{particle disp}, \texttt{particle disp abs},
 \texttt{particle time integral} and \texttt{particle distance integral}.
 \sifitem{Result Variable i}{String}
 Name of the result variable.  If omitted, the name is the operator name followed by
@@ -371,8 +376,17 @@ Particle time assigned at the fixed point.
   \texttt{elemental ordered} methods.
 \item \texttt{Particle Interact} is not supported because
   \texttt{ParticleAdvector} provides no solver-supplied wall kernel.
-\item \texttt{Particle To Field Mode} is not used by this solver; its
-  projection is part of the particle dynamics model.
+\item Projection from particles to fields (\texttt{Particle To Field},
+  \texttt{Field i}) is implemented only in \texttt{ParticleDynamics};
+  \texttt{ParticleAdvector} does not perform it, and \texttt{Particle To Field
+  Mode} is obsolete in \texttt{ParticleDynamics}.
+\item \texttt{Particle Fixed Condition} marks particles using mesh node
+  indices.  For the elemental, DG and IP particle sets the particle numbering
+  does not coincide with the mesh node numbering, so this condition is only
+  reliable for the default nodal particle set.
+\item The internal variables \texttt{particle disp} and \texttt{particle disp
+  abs} use origin coordinates that are allocated only for \texttt{Particle
+  Time Reverse = True}; requesting them in an ordinary run is not supported.
 \item The keyword checker list \texttt{SOLVER.KEYWORDS} contains only a few of
   the particle keywords.  A run with \texttt{Check Keywords Abort} will reject
   valid particle input; use \texttt{Check Keywords Warn} until the list is
