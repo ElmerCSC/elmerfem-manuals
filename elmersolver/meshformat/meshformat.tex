@@ -44,7 +44,8 @@ In a partitioned header file one additional line follows the type list:
 \end{verbatim}
 The first integer is the number of nodes shared with other partitions; the
 second value is a historical placeholder and is written as zero. The line
-contains only these two integers, with no literal label.
+contains only these two integers, with no literal label. The reader uses only
+the first value. Header files are always ASCII, also for binary meshes.
 
 For example, the following header file
 \begin{verbatim}
@@ -159,16 +160,29 @@ the partitioned header file.
 
 \section{Binary mesh files}
 
-The mesh reader first tries to open the ASCII file. If that fails, it looks for
-a binary file with the same base name and a \texttt{.bin} suffix, for example
-\texttt{mesh.nodes.bin}. For nodes, a single-precision variant with suffix
-\texttt{.sbin} is also tried if the double-precision file is not found. Binary
-element and boundary files are read as unformatted streams; a binary node file
-stores the node tag, the coordinates and no partition index. The
-\texttt{part.n.nodes} file of a partitioned mesh can likewise be binary
-(\texttt{.bin} or \texttt{.sbin}). ElmerGrid writes ASCII by default; its
-binary output options control whether the \texttt{.bin}/\texttt{.sbin} files
-are produced.
+For the node, element and boundary files the mesh reader first tries to open
+the ASCII file. If that fails, it looks for a binary file with the same base
+name and a \texttt{.bin} suffix, for example \texttt{mesh.nodes.bin}. For nodes,
+a single-precision variant with suffix \texttt{.sbin} is also tried if the
+double-precision file is not found. Header files remain ASCII.
+
+Binary node, element and boundary files are unformatted streams without record
+markers. A binary node file stores records consisting of an integer node tag
+followed by three coordinates (double precision for \texttt{.bin}, single
+precision for \texttt{.sbin}); the partition index used in the ASCII node file
+is not stored. A binary element file stores an integer tag, partition index,
+body index, element type code and the element node indices. A binary boundary
+file stores an integer tag, partition index, boundary constraint index, the two
+parent element indices, element type code and the boundary element node
+indices.
+
+The partitioned \texttt{part.n.nodes}, \texttt{part.n.elements} and
+\texttt{part.n.boundary} files can likewise be binary; the reader appends
+\texttt{.bin} (and \texttt{.sbin} for nodes) to the same base name. ElmerGrid
+writes ASCII by default. Its \texttt{-bin} option writes double-precision
+binary node files along with binary element and boundary files, and
+\texttt{-sbin} writes single-precision binary nodes instead. ElmerGrid can
+also read binary Elmer meshes back in.
 
 \section{Exceptions on parallel mesh format}
 
