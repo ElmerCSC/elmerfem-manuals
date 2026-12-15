@@ -46,6 +46,8 @@ End
 \ttend
 This would perform the current simulation by restarting from the time/iteration
 level 101 of the previously stored result file \texttt{previousrun.result}.
+If \texttt{Restart Position} is not given, its default value is 0 and the last stored
+level is read.
 
 If one wants to select the fields to be restarted they may be given individually by \index{Restart Variable} 
 \ttbegin
@@ -93,6 +95,43 @@ There is also a keyword allowing to just ignore the restart time \index{Restart 
 \ttend
 Effectively this would usually mean having restart time equal to zero. 
 
+\section{Other restart-related keywords}
+
+The restart file may be given in the \texttt{Simulation} section, as above, or in an
+individual \texttt{Solver} section. In the latter case only the variables of that solver
+(and the meshes attached to it) are restarted.
+
+\sifbegin
+\sifitem{Restart File Cycle}{Integer}
+Select a numbered output-file cycle, i.e.\ the \texttt{\_<n>nc} files produced with
+\texttt{Output File Cycle}. The value 0 selects the latest cycle, read from the companion
+file \texttt{<name>\_last\_nc}.
+
+\sifitem{Restart File Number}{Integer}
+For the global restart, appends \texttt{\_<n>nc} to the value of \texttt{Restart File}.
+
+\sifitem{Restart Create Variables}{Logical [True]}
+Create variables that are present in the restart file but missing from the current mesh.
+If \texttt{False}, such a variable is skipped instead of being added (variables that already
+exist are still read normally).
+
+\sifitem{Restart Error Continue}{Logical [False]}
+In a parallel run, continue even if a partition cannot open its restart file (for example
+because it has no mesh). Without it a missing partition file is fatal.
+
+\sifitem{Restart Parallel}{Logical [False]}
+For a single mesh, read the partition-wise files \texttt{<file>.<pe>} written by a parallel run.
+By default a single mesh is restarted from one serial file instead.
+
+\sifitem{Meshes To Restart}{Integer array}
+Restrict the global restart to the listed mesh numbers (1,2,\ldots), counted in the order of
+the \texttt{Mesh} sections.
+
+\sifitem{Transient Restart}{Logical [False]}
+Solver-section keyword. When set, a variable loaded from the restart file is assumed to have
+a transient history, and the solver's time levels are initialized accordingly.
+\sifend
+
 \section{\Idx{Initialization of dependent variables}}
 The initialization of variables and their boundary conditions is done by default before reading in the previous results. That has two main implications:
 \begin{enumerate}
@@ -103,7 +142,10 @@ are not initiated with those values from the restart file by default.
 \end{enumerate}
 The latter can be influenced with two keywords, 
 \texttt{Restart Before Initial Conditions}\index{Restart Before Initial Conditions} (by default \texttt{False}) and 
-\texttt{Initialize Dirichlet Condition}\index{Initialize Dirichlet Condition} (by default \texttt{True}).  
+\texttt{Initialize Dirichlet Conditions}\index{Initialize Dirichlet Conditions} (by default \texttt{True}).  
+Note the plural in the latter keyword; the singular form is not read. The Dirichlet keyword is
+read from the Simulation section. If \texttt{True}, the Dirichlet conditions are set before the
+simulation starts; if \texttt{False}, they are set on the fly by the solver that owns the variable.
 
 By setting 
 \ttbegin
@@ -114,14 +156,14 @@ then apply initial conditions to those variables that have not been set by the e
 This is necessary if one of the initial conditions depends on the earlier solution. By default, 
 first the initial conditions from the solver input file are set and thereafter the restart file (if existing) is read.
 
-The value of the keyword \texttt{Initialize Dirichlet Condition} is by default set to be true,
+The value of the keyword \texttt{Initialize Dirichlet Conditions} is by default set to be true,
 which means that Dirichlet conditions are set 
 before the simulation and thus also before the particular solver for handling that variable is executed. 
 If a boundary condition for a certain variable now depends on the value of another, 
 the first-time Dirichlet condition is set using the initial values of variables --- either set or read in from the restart file. 
 If this is not wanted, the user can switch to using the option
 \ttbegin
-  Initialize Dirichlet Condition = False
+  Initialize Dirichlet Conditions = False
 \ttend
 which will set the Dirichlet condition on the fly during the execution of the solver associated with the variable.
 
