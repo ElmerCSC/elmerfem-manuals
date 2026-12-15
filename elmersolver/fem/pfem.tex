@@ -84,8 +84,8 @@ families. The flags are \texttt{n:} (number of nodal degrees of freedom),
 \texttt{pyramid}, \texttt{prism}, \texttt{brick}, \texttt{tri\_face} or
 \texttt{quad\_face} restricts the definition to that family; a further
 family-specific part is introduced by a hyphen. For example,
-\texttt{Element = "p:3 b:1 -tri\_face b:2"} selects a cubic element with one
-bubble and a quadratic bubble on triangular faces.
+\texttt{Element = "p:3 b:1 -tri\_face b:2"} selects a cubic $p$-element with
+one element bubble and two face bubbles on each triangular face.
 When an equation section serves several solvers, the definitions can be given
 solver-wise with \texttt{Element\{1\}}, \texttt{Element\{2\}} and so on; a
 body-section form \texttt{Solver 1: Element = "p:2"} is also accepted. The
@@ -192,13 +192,19 @@ Pyramid & $5$ & $8(p-1)$ & -  &  $\frac{p(p-1)(p-2)}{6}$ \\
 The bubble and face counts in the table are the default serendipity counts. If
 \texttt{Serendipity P Elements} is set to \texttt{False} in the
 \texttt{Simulation} section, the quadrilateral, brick and wedge interior counts
-become $(p-1)^2$, $(p-1)^3$ and $(p-1)^2(p-2)/2$, respectively.
+become $(p-1)^2$, $(p-1)^3$ and $(p-1)^2(p-2)/2$, respectively. The face counts
+also change for the non-serendipity scheme: each quadrilateral face of a brick
+or wedge then carries $(p-1)^2$ DOFs, so the totals become $6(p-1)^2$ for a
+brick and $3(p-1)^2$ for the quadrilateral faces of a wedge (the triangular
+face counts are unchanged). Note that the pyramid $p$-element is implemented
+only for the full scheme; \texttt{ElementInfo} stops with a fatal error if a
+pyramidal $p$-element is used while \texttt{Serendipity P Elements} is true.
 
 A $p$-element passed to the Elmer Gaussian point generator \texttt{GaussPoints} contained in the module \texttt{Integration} returns enough integration points to integrate the worst-case product of two element basis functions. Here the worst case is the integration for two basis functions of degree $p_m=\max\{1,p_e,p_f,p_b\}$, where $p_e$, $p_f$ and $p_b$ are the maximum degrees associated with the element edges, faces and interior. As the Gaussian quadrature is accurate up to the degree $p=2n-1$, where $n$ is the number of points used per direction, the code forms
 \begin{equation}
 n=p_m+1
 \end{equation}
-and raises $n$ to the power of the element dimension to get the total number of integration points. Thus a polynomial of degree $2p_m$ is integrated exactly. For the default serendipity quadrilateral elements, \texttt{PDefs \% GaussPoints} is instead one of the economic counts 8, 12, 20, 36, 45 or 60 when $2\le p_m\le 7$. The nominal 12-point rule is never actually used by \texttt{GaussPoints}; it is replaced by the 16-point rule, so the effective counts are 8, 16, 20, 36, 45 and 60. These economic rules are not used for elements carrying an explicit bubble augmentation with a lower-order base.
+and raises $n$ to the power of the element dimension to get the total number of integration points. Thus a polynomial of degree $2p_m$ is integrated exactly. For the default serendipity quadrilateral elements, \texttt{PDefs \% GaussPoints} is instead one of the economic counts 8, 12, 20, 36, 45 or 60 when $2\le p_m\le 7$. The nominal 12-point rule is never actually used by \texttt{GaussPoints}; it is replaced by the 16-point rule, so the effective counts are 8, 16, 20, 36, 45 and 60. These economic rules are not used for a serendipity quadrilateral with $p<4$ and an explicit bubble augmentation (\texttt{BDOFs} $>0$).
 
 If the integrand includes a non-constant factor, i.e.\ $\int_K \alpha\,\phi_i\phi_j\,dK$ where $\alpha$ is a function of degree $k$, the default quadrature may not be accurate enough. In solvers that use the standard adaptive integration helper, the number of integration points can then be increased from the solver section with the keywords
 \begin{itemize}
