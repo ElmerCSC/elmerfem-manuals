@@ -61,16 +61,26 @@ generic subroutines.
 Setting up the fully coupled cases may be tedious.
 For that reason a special keyword that often does the trick and eliminates the
 need to dig further has been introduced. The following keyword when given to a
-standard elasticity solver can couple it with some fluid solvers that solve for pressure
+fluid solver can couple it with a structural solver
 \ttbegin
   \Idx{Automated Fluid-Structure Coupling} = Logical True
 \ttend
-Likewise we may introduce coupling either with other elasticity solvers or a shell solver
-with the keyword
+Likewise we may introduce coupling either with another elasticity solver or a shell solver
+with the keyword, given in the solver section that is to act as the master
+structure solver,
 \ttbegin
   \Idx{Automated Structure-Structure Coupling} = Logical True
 \ttend
-If the automated approach works, there might not be reason to read further. 
+The automated setup switches on \texttt{Linear System Block Mode} and
+\texttt{Block Monolithic}, sets \texttt{Fluid-Structure Coupling} for the fluid
+case (or \texttt{Structure-Structure Coupling} for the structural case), finds
+a solver marked with \texttt{Solid Solver},
+\texttt{Shell Solver}, \texttt{Plate Solver} or \texttt{Beam Solver}, and fills
+in \texttt{Block Solvers}, \texttt{Structure Solver Index} and
+\texttt{Pre Solvers}. The coupled structure solver is set to
+\texttt{Exec Solver = never} and \texttt{Linear System Solver Disabled = True}.
+If no structure solver can be found, the run stops with a fatal error.
+If the automated approach works, there might not be reason to read further.
 
 
 \section{Creating a fully coupled model}
@@ -154,6 +164,12 @@ block preconditioning is
 \ttbegin
    Block Preconditioner\index{Block Preconditioner} = Logical True
 \ttend
+Block preconditioning is the default mode. Setting the keyword to
+\texttt{False} selects the block-standard iteration, in which the blocks are
+solved one by one with their own linear solvers (block Jacobi or Gauss-Seidel
+iteration), provided \texttt{Block Monolithic} is not set. It does not select a
+monolithic solve; the monolithic path is chosen with
+\texttt{Block Monolithic = Logical True}.
 
 \noindent
 Since the section for the master solver is also used to specify a linear
@@ -178,6 +194,35 @@ an additional command
 \ttbegin
    Block Monolithic\index{Block Monolithic} = Logical True
 \ttend
+When \texttt{Block Monolithic} is not set, the coupled matrix is kept as a
+collection of submatrices.
+
+The block preconditioner itself may be controlled with the following keywords
+in the master solver section:
+\ttbegin
+   Block Gauss-Seidel = Logical True
+   Block Order(2) = Integer 2 1
+   Block Relaxation Factor = Real 1.0
+   Block Scaling = Logical True
+   Block Prec Reuse = Logical True
+\ttend
+\texttt{Block Gauss-Seidel} selects Gauss-Seidel iteration over the blocks
+instead of the default block Jacobi preconditioner. \texttt{Block Order}
+gives the order in which the blocks are visited; for block preconditioning its
+size must equal the number of blocks. \texttt{Block Relaxation Factor}
+(default \texttt{1.0}) scales the block updates after the first iteration in
+the block-standard iteration (\texttt{Block Preconditioner = False}).
+\texttt{Block Scaling} performs block-row equilibration and scales the
+corresponding right-hand sides before block solves; \texttt{Block Scaling
+Diagonal} computes the scaling from the diagonal blocks only, and
+\texttt{Block Scaling PrecMatrix} uses the preconditioning matrix of the
+diagonal block instead of the system matrix. \texttt{Block Prec Reuse} reuses the ILU
+preconditioner topology of the first visited block for the other blocks or
+components (when the matrix sizes match). A Schur-complement operation is selected per
+block with \texttt{Schur Operator $i$} = \texttt{Integer $j$} (the
+\texttt{Block Schur} logical alone does not enable it);
+\texttt{Schur Multiplier $i$} then scales the resulting contribution for block
+$i$.
 
 \subsection{Applications: Fluid-Structure Interaction}
 
@@ -238,6 +283,15 @@ there exists the command
    Fluid Solver Index\index{Fluid Solver Index} = Integer ...
 \ttend
 
+\noindent
+If this is not given, \texttt{NS Solver Index} and then \texttt{Pressure
+Solver Index} are tried. The structure side is selected with
+\texttt{Structure Solver Index}; if that is absent, \texttt{Plate Solver Index}
+and then \texttt{Shell Solver Index} are tried. In all cases the selected
+solver must also appear in \texttt{Block Solvers}, and for the built-in
+fluid-structure coupling the two coupled solvers must be among the first two
+entries of that list.
+
 
 \subsection{Applications: The Coupling of Structural Models}
 
@@ -250,25 +304,16 @@ is given in the solver section for the master solver. Currently it is assumed th
 the first solver section of the solver input file is used to define the master
 solver and create the (1,1)-block, while the second solver section should be reserved to define 
 the non-master solver related to the structure-structure coupling. At the moment
-the (1,1)-block is supposed to consist of linearized elasticity equations, while
-the commands
-
-\ttbegin
-   Solid Solver Index\index{Solid Solver Index} = Integer ...
-\ttend
-
-\noindent
-and
-
-\ttbegin
-   Shell Solver Index\index{Shell Solver Index} = Integer ... 
-\ttend
-
-\noindent
-given in the solver section for the master solver can be used to couple 
-the linearized elasticity model with itself or with a shell model, respectively.
-The coupling with a shell model is not fully generic, being still subject to 
-some additional geometric assumptions on the mesh. 
+the (1,1)-block is supposed to consist of linearized elasticity equations. The
+type of each coupled solver is taken from the logical keywords
+\texttt{Solid Solver}, \texttt{Plate Solver}, \texttt{Shell Solver} and
+\texttt{Beam Solver} in the respective solver sections. The solver sections to
+be coupled are listed with \texttt{Block Solvers}; the first entry is treated
+as the master structure solver and all remaining entries are coupled to it.
+The keyword \texttt{Solid Solver Index} is not read by the block solver and
+cannot be used for this purpose. The coupling with a shell model is not fully
+generic, being still subject to some additional geometric assumptions on the
+mesh. 
 
 
 
