@@ -49,7 +49,8 @@ The following keywords are related to coordinate transformations
 \sifitem{Coordinate Scaling}{Real}
 The coefficient used to scale the coordinates. A single value scales all
 coordinates, while an array of up to three values scales the coordinate
-directions independently. The default is one.
+directions independently. If fewer values than spatial dimensions are given,
+the last given value is used for the remaining directions. The default is one.
 \sifitem{Coordinate Mapping}{Integer array of size 3}
 A permutation of the coordinate indices 1, 2 and 3. The value must be a
 permutation; otherwise \texttt{MapCoordinates} stops with an error. The keyword
@@ -65,8 +66,9 @@ The offset $r_0$ in radius. The default is zero.
 \sifitem{Coordinate Transformation Use Degrees}{Logical}
 If set to true, angles in the cylindrical/polar transformations are expressed
 in degrees instead of radians.
-\sifitem{Coordinate Transformation Save}{Logical}
-If set to true, the transformed coordinates are also stored as the variables
+\sifitem{Coordinate Transformation Save}{Logical [False]}
+When the transformation is first applied to a mesh, if this is true the
+transformed coordinates are also stored as the variables
 \texttt{Transformed Coordinate 1}, \texttt{Transformed Coordinate 2},
 \texttt{Transformed Coordinate 3} and \texttt{Transformed Coordinate}.
 \sifitem{Coordinate Transformation Reuse}{Logical}
@@ -143,12 +145,16 @@ The mesh grading is evaluated from the element sizes of the initial mesh. The si
 therefore handle very complicated meshes. For boundary layer type of meshes the optimal value is one, while for meshes of Delaunay type
 the optimal value is the space dimension. If the keyword is omitted, the getter
 returns zero, which is not a valid grading power (the implementation forms
-$1/\texttt{Mesh Grading Power}$); set this keyword explicitly when
-\texttt{Mesh Keep Grading} is active.
+$1/\texttt{Mesh Grading Power}$); no error is raised, but the resulting sizes
+are not useful. Set this keyword explicitly when \texttt{Mesh Keep Grading} is
+active.
 \sifitem{Mesh Split Levelset}{Logical}
 If set to true, the mesh is split according to a level-set function after the
 equal-split levels have been created. The split is controlled by the keywords
-below.
+below. Only linear triangles (303) and tetrahedra (504) are supported; any
+other bulk element type causes a fatal error. If the level-set values do not
+have both positive and negative nodes, a warning is printed and the mesh is
+left unchanged.
 \sifend
 \sifend
 
@@ -163,18 +169,21 @@ Name of an existing variable holding the level-set values. Either this or
 \sifitem{Levelset Function}{Real}
 A function giving the level-set value. It is evaluated at the nodes of the
 mesh when no level-set variable is given.
-\sifitem{Levelset Body Offset}{Integer}
+\sifitem{Levelset Body Offset}{Integer [0]}
 Offset added to the body indices of the elements on the selected side of the
 level set. This separates the two sides into different bodies.
-\sifitem{Levelset Offset Positive}{Logical}
+\sifitem{Levelset Offset Positive}{Logical [False]}
 If true, the body offset is applied to the positive side of the level set. If
 false, it is applied to the negative side.
 \sifitem{Levelset Boundary}{Integer}
 Boundary condition index assigned to the newly created interface boundary. The
-default is the current number of boundary conditions.
-\sifitem{Levelset Epsilon}{Real}
-Tolerance used to decide whether a level-set zero is close enough to an
-existing node that no new cut node is needed. The default is $10^{-3}$.
+default is \texttt{Model \% NumberOfBCs}, i.e.\ the last existing
+boundary-condition index; set it explicitly if a new index is needed.
+\sifitem{Levelset Epsilon}{Real [1.0e-3]}
+Relative tolerance used to decide whether a level-set zero is close enough to
+an existing node that no new cut node is needed. If the zero crossing is within
+this relative distance of an edge endpoint, the edge is not split and the
+nearest node is used instead.
 \sifend
 \sifend
 
@@ -247,11 +256,13 @@ over the whole extruded mesh.
 \sifitem{Extruded Mesh Levels}{Integer}
 Legacy alias for the number of node layers. If \texttt{Extruded Mesh Layers}
 is not given, the code sets the number of element layers to
-\texttt{Extruded Mesh Levels} minus one. Do not give both keywords.
+\texttt{Extruded Mesh Levels} minus one. If both keywords are given,
+\texttt{Extruded Mesh Layers} takes precedence and this keyword is ignored.
 \sifitem{Extruded Coordinate Index}{Integer}
 The index (1,2,3) of the coordinate to be extruded. The default direction is
-\texttt{min(3,dim+1)}. Thus a 2D mesh is extruded to the $z$-direction and a
-1D mesh to the $y$-direction by default.
+\texttt{min(3,dim+1)} in \texttt{MeshExtrude}. Thus a 2D mesh is extruded to
+the $z$-direction and a 1D mesh to the $y$-direction by default. The slice
+version \texttt{MeshExtrudeSlices} instead defaults to index 3.
 \sifitem{Extruded Mesh Ratio}{Real}
 The ratio of the first and last element when extruding the mesh. 
 The element size is assumed to follow a geometric division. The default is one,
@@ -287,58 +298,70 @@ boundary-condition index is formed for each body.
 Additional internal layers, given as node-layer indices, at which boundary
 elements and boundary conditions are created. The bottom and top layers are
 always created.
-\sifitem{Extruded Mesh Rotational}{Logical}
+\sifitem{Extruded Mesh Rotational}{Logical [False]}
 If set to true, the extrusion is interpreted as a rotation. If the extruded
-coordinate range spans a full $2\pi$, the first and last node layers are
-identified to close the mesh.
+coordinate range spans a full $2\pi$ (within $10^{-3}\pi$), the first and last
+node layers are identified to close the mesh and the separate bottom/top plane
+boundary elements are not created.
 \sifitem{Extruded Mesh Name}{String}
 If given, the extruded mesh is written to disk using this name after it has
 been created.
 \sifitem{Extruded Mesh End Map}{Real}
 A function used to map the material (body) index at the first and last element
-layers of the extrusion. This makes it possible to use different materials at
-the ends of the extruded mesh.
+layers of the extrusion (or the first and last extruded segment when
+\texttt{Extruded Elements} is used). This makes it possible to use different
+materials at the ends of the extruded mesh.
 \sifitem{Extruded Mesh Slices}{Logical}
 Use the parallel slice version of the extrusion. In this variant each partition
 takes an internal slice in the extruded direction instead of extruding the
-whole partition.
-\sifitem{Extruded Mesh Slices Separate}{Logical}
+whole partition. In parallel the number of element layers must be divisible by
+the number of slice partitions, with at least two layers per partition, and
+the input mesh must be a single mesh or use \texttt{Parallel Mesh Modulo}. The
+slice version stops with a fatal error if \texttt{Preserve Baseline} or
+\texttt{Extruded Mesh Rotational} is set.
+\sifitem{Extruded Mesh Slices Separate}{Logical [False]}
 In the slice version, keep the slices as separate meshes rather than joining
 them.
 \sifitem{Extruded BCs Internal}{Logical}
 In the slice version, create boundary elements and conditions on the internal
-interfaces between slices. The default is the value of
-\texttt{Extruded Mesh Slices Separate}.
+interfaces between slices. It is read only in the parallel slice path, where
+its default is the value of \texttt{Extruded Mesh Slices Separate}; in serial
+it has no effect.
 \sifend
 \sifend
 
 A skew may be applied to an extruded mesh, mainly for electrical machines. The
-following keywords are read from the same value list as the extrusion:
+following keywords are read from the same value list as the extrusion. Skew is
+activated only if \texttt{Rotor Bodies} or \texttt{Rotor Radius} is present;
+otherwise no rotation is applied, even if \texttt{Stator Skew} is given.
 \sifbegin
 \sifitemnt{Simulation}{}
 \sifbegin
 \sifitem{Rotor Bodies}{Integer array}
-Bodies that are treated as rotor bodies. If this is not given, a body is
-treated as rotor if its centroid lies within \texttt{Rotor Radius}.
+Bodies whose elements are treated as rotor elements. If this is not given, an
+element is treated as rotor if its centroid lies within \texttt{Rotor Radius}.
 \sifitem{Rotor Radius}{Real}
-Radius used to classify rotor bodies when \texttt{Rotor Bodies} is not given.
-If neither keyword is present, no skew is applied.
+Radius used to classify rotor elements when \texttt{Rotor Bodies} is not given:
+an element is a rotor element if its centroid satisfies
+$x^2+y^2 < \texttt{Rotor Radius}^2$.
 \sifitem{Rotor Skew}{Real}
 Total skew angle of the rotor from the minimum to the maximum skew coordinate.
 The default is zero.
 \sifitem{Stator Skew}{Real}
-Corresponding total skew angle for the stator. The default is zero.
+Corresponding total skew angle for elements that are not classified as rotor
+elements. The default is zero.
 \sifitem{Rotor Skew Function}{Real}
-Function giving the local skew angle as a function of the normalized coordinate
-in the extrusion direction. It overrides the linear skew implied by
-\texttt{Rotor Skew}.
+Function giving the local skew angle for rotor elements as a function of the
+normalized $z$ coordinate between the skew minimum and maximum coordinates,
+clipped to $[0,1]$. It overrides the linear skew implied by \texttt{Rotor Skew}
+for rotor elements; stator elements still use \texttt{Stator Skew}.
 \sifitem{Rotor Skew Min Coordinate}{Real}
 Minimum coordinate for the skew. The default is \texttt{Extruded Min Coordinate}
 or, if that is not given, the minimum $z$ coordinate of the mesh.
 \sifitem{Rotor Skew Max Coordinate}{Real}
 Maximum coordinate for the skew. The default is \texttt{Extruded Max Coordinate}
 or, if that is not given, the maximum $z$ coordinate of the mesh.
-\sifitem{Rotate in Radians}{Logical}
+\sifitem{Rotate in Radians}{Logical [False]}
 If set to true, skew angles are given in radians; otherwise they are in degrees.
 \sifend
 \sifend
@@ -361,6 +384,11 @@ entries in \texttt{Extruded Elements}. Give either \texttt{Extruded Limits} or
 The geometric ratios used within each extrusion segment.
 \sifend
 \sifend
+
+These array keywords still require a keyword with the \texttt{Extruded Mesh}
+prefix (for example \texttt{Extruded Mesh Name}) to activate the extrusion,
+and \texttt{Extruded Mesh Layers}/\texttt{Extruded Mesh Levels} must not be
+given because they select the layer-based division instead.
 
 
 \begin{versiona}
@@ -412,10 +440,12 @@ The user may choose to set the flag to \texttt{False}
 freeing some corner nodes  that are located
 in the junction of continuous and discontinuous interface
 from being treated as discontinuous. 
-\sifitem{Discontinuous Boundary Full Angle}{Logical}
-If set to true, the sum of the angles around a boundary node is used when
-deciding whether the node belongs to the discontinuous interface. This is an
-alternative to the greedy heuristics and is read from the Simulation section.
+\sifitem{Discontinuous Boundary Full Angle}{Logical [False]}
+If set to true, compute the sum of the angles of the discontinuous boundary
+elements around each node and release nodes with small angle sums from the
+discontinuity (below 100 degrees for nodes on a boundary face and below 350
+degrees for other nodes). This is read from the Simulation section and is
+applied after the greedy/non-greedy selection.
 \sifitem{Discontinuous Bulk Greedy}{Logical [True]}
 Similar as the one for boundary element but now the 
 nodes are treated as continuous if they can be associated with some non-parental 
@@ -441,6 +471,8 @@ boundary (i.e. the "left" parent element). If not specified the ownership
 will be given to the parent element with a higher body index. 
 There may be several discontinuous target bodies. Then the size of the array must also be specified.
 The singular spelling \texttt{Discontinuous Target Body} is accepted as a fallback.
+In parallel runs one of these target-body keywords must be given explicitly on
+the boundary condition; without it the run stops with a fatal error.
 %
 \sifitem{Discontinuous BC}{Integer}
 This keyword may be used to activate the creation of the other side
