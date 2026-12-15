@@ -33,7 +33,12 @@ and a Body section may override it for a given solver with
 \texttt{Solver $n$: Element = "..."}. If an Equation section does not contain a
 plain \texttt{Element} keyword, it may instead carry
 \texttt{Element\{$n$\} = "..."} to give a different definition for solver $n$.
-A definition in a Solver section takes precedence over an Equation section.
+When several of these are present, a body-specific \texttt{Solver $n$: Element}
+takes precedence for that body and solver, an equation \texttt{Element\{$n$\}}
+overrides the solver-section definition (for the flags it names), and a plain
+\texttt{Element} in an Equation section is used only when the Solver section
+does not define one. See the chapter on higher-order finite elements for the
+same lookup rules in the context of $p$-elements.
 The specification string can contain the following parts:
 
 \begin{itemize}
