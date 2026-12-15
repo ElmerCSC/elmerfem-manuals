@@ -24,15 +24,26 @@ In the \texttt{Solver} section one may give the following keywords.
   \texttt{after control}. An unknown string is a fatal error.
   If nothing else is specified, the solver is called every time in its order of appearance.
   The saving instance refers to the one defined by \texttt{Output Intervals} which controls
-  the saving of the results. There is also a logical form for each of the stages, for example
-  \texttt{Before Timestep = Logical True}.
+  the saving of the results. When \texttt{Exec Solver} is not present, the execution stage can
+  also be selected with a logical keyword, for example
+  \texttt{Before Timestep = Logical True} (the corresponding keywords are
+  \texttt{Before All}/\texttt{Before Simulation}, \texttt{After All}/\texttt{After Simulation},
+  \texttt{Before Timestep}, \texttt{After Timestep}, \texttt{Before Saving},
+  \texttt{After Saving}, \texttt{Predictor-Corrector}, \texttt{When Created} and
+  \texttt{After Control}).
   \sifitem{Exec Intervals}{Integer}
-  This keyword gives an interval at which the solver is active. At other intervals the solver is not
-  used. This should have the same length as \texttt{Timestep Intervals} in the \texttt{Simulation} section.
+  This keyword gives an interval at which the solver is active. For the
+  \texttt{Timestep Interval} index $i$, the value $n_i$ gives the solver interval
+  and the solver is active when
+  $\mathrm{MOD}(\texttt{Timestep}-1-o_i,n_i)=0$, where $o_i$ is the
+  corresponding offset. A zero interval value disables the solver for the whole
+  timestep interval. The array should have the same length as
+  \texttt{Timestep Intervals} in the \texttt{Simulation} section.
   The singular form \texttt{Exec Interval} is accepted as an alias.
   \sifitem{Exec Intervals Offset}{Integer}
   An offset for each entry of \texttt{Exec Intervals}, so that the interval is counted from a
-  given timestep. The default offset is zero.
+  given timestep. The default offset is zero. If given as an array, it should have the
+  same length as \texttt{Timestep Intervals}.
   \sifitem{Exec Condition}{Real}
   Given this keyword, the solver is skipped when the value is negative. A zero or positive
   value activates the solver.
@@ -222,9 +233,10 @@ the exported variables.
    An optional mask for defining the exported variable in a reduced domain. The value is
    \texttt{section: keyword}. If no section is given, the default is path-dependent: the
    generic inherited-type path uses \texttt{body force} for bulk elements and
-   \texttt{boundary condition} for boundary elements, while the explicitly \texttt{-nodal}
-   path searches both \texttt{body force} and \texttt{boundary condition}. For
-   \texttt{-ip}, \texttt{-elem} and \texttt{-dg}, give the section explicitly.
+   \texttt{boundary condition} for boundary elements, the explicitly \texttt{-nodal}
+   path searches both \texttt{body force} and \texttt{boundary condition}, and
+   \texttt{-ip}, \texttt{-elem} and \texttt{-dg} use \texttt{body force}. For those
+   three types, give the section explicitly if the mask is in another section.
    Mask support depends on the variable type:
    \begin{itemize}
    \item For a variable that inherits the primary type, the generic masked permutation uses
@@ -287,8 +299,10 @@ the exported variables.
    keywords. If they are absent, the code only warns and the restart fields are not created.
 
    \sifitem{Calculate Velocity Skip First Timestep}{Logical [False]}
-   Skips the velocity update on the first timestep, where the previous values are not yet
-   available.
+   Skips the update of the primary-variable velocity computed by
+   \texttt{Calculate Velocity}/\texttt{Nonlinear Calculate Velocity} on the first
+   timestep, where the previous values are not yet available. It does not affect
+   the exported-variable derivatives.
 
   \sifend
 \sifend
@@ -316,9 +330,10 @@ followed by \texttt{Passive}.
 The value of the parameter is nodal. An element is passive when the parameter is
 positive for all of its nodes. When only some nodes are positive, the element can still be
 made passive with the following criteria: if \texttt{Passive Element Min Nodes} is given, at
-least that many nodes must be positive; if \texttt{Active Element Min Nodes} is given, the
-element remains active only when at least that many of its nodes are non-passive; otherwise
-the majority of the nodes must be positive.
+least that many nodes must be positive; otherwise, if \texttt{Active Element Min Nodes} is
+given, the element remains active only when at least that many of its nodes are non-passive;
+otherwise the majority of the nodes must be positive. If both keywords are given,
+\texttt{Passive Element Min Nodes} takes precedence.
 
   \sifbegin
    \sifitemnt{Solver}{solver id}
@@ -395,7 +410,7 @@ Uses the absolute instead of the relative error in the norm test.
 A reference nodal solution (or \texttt{Reference Solution i} for each component) against
 which the computed field is compared.
 \sifitem{Reference Solution Tolerance}{Real [1.0e-5]}
-The tolerance for the RMS error of the reference solution comparison.
+The absolute tolerance for the RMS error of the reference solution comparison.
 \sifend
 
 \end{versiona}
