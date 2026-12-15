@@ -517,30 +517,278 @@ For the general level approach see Chapter~\ref{GenericBlockMatrixConstruct}.
 
 
 
-%\section{How to choose a linear system solver}
-%
-%The theoretical complexity analysis of different algorithms for
-%solving linear systems give the following results:
-%\begin{itemize}
-%\item direct band matrix solver: $o(n^3)$
-%\item iterative solver: $o(n^{3/2})$
-%\item multigrid solver: $o(n\log n)$
-%\end{itemize}
-%Each type of solver has its overhead though, so that when solving small cases the band matrix solver
-%might actually be the fastest by a margin. Iterative solvers are a good choice for medium to large
-%sized cases. If the case is symmetric the Conjugate Gradient (CG) method is a good choice. For
-%nonsymmetric matrices at least give the Biconjugate Gradient Stabilized (BiCGStab) method a try.
-%There might be some trouble finding the proper preconditioner. The choosing of a preconditioner for
-%a particular case might require some trial and error. Start with ILU(0) and work your way up to ILU(n).
-%When the n increases progressively more elements of the LU decomposition of the coefficient matrix are
-%computed, so the preconditioner in principle is better and the number of iterations needed should
-%decrease.  At the same time the memory usage grows rapidly and so does the time spent in building
-%the preconditioner matrix and in applying the preconditioner during iterations. The same applies
-%to ILU(T) preconditioner with decreasing  threshold value.  
-%Multigrid solver (or preconditioner)
-%is very fast at solving large elliptic or parabolic cases.  The multigrid algorithm is much more prone
-%to have difficulties in getting a solution at all compared to iterative solvers or a direct solver.
+\section{How to choose a linear system solver}
+\label{linearsystems:choosing}
 
+The best linear solver depends on the properties of the coefficient matrix, the
+problem size, the available solver libraries and the computing architecture.  No
+single method is universally fastest.  The Elmer project maintains a benchmark
+repository with test cases, solver lists, scaling measurements and practical
+guidance at \URL{https://github.com/ElmerCSC/elmer-linsys}.  The overview below
+summarizes the matrix properties and the practical conclusions from that
+material.  The benchmark rankings are indicative: a method that is fastest for
+one mesh, discretization or hardware configuration may not be fastest for
+another, so the suggested setups should be treated as starting points.
+
+\subsection{Matrix properties and solver requirements}
+
+The theoretical complexity of solving a linear system of order $n$ differs
+greatly between solver families: a direct band matrix solver costs
+$O(n^3)$ operations, a Krylov method with an optimal preconditioner approaches
+$O(n^{3/2})$ (and without a good preconditioner may take many more iterations),
+while multigrid methods can approach $O(n\log n)$.  They also have very
+different memory requirements and robustness on non-symmetric or indefinite
+matrices.  The most important properties to establish for a given problem are
+whether the coefficient matrix is square, symmetric, invertible, positive
+semi-definite and positive definite.
+
+\begin{center}
+\begin{tabular}{p{0.30\textwidth}p{0.14\textwidth}p{0.14\textwidth}p{0.14\textwidth}p{0.20\textwidth}}
+\hline
+Method & Symmetric & Invertible & Pos. def. & Remarks \\
+\hline
+CG & yes & yes & yes & requires symmetric positive definite \\
+Cholesky direct & yes & yes & yes & direct method for SPD matrices \\
+Direct LU (UMFPACK, MUMPS, ...) & no & yes & no & fill-in limits large 3D/vector cases \\
+BiCGStab($\ell$), Idr($s$) & no & no & no & can handle indefinite and nonsymmetric systems \\
+GMRES, GCR & no & no & no & restart/memory grows; GCR allows variable preconditioning \\
+AMG & recommended & no & recommended & best for symmetric positive (semi-)definite systems \\
+ILU($n$), ILUT, Vanka preconditioning & no & yes & no & factorization-based preconditioners \\
+\hline
+\end{tabular}
+\end{center}
+
+Typical problem types in Elmer form the following characteristic matrices; the
+properties are indicative and can change with boundary conditions, gauging,
+constraints, discretization and mesh:
+
+\begin{center}
+\begin{tabular}{p{0.25\textwidth}p{0.34\textwidth}p{0.33\textwidth}}
+\hline
+Problem & Typical matrix & Suggested starting point \\
+\hline
+Poisson / heat equation & symmetric positive definite (SPD) & CG or Idr($s$) with ILU($n$); for large cases Hypre BiCGStab($\ell$) + BoomerAMG \\
+Linear elasticity & SPD, usually vector-valued with 2--3 DOFs per node & CG/Idr($s$) with ILU($n$) or BILU($n$); block/FETI methods for special structured cases \\
+Electrostatics & SPD & as for Poisson \\
+Magnetostatics & symmetric, often positive semi-definite and possibly singular/not invertible & BiCGStab with ILU or a gauge/regularization; BoomerAMG may not help \\
+Incompressible Stokes/Navier--Stokes & saddle-point block system & block preconditioned Idr($s$) or GCR; monolithic ILU fallback \\
+Vector Helmholtz / time-harmonic Maxwell & indefinite or nonsymmetric, not guaranteed positive (semi-)definite or invertible & Idr($s$) with ILU or ILUT; GCR/block preconditioning; AMG methods often fail \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Direct methods}
+
+Direct methods are convenient for small and medium-sized problems, especially on
+a single node and for 2D scalar problems.  They become uncompetitive for large
+problems because the factorization fill-in grows rapidly, and the problem is
+worst for large 3D and vector-valued systems where the memory use can exhaust
+the machine before the large iterative cases finish.  Direct methods also
+require that the coefficient matrix is invertible; a singular ungauged
+magnetostatic system or a system with redundant constraints will generally fail
+or require a regularization or gauge condition.  If the matrix is known to be
+symmetric positive definite, tell the direct solver so that it can use the
+appropriate symmetric factorization:
+\ttbegin
+Linear System Solver = Direct
+Linear System Direct Method = Mumps
+Linear System Symmetric = Logical True
+Linear System Positive Definite = Logical True
+\ttend
+In parallel runs the default direct method is usually MUMPS; in serial runs
+UMFPACK is the usual default when it is available.
+
+\subsection{Krylov subspace methods}
+
+If the matrix is known to be symmetric positive definite, choose CG as the
+Krylov method.  In practice it is often difficult to verify positive
+definiteness, and Idr($s$) is a robust all-round default that converges at a
+rate close to CG for SP-definite problems while also working for indefinite
+matrices.  If Idr($s$) proves unstable or fails to converge, BiCGStab($\ell$)
+(with small $\ell$, starting from the minimal value $\ell=2$) is the next
+candidate.  BiCGStab is also the default when no iterative method is specified.
+GMRES and GCR gradually build an optimal iterate but need to store previous
+residuals or search directions, so their memory cost grows with the iteration
+count; GCR is particularly useful when the preconditioner itself is an inner
+iteration or a multigrid solve.
+
+A typical starting setup is
+\ttbegin
+Linear System Solver = Iterative
+Linear System Iterative Method = Idrs
+Linear System Preconditioning = ILU1
+Linear System Max Iterations = Integer 1000
+Linear System Convergence Tolerance = Real 1.0e-8
+Linear System Abort Not Converged = Logical False
+\ttend
+The parameter $s$ of Idr($s$) is set with \texttt{Idrs Parameter} (default 4)
+and the polynomial degree of BiCGStab($\ell$) with
+\texttt{BiCGstabl polynomial degree}.
+
+The linear solver tolerance should normally be about two or three orders of
+magnitude smaller than the desired nonlinear convergence tolerance.  A typical
+value is $10^{-8}$; a smaller value such as $10^{-10}$ may be used when it is
+easy to reach, while $10^{-7}$ or larger may be practical for difficult
+convergence.  Elmer scales the equations by default, so the tolerance is in
+the normalized system and should not depend strongly on the unit system.
+
+Nothing guarantees that a Krylov method converges: divergence can occur,
+especially for nonsymmetric or indefinite systems.  For Idr($s$) and
+BiCGStab($\ell$) the keyword \texttt{Linear System Robust = Logical True}
+monitors the residual, retains the best iterate and returns it if the iteration
+starts to diverge.  If convergence is uncertain, \texttt{Linear System
+Trialing} can try several prefixed strategies in sequence; for this
+\texttt{Linear System Abort Not Converged = Logical False} is needed.
+
+\subsection{Preconditioners}
+
+For many iterative methods the convergence rate depends strongly on the
+condition number of the matrix, and a preconditioner $M$ seeks to reduce the
+condition number of $MA$.  The main practical points are:
+\begin{itemize}
+\item Elmer scales the linear system by default
+  (\texttt{Linear System Scaling = Logical True}, diagonal scaling), which makes
+  the diagonal entries close to one and has a similar effect to diagonal
+  preconditioning.  Consequently \texttt{Linear System Preconditioning = None}
+  is often sufficient and can even be competitive.
+\item If more is needed, start with the internal incomplete LU factorization
+  ILU($n$), typically ILU(0) or ILU(1).  Increasing $n$ improves the
+  approximation but increases memory use, factorization time and triangular
+  solve cost; in the benchmarks ILU(1) was frequently as good as or better than
+  ILU(0).  \texttt{Linear System ILU Order} may override $n$.
+\item ILUT($\tau$) uses a numerical threshold instead of a fixed fill level.
+  Its optimal tolerance is strongly problem-, mesh- and solver-dependent, and
+  the benchmarks found no single tolerance that systematically improved all
+  Krylov methods.  It is worth trying for wave and other difficult problems,
+  but it did not by itself guarantee stability on the finest meshes.
+\item BILU($n$) is the block-diagonal variant appropriate for vector-valued
+  problems; it ignores coupling between the components of a vector field.
+  Vanka and multigrid preconditioners are more specialized alternatives.
+\item The internal ILU factorization is performed partition-wise in parallel
+  runs, which permits parallel execution but changes its approximation
+  compared with a global factorization such as Hypre's ILU.  The new
+  \texttt{Linear System ILU Split Factors} and \texttt{Linear System ILU Single
+  Precision} options reduce memory traffic without changing the setup; see the
+  keyword reference below.
+\item The \texttt{Direct} preconditioner (\texttt{Linear System
+  Preconditioning = Direct}) factorizes a related matrix and is particularly
+  useful for complex-valued or difficult systems; see
+  Section~\ref{linearsystems:complex}.
+\end{itemize}
+
+For an incomplete Cholesky-style factorization use \texttt{Linear System
+Preconditioning = Choleskyn} or the \texttt{ICn} alias, together with
+\texttt{Linear System Symmetric = Logical True}; this is only appropriate for
+symmetric positive definite systems.  Systems with constraints or extra
+degrees of freedom automatically fall back from incomplete Cholesky to ILU.
+
+\subsection{Multigrid methods and Hypre BoomerAMG}
+
+Elmer offers geometric multigrid (GMG), algebraic multigrid (AMG), cluster or
+agglomeration multigrid (CMG) and $p$-element multigrid (PMG).  GMG needs a
+hierarchy of meshes, AMG builds the coarse levels from the matrix, CMG groups
+unknowns into clusters, and PMG coarsens in polynomial order.  Multigrid is
+usually most reliable for symmetric positive (semi-)definite problems of the
+elliptic/parabolic type.  The internal AMG in Elmer is serial-only
+(\texttt{MG Method = algebraic} stops in parallel); for parallel algebraic
+multigrid use Hypre's BoomerAMG implementation, which is generally more robust
+and should be the default choice unless there is a specific reason to use an
+Elmer implementation.
+
+The Hypre solvers are selected with \texttt{Linear System Use Hypre = True}
+together with the usual iterative method and preconditioner names.  A robust
+parallel setup for a large symmetric positive definite problem is, for example,
+\ttbegin
+Linear System Solver = Iterative
+Linear System Use Hypre = Logical True
+Linear System Iterative Method = BiCGStab
+Linear System Preconditioning = BoomerAMG
+\ttend
+with CG possible when the matrix is known to be SPD.  For the BoomerAMG
+preconditioner the benchmark repository found that disabling the linear system
+scaling and tuning a few parameters often improved performance; a tuned example
+from that study is
+\ttbegin
+BoomerAMG Relax Type = Integer 3
+BoomerAMG Coarsen Type = Integer 0
+BoomerAMG Num Sweeps = Integer 1
+Boomeramg Max Levels = Integer 25
+BoomerAMG Interpolation Type = Integer 0
+BoomerAMG Smooth Type = Integer 3
+BoomerAMG Cycle Type = Integer 1
+BoomerAMG Num Functions = Integer 1
+BoomerAMG Strong Threshold = Real 0.5
+Linear System Scaling = Logical False
+\ttend
+The defaults in the solver are different (for example the source default
+smoother type is 6 and strong threshold is 0.25); the values above are a
+starting point rather than a universal optimum.  \texttt{BoomerAMG Smooth
+Type = 6} was also competitive in the benchmark.  \texttt{BoomerAMG Num
+Functions} should match the number of DOFs for a single-field solver.
+
+For internal multigrid the keywords are controlled by \texttt{Linear System
+Solver = Multigrid} and the \texttt{MG Method} keyword (\texttt{geometric},
+\texttt{algebraic}, \texttt{cluster} or \texttt{p}); the coarse-level solves and
+smoothers are configured with the \texttt{MG Lowest Linear Solver},
+\texttt{MG Smoother}, \texttt{MG Pre Smoothing Iterations} and related
+keywords.  Multigrid can also be used as a preconditioner for a Krylov method
+(\texttt{Linear System Preconditioning = Multigrid}, with the same \texttt{MG}
+keywords), in which case GCR is a natural outer method for inner-outer
+iterations.
+
+\subsection{Observations from the benchmark cases}
+
+The repository contains detailed reports for Poisson, linear elasticity,
+incompressible Stokes, electrostatics, magnetostatics and vector Helmholtz
+problems, on both structured and unstructured meshes, for internal Elmer
+solvers and external libraries.  The main trends are:
+\begin{itemize}
+\item For small scalar SPD problems such as Poisson or electrostatics,
+  Elmer's Krylov methods with ILU($n$) preconditioning are very competitive,
+  and differences between BiCGStab($\ell$) and Idr($s$) are modest.  For large
+  problems Hypre's BiCGStab($\ell$) or CG with BoomerAMG preconditioning
+  clearly outperforms internal preconditioners in runtime and scaling.
+\item For vector-valued linear elasticity the matrix is SPD but has multiple
+  DOFs per node.  Internal ILU($n$)-preconditioned Idr($s$) or CG is a robust
+  and performant choice; FETI and block-preconditioned GCR can be very fast on
+  structured test cases but did not converge for the largest runs in the
+  benchmark.  Hypre solvers have a relatively large overhead for small cases
+  and become useful at very large sizes.  On NVIDIA GPUs, AmgX CG+DILU was the
+  fastest tested elasticity setup; single GPU runtimes can be better than a
+  full CPU node.
+\item For the incompressible Stokes block system the Elmer Idr($s$) solver
+  with ILU($n$) block preconditioning was consistently fastest in both runtime
+  and scalability in the benchmark.
+\item For magnetostatics the matrix is symmetric but may be singular or not
+  invertible, which excludes many preconditioners and direct methods.  Only a
+  modest set of iterative solvers converged; BiCGStab performed well, while
+  BoomerAMG preconditioning gave less benefit because the matrix is not
+  necessarily positive definite.  A gauge condition or regularization may be
+  needed in addition to the linear solver choice.
+\item For vector Helmholtz problems the indefinite/non-positive-definite matrix
+  favors ILU($n$)-preconditioned Idr($s$); AMG preconditioned solvers often do
+  not converge and ILUT tolerance tuning had no consistent effect.  GCR or
+  block preconditioning can be needed in difficult cases, and GPU/AmgX or
+  cuDSS direct options were also benchmarked in the repository.
+\item The repository's own summaries treat these rankings as case-dependent,
+  not as universal rules; a solver trial on a representative coarse mesh is the
+  most reliable way to select a production setup.
+\end{itemize}
+
+\subsection{External libraries and GPUs}
+
+Elmer can use external implementations including Hypre, AmgX and cuDSS in
+addition to its internal solvers.  The same Krylov method can behave differently
+in different libraries because of implementation details: for example, internal
+ILU is computed partition-wise while Hypre's ILU is closer to a global
+factorization, and the parallel Hypre solvers may have significant overhead on
+small cases.  For NVIDIA GPU runs, AmgX solvers were the fastest option in the
+benchmarks for suitable problems (CG with the AMGX DILU preconditioner for
+positive definite cases and BiCGStab/AMGX for indefinite cases), while Hypre
+also provides GPU-enabled solvers listed in the benchmark repository.  The
+availability of these options depends on how Elmer was compiled; see
+the Parallel runs chapter for Hypre selection details and the compilation
+chapter for build options.
 
 
 \section{Implementation issues}
