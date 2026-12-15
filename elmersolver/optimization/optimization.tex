@@ -68,10 +68,12 @@ parameters are set and the control loop has nothing to do.  The synonym
 \texttt{Number of Parameters} is also accepted.
 
 \sifitem{Max Output Level}{Integer [10]}
-Standard output level for the control section.  It may be used to debug the
-reading of the control parameters and the evaluation of the cost function.
-The external optimizers derive their own print level from the
-\texttt{Simulation} section's \texttt{Max Output Level}, not from this copy.
+Output level used while only the \texttt{Run Control} section is read, for
+example to debug the reading of the control parameters.  Once the complete
+input file has been loaded, the level is initialized from the
+\texttt{Simulation} section's \texttt{Max Output Level} (default 10), which
+controls the later control loop and the print level derived by the external
+optimizers.
 
 \sifend
 
@@ -246,9 +248,10 @@ far can be saved and the optimization can later be continued from it.
 \sifitem{Parameter Best File}{File}
 File into which the best parameter set is written whenever a new minimum is
 found.  The file starts with the number of parameters, followed by the
-parameter values.  When written by the internal loop it also contains the cost
-and the iteration counters.  If the keyword is absent, the best set is still
-kept in memory but no file is written.
+parameter values.  When written by the internal loop it also contains the
+transformed cost and the iteration counters; the external methods write only
+the number of parameters and the values.  If the keyword is absent, the best
+set is still kept in memory but no file is written.
 
 \sifitem{Optimal Restart}{Logical [False]}
 If true, the initial parameter values are read from \texttt{Parameter Restart
@@ -256,21 +259,25 @@ File} instead of from \texttt{Initial Parameter $i$}.
 
 \sifitem{Parameter Restart File}{File [optimize-best.dat]}
 File from which the initial parameter values are read.  Giving this keyword
-also enables the restart, even without \texttt{Optimal Restart}.  The file may
-be a file previously written as \texttt{Parameter Best File}.  For the
-external methods the default name is \texttt{optimize-best.dat}.
+also enables the restart when \texttt{Optimal Restart} is absent; explicitly
+setting \texttt{Optimal Restart = False} disables it.  The file may be a file
+previously written as \texttt{Parameter Best File}.  If the keyword is not
+given, the name defaults to \texttt{optimize-best.dat} for both the internal
+and the external methods.
 
 \sifitem{Optimal Finish}{Logical [False]}
 If true, the last control iteration is performed with the best parameter set
 found so far.  This is useful when the final fields should correspond to the
-optimum rather than to the last trial point.  It applies to the internal
-methods and to tabulated studies that define a cost function; the external
-methods terminate inside their own optimizer and do not perform this extra
-step.
+optimum rather than to the last trial point.  It should only be enabled when a
+cost function is defined.  It applies to the internal methods and to tabulated
+studies; the external methods terminate inside their own optimizer and do not
+perform this extra step.
 
 \sifitem{Parameter History File}{File}
 File into which one line is written per control iteration: the iteration
-number, the cost (if available), and the parameter values.
+number, the cost (if available), and the parameter values.  It is written by
+the internal control loop, including tabulated studies; all external methods
+bypass the loop and do not write it.
 
 \sifitem{Parameter History Append}{Logical [False]}
 If true, an existing history file is appended to.  Otherwise the file is
@@ -350,22 +357,25 @@ control the internal methods.
 
 \sifbegin
 
-\sifitem{Optimization Tolerance}{Real}
+\sifitem{Optimization Tolerance}{Real [0.0]}
 Convergence tolerance for the secant method, which stops when the absolute
-target-adjusted cost falls below this value.  No default is assigned when the
-keyword is absent, so set it explicitly for a secant search.  The external
-\texttt{hybrd} method has its own default, see
+transformed cost falls below this value.  The default is 0, so without the
+keyword the tolerance test is effectively disabled; set it explicitly for a
+secant search.  The external \texttt{hybrd} method has its own default, see
 Section~\ref{optimization:external}.
 
 \sifitem{Initial Stepsize}{Real}
-Initial step for the bisection method.  If it is not given, half of the
-remaining range from the initial value to the maximum is used; in any case the
-step is limited to that half range.  The keyword is also required by the
-external methods, see Section~\ref{optimization:external}.
+Step used by the bisection and secant methods.  For bisection, if it is not
+given half of the remaining range from the initial value to the maximum is
+used, and the step is always limited to that half range.  For secant, if it is
+not given $10^{-3}$ times the parameter range is used.  The keyword is also
+required by the external \texttt{newuoa} and \texttt{bobyqa} methods, see
+Section~\ref{optimization:external}.
 
 \sifitem{Max StepSize}{Real [0.0]}
-Largest allowed step in the secant method.  The default is zero, which makes
-the step zero; a positive value must be given for a secant search.
+Limit on the secant update computed from the two previous points; the two
+initial secant steps are not capped.  The default is zero, which makes every
+later update zero, so a positive value must be given for a secant search.
 
 \sifitem{StepSize Relaxation Factor}{Real [1.0]}
 Relaxation factor applied to the secant step.
@@ -518,9 +528,10 @@ constraints.  \texttt{newuoa} is unconstrained: it consults
 \texttt{Initial Parameter $i$} is absent, using their midpoint.  If an initial
 value is given, the bounds are ignored.  In the current implementation the
 initial values for \texttt{bobyqa} are all read from the last
-\texttt{Initial Parameter} keyword when no restart file is used, so all
-parameters should be given the same initial value, or a restart file should be
-supplied.
+\texttt{Initial Parameter} keyword when no restart file is used; if that
+keyword is absent, each parameter instead falls back to the midpoint of its
+own bounds.  To start from distinct given values, give all parameters the same
+initial value or supply a restart file.
 
 %--------------------------------------------------------------------------------
 \section{Execution of the control loop}
@@ -665,18 +676,23 @@ File into which a new best parameter set is written.
 \sifitem{History File}{File}
 File into which the parameter and cost history is written.
 
-\sifitem{Optimization Tolerance}{Real}
-Tolerance used by the secant method.
+\sifitem{Optimization Tolerance}{Real [0.0]}
+Tolerance used by the secant method; the default 0 effectively disables the
+tolerance test.
 
 \sifitem{Internal History}{Logical [False]}
 Keep the previous parameter sets in memory; forced on for \texttt{bisect}.
 
 \sifitem{Step Size}{Real}
-Initial secant step.  If it is not given, $10^{-3}$ times the parameter range
-is used.
+Step used by the bisection and secant methods.  For bisection, if it is not
+given half of the remaining range from the initial value to the maximum is
+used, and the step is always limited to that half range.  For secant, if it is
+not given $10^{-3}$ times the parameter range is used.
 
-\sifitem{Max Step Size}{Real}
-Largest secant step.
+\sifitem{Max Step Size}{Real [0.0]}
+Limit on the secant update computed from the two previous points; the two
+initial secant steps are not capped.  The default is zero, which makes every
+later update zero, so a positive value must be given for a secant search.
 
 \sifitem{Relaxation Factor}{Real [1.0]}
 Relaxation factor of the secant step.
@@ -791,8 +807,9 @@ the mandatory keyword \texttt{Filter Type}:
 \item \texttt{simple}: averages over element faces in 3D or element edges in
   2D.  The filter is applied \texttt{Simple Filter Iterations} times (default
   1).
-\item \texttt{distance}: averages over all elements whose centres are within
-  \texttt{Distance Filter Radius}.  This is the usual density filter.
+\item \texttt{distance}: takes a weighted average over elements whose centres
+  are within \texttt{Distance Filter Radius}, using the linear weight
+  $r-\text{distance}$ and normalized rows.  This is the usual density filter.
 \item \texttt{pde}: solves a diffusion--reaction equation for a nodal field.
   It is the only filter that works in parallel, and the only one that can
   produce a level-set field.  It requires a field variable, normally
@@ -802,7 +819,8 @@ the mandatory keyword \texttt{Filter Type}:
 
 The mandatory keyword \texttt{Filter Method} selects what is filtered:
 \texttt{sensitivity} filters the sensitivities, \texttt{density} filters the
-density and projects it back, and \texttt{none} applies no filtering.
+sensitivities and the design variable so that the filtered design variable
+becomes the physical density, and \texttt{none} applies no filtering.
 \texttt{Sensitivity Filter Threshold} avoids division by very small weights.
 
 \subsection{Adjoint sensitivities}
@@ -850,12 +868,13 @@ Radius of the distance filter.  Mandatory when \texttt{Filter Type} is
 Number of times the simple filter is applied.
 
 \sifitem{PDE Filter Diffusion Constant}{Real or Real array}
-Diffusion coefficient of the PDE filter.  A scalar, a vector with one entry
-per mesh dimension, or an array with a single entry may be given.  Mandatory
-when \texttt{Filter Type} is \texttt{pde}.
+Diffusion coefficient of the PDE filter.  A scalar, or a vector with one
+entry per mesh dimension given as either a row or a column, may be used.
+Mandatory when \texttt{Filter Type} is \texttt{pde}.
 
 \sifitem{PDE Filter skip Interface}{Logical [False]}
-If true, interface nodes are excluded from the PDE filter.
+If true, nodes shared by fewer than four bulk elements are treated as
+interface nodes and the diffusion term is omitted for those nodes.
 
 \sifitem{Sensitivity Filter Threshold}{Real [1.0e-3]}
 Lower limit of the sensitivity weights.
@@ -899,8 +918,9 @@ Write the density histogram and its cumulative sum to
 \texttt{dens\_hist.dat} on the first process.
 
 \sifitem{Solve Adjoint Problem}{Logical [False]}
-Legacy, nonfunctional stub.  The keyword only creates an unused exported
-variable named \texttt{Adjoint}; it does not solve an adjoint problem.  Use
+Legacy, nonfunctional stub.  The keyword adds an exported variable named
+\texttt{Adjoint} that is not used in the sensitivity computation, and the
+routine that would solve the adjoint problem is disabled in the source.  Use
 \texttt{Solve Adjoint Equation} and \texttt{Adjoint Source Name} on the
 physical solver, as described above.
 
@@ -910,11 +930,11 @@ sensitivities.  The field is produced by the physical solver.  Enable
 \texttt{Solve Adjoint Equation} and give \texttt{Adjoint Source Name} there.
 
 \sifitem{Sign A}{Integer [1]}
-Sign multiplier for the positive periodic segment in adjoint sensitivity
-computations.
+Sign multiplier for the positive segment of the periodic summation map in
+adjoint sensitivity computations.
 
 \sifitem{Sign B}{Integer [1]}
-Sign multiplier for the negative periodic segment.
+Sign multiplier for the negative segment of the periodic summation map.
 
 \sifitem{No Modes}{Integer}
 Number of constraint modes to include.  Defaults to the number of constraint
@@ -935,9 +955,11 @@ One keyword is read in the \texttt{Simulation} section:
 
 \sifitem{Periodic Timesteps}{Integer [0]}
 Number of steps in the periodic cycle used to break symmetry in periodic
-problems.  With a positive value the optimizer treats the first step of each
-cycle as an initialization step and the intermediate steps as half steps
-whose density update is deferred.
+problems.  With a positive value, the step at the start of a cycle resets the
+accumulated objective and sensitivities and the following intermediate steps
+accumulate them without updating the density; the density update is done when
+the step counter is again a multiple of the cycle length.  The very first
+call, at step counter zero, performs a normal update.
 
 \sifend
 
@@ -1010,7 +1032,9 @@ square plate, and the cost function measures how far the temperature at the
 centre of each heater is from the desired values 20, 30, 40 and 50 degrees.
 The control parameters are the four heat source strengths.
 
-The \texttt{Run Control} section is
+The essential contents of the \texttt{Run Control} section are (the test file
+also contains a \texttt{Max Output Level} line and an ignored
+\texttt{Parameter Optimal Finish} line):
 \ttbegin
 Run Control
   Run Control Iterations = Integer 200
@@ -1151,9 +1175,17 @@ worth checking when an input file behaves unexpectedly.
 \item \texttt{Create Zero Levelset} requires the PDE filter.
 \item The keyword \texttt{Levelset Symmmetric} is spelled with three letters
   \texttt{m} in the implementation.
+\item The obsolete \texttt{Filter Diffusion Constant} keyword is not read by
+  \texttt{TopoOpt}; use \texttt{PDE Filter Diffusion Constant}.
 \item Several keywords read by \texttt{TopoOpt} and by the external
   optimizers are not yet listed in the keyword file
   \texttt{SOLVER.KEYWORDS}.  With \texttt{Check Keywords warn} they produce
   harmless warnings; with \texttt{Check Keywords abort} they must be added to
   that file first.
+\item \texttt{Parameter History File} is only written by the internal control
+  loop; the external methods \texttt{hybrd}, \texttt{newuoa} and
+  \texttt{bobyqa} bypass it.
+\item \texttt{Optimal Finish} should only be used together with a
+  \texttt{Cost Function}; otherwise no best set has been registered before the
+  final iteration.
 \end{itemize}
