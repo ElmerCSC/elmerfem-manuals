@@ -161,7 +161,9 @@ steady-state solves, respectively. For a transient or scanning simulation the
 \texttt{Timestep Intervals} and \texttt{Timestep Sizes} arrays define the time levels.
 For a steady-state simulation the value of \texttt{Steady State Max Iterations}
 gives the maximum number of stationary iterations; the loop may terminate earlier
-when the steady-state convergence criterion is met.
+when the steady-state convergence criterion is met. In that case
+\texttt{Steady State Min Iterations} (default 1) gives the minimum number of
+stationary iterations before a converged state may stop the loop.
 
 The nonlinear Gauss--Seidel loop is the coupled iteration of the solvers. In a
 transient or scanning simulation its maximum and minimum numbers of rounds per
