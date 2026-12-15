@@ -22,9 +22,7 @@ controlled by the parameter \index{Binary output}
 \ttend
 in the 'Simulation' section of the .sif file.  Default is \texttt{false}.
 
-The format of the file is recorded on it's first line;\footnote{except for
-old ASCII files, that lack the format version line, and start with
-''\texttt{!File started at:}''} it's either
+The format of the file is recorded on its first line:
 \ttbegin
  BINARY \(v.e\)
 \ttend
@@ -32,13 +30,17 @@ or
 \ttbegin
  ASCII \(v\)
 \ttend
-The $v$ at denotes the version number of the format, and the $e$ in the
-binary format denotes an endianess-marker; either \verb+L+ for little
-endian or \verb+B+ for big endian.
+The $v$ denotes the version number of the format, and the $e$ in the
+binary format denotes an endianness marker; either \verb+L+ for little
+endian or \verb+B+ for big endian. The current writer produces
+\texttt{ASCII 3} or \texttt{BINARY 3.L}/\texttt{BINARY 3.B}. The reader
+accepts versions 1, 2 and 3 of the binary format and versions 1, 2 and 3 of
+the ASCII format. A file without a recognizable version line is rejected as
+obsolete.
 
-ElmerSolver can read files of older format versions for restarting, but all
-new files are written in the newest formats. The current formats documented
-here are ASCII version 1 and BINARY version 2.
+Only format version 3 carries enough information to select individual
+variables when restarting. Older files can still be read for a full restart,
+but variable selection is refused with an error.
 
 \section{General structure}
 Both binary and ASCII files have the following general structure. In the
@@ -65,17 +67,27 @@ ASCII also for binary files):
 \ttbegin
 !File started at: \textit{date time}
  Degrees of freedom:
- \textit{variable 1}       \(\mathit{n1}\)  :fs
- \textit{variable 2}       \(\mathit{n2}\)  :fs
- \textit{variable 3}       \(\mathit{n3}\)  :fs
+ \textit{variable 1}       : \textit{field-size} \textit{perm-size} \textit{dofs} : \textit{equation name}
+ \textit{variable 2}       : \textit{field-size} \textit{perm-size} \textit{dofs} : \textit{equation name}
+ \textit{variable 3}       : \textit{field-size} \textit{perm-size} \textit{dofs} : \textit{equation name}
            .
            .
            .
  Total DOFs:       \(\mathit{nTotDOFs}\)
  Number Of Nodes:       \(\nNodes\)
 \ttend
+The three integers after the colon are the size of the variable value array,
+the size of the permutation table (zero if there is no permutation) and the
+number of degrees of freedom of the variable. The equation name after the
+second colon is used to associate the field with a solver on restart.
 Note that in the list of variables, vectors appear both as vectors
-(DOF > 1) and separate components (DOF = 1).
+(DOF > 1) and separate components (DOF = 1). In the binary positions file the
+variable names written after the header are those of the scalar (DOF = 1)
+output variables.
+Format versions 1 and 2 give the variable name and its DOF count (with the
+historical \texttt{:fs} suffix). Version 3 adds the field size, permutation
+size and equation name, and a colon-delimited layout. The DOF count was already
+present in the older versions.
 
 \subsection{Timesteps}
 
@@ -186,6 +198,28 @@ This case is stored as
 \end{enumerate}
 
 
+\section{File naming and cyclic output}
+
+The native result file is selected with \texttt{Output File}. It is normally
+given in the Simulation section, but a Solver section may override it for that
+solver's mesh. If the keyword is absent from both places, no result file is
+written. In parallel each process appends its partition index to the name, so
+\texttt{Output File = "case.result"} produces \texttt{case.result.0},
+\texttt{case.result.1}, and so on.
+
+Two optional keywords change the naming. \texttt{Output File Cycle} (integer)
+keeps a fixed number of result files and cycles over them; the files are named
+\textit{name}\_\textit{N}\texttt{nc} with \textit{N} running from 1 to the cycle
+count. In parallel the partition index is appended after this suffix, e.g.\
+\texttt{case.result\_1nc.0}. Rank 0 also writes \textit{name}\texttt{\_last\_nc}
+recording the index of the most recently written cycle file.
+\texttt{Separate Results Files} (logical) writes one independent file per save
+with the same \textit{N}\texttt{nc} suffix, starting from \texttt{\_0nc}. If
+both \texttt{Output File Cycle} and \texttt{Separate Results Files} are given,
+cycling takes precedence. Both are read from the same solver-or-Simulation
+list as \texttt{Output File}. \texttt{Output File Each Timestep} (logical)
+appends the timestep number to the output name and resets the save counter.
+
 \section{The positions file}
 
 For binary format, a positions file named '\textit{outputfile}.pos' will be
@@ -223,7 +257,7 @@ even if an unchanged variable isn't saved to the result file for a time
 step, it will still have a position in the .pos file (i.e. the position of
 where it was saved last time).  Because of this all timesteps has the same
 size of $(\mathit{nVar} + 1)\times 8$ bytes.  Finding the position of the
-$n$:th variable of the $m$:th time step is therefore easy; it's found at
+$n$:th variable of the $m$:th time step is therefore easy; it is found at
 the 
 \[
     (\text{\it size-of-header}+((\mathit{nVar} + 1)\times (m-1) + n)\times
