@@ -294,10 +294,12 @@ The ElmerGUI equation tab for SaveLine was previously shown in Figure \ref{fg:DC
 several of the fields, such as Filename, Polyline Coordinates, and Polyline Divisions.
 
 For Filename, enter a descriptive name such as `save-400.dat', which indicates the Reynolds number 400 case,
-with an extension such as `dat' or `csv'.  The file name and extension can be freely chosen.
+with an extension such as `dat' or `csv'.  The file name and extension can be freely chosen. A companion
+file with the suffix `.names' is written as well; it records run metadata and describes the contents of each data column.
 
-Filename Numbering and File Append are not used for this case, but can be used when multiple simulation runs
-are performed, such as a transient simulation.
+Filename Numbering and File Append are not used for this case. File Append only controls whether an existing
+target file is overwritten on the first call (later solver calls in the same simulation always append), whereas
+Filename Numbering selects the next free numbered file (such as `save-4001.dat', `save-4002.dat', ...) in serial runs.
 
 Polyline Coordinates and Polyline Divisions are described in the Elmer Models Manual as follows:
 
@@ -306,7 +308,7 @@ Polyline Coordinates(n,DIM) Real
   Save the line consisting of line segments defined by two points (n = 2).
   There can be more than one set of points (n = 2; 4; 6; : : :) but as a
   line segment is defined by two points there must be an even number of points.
-Polyline Divisions(n/2,DIM) Integer
+Polyline Divisions(n/2) Integer
   The user may give the number of divisions for each polyline. This allows
   also the proper saving of discontinuous data. The size of this vector should
   be such that it is compatible with the number of lines.
@@ -327,10 +329,10 @@ Refer back to Figure \ref{fg:DC_saveline} and in the Polyline Coordinate entry b
 see `Size(4,2);' which defines `n' and `DIM', followed by a series of eight numbers.
 
 The Polyline Divisions entry box contains `Size(2);', where we enter `n/2', (4/2=2), followed by
-two numbers, one for each line segment.  Each number indicates how many division are desired
-for each line segment.  So if we want data results printed for a desired number of points along each
-line segment, enter that number here.  In this case, we want twenty points along each line
-segment.  On the other hand, if there is a sharp curve in the line segment that we want to
+two numbers, one for each line segment.  Each number indicates how many equal divisions are desired
+for each line segment; it is the number of intervals, not the number of points.  In this case, we
+request 20 divisions, which gives 21 evenly spaced points along each line segment, including both
+endpoints.  On the other hand, if there is a sharp curve in the line segment that we want to
 capture, dividing the line segment into 50 or 100 pieces, or splitting the single line segment into
 three line segments with different divisions, will help add detail when we want to graph the results.
 
