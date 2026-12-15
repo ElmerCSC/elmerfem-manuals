@@ -275,8 +275,9 @@ x = \frac{1}{2}(a_{11}+a_{22}), \quad y = \frac{1}{2}(a_{21}-a_{12}),
 \end{equation}
 and it gives the complex entry $x+iy$. This complex-linear part is often a good approximation of the full system.
 It is utilized by the preconditioner \texttt{direct} (\texttt{Linear System Preconditioning = direct}):
-when the direct method is a complex one (\texttt{zmumps} or \texttt{cmumps}, the complex-linear
-part is factorized and used to precondition a Krylov method, typically GCR, for the full real system.
+when the direct method is a complex one (\texttt{zmumps}, \texttt{cmumps} or \texttt{zmumpslocal}),
+the complex-linear part is factorized and used to precondition a Krylov method, typically GCR,
+for the full real system.
 The complex direct methods cannot be used as the linear solver of such a system since the conjugate part would
 be lost. Instead, a real direct method such as \texttt{mumps} or \texttt{umfpack} solves the full real system.
 
@@ -625,8 +626,12 @@ not set it must give it in its Solver section (most standard solvers do).
 
 \sifitem{Linear System Symmetric}{Logical [False]}
 Declares the system matrix symmetric. Dirichlet conditions are then eliminated symmetrically, the eigensolvers
-use their symmetric mode, and the direct solvers (MUMPS, Pardiso, Cluster Pardiso, cuDSS) pick a symmetric matrix type.
-Set automatically when the \texttt{Cholesky} preconditioner is requested.
+use their symmetric mode, and the direct solvers consult it when choosing a matrix type: Pardiso and
+Cluster Pardiso use a structurally symmetric type, real local MUMPS uses symmetric indefinite, while distributed
+MUMPS and cuDSS use the positive definite type only together with
+\texttt{Linear System Positive Definite = True}. Set automatically, together with
+\texttt{Linear System Symmetric ILU}, when \texttt{Linear System Preconditioning} is
+\texttt{Choleskyn} or \texttt{Icn}.
 
 \sifitem{Linear System Positive Definite}{Logical [False]}
 Together with \texttt{Linear System Symmetric = True}, declares the matrix symmetric positive definite, so that
@@ -672,9 +677,9 @@ iterative solver. Requires Elmer compiled with PERMON. The related
 \texttt{Permon Options File} gives a file of PERMON options.
 
 \sifitem{Linear System Use Trilinos}{Logical}
-Obsolete. The Trilinos interface has been removed from Elmer; giving this keyword makes the
-solver stop with an error. It is listed here only so that old input files fail with a clear
-message.
+Obsolete. The Trilinos interface has been removed from Elmer; giving this keyword with a
+non-direct solver makes the solver stop with an error. It is listed here only so that old
+input files fail with a clear message.
 
 \sifitem{Linear System Constant Matrix}{Logical [False]}
 Tells the solver that the coefficient matrix is unchanged from the previous call. For
@@ -782,7 +787,7 @@ The restart parameter $m$ for the GMRES($m$) method may be given using this keyw
 The restart parameter $m$ for the GCR($m$) method may be given using this keyword.
 If it is not given, the value of \texttt{Linear System Max Iterations} is used,
 capped at 200; the full GCR is therefore used only when the iteration limit is at
-most 200. The restart is thus never disabled implicitly for a large iteration limit.
+most 200, and for larger limits GCR is restarted after 200 iterations.
 
 \sifitem{BiCGstabl polynomial degree}{Integer}
 The parameter $\ell$ for the BiCGStab($\ell$) method may be given.
@@ -795,10 +800,15 @@ The $s$ parameter of the IDR(s) method; the minimum accepted value is 1.
 Enables the built-in smoothing of the IDR(s) iterates.
 
 \sifitem{Linear System Residual Check Interval}{Integer [-1]}
-Controls how often the true residual is recomputed from the current iterate instead of using
-the recursively updated residual: \texttt{1} every iteration, \texttt{n>1} every $n$th
-iteration and at convergence, \texttt{0} only when a convergence check is made, and
-\texttt{-1} only to confirm convergence. The recursive estimate is used in between.
+Controls when the true residual is recomputed from the current iterate instead of using the
+recursively updated residual. With the default \texttt{-1} the true residual is recomputed only
+to confirm convergence; with \texttt{n>1} it is recomputed every $n$th iteration and at
+convergence; with \texttt{1} every iteration. For the Hutiter methods (\texttt{CG}, \texttt{CGS},
+\texttt{BiCGStab}, \texttt{BiCGStab2}, \texttt{TFQMR}) \texttt{0} behaves like \texttt{1}, i.e.\
+the true residual is used every iteration. For \texttt{GCR}, BiCGStab($\ell$) and
+\texttt{IDR(s)}, \texttt{0} selects the iterated estimate only. Whenever the true residual is
+recomputed to decide convergence and disagrees with the recursive estimate, the iteration
+continues from the true residual.
 
 \sifitem{Linear System CPG Restart}{Integer [0]}
 Used by the conjugate projected gradient (\texttt{cpg}) iteration of the FETI solver. If positive, each new search
@@ -927,8 +937,10 @@ one of the following alternatives:
 \item {\tt ILUn}\index{ILU, incomplete LU-decomposition}, where the literal {\tt n} may take values 0,1,...,9.
 \item {\tt ILUT}
 \item {\tt BILUn}: ILU($n$) of the block diagonal matrix, ignoring the coupling between the components of a vector field.
-\item {\tt Choleskyn}: incomplete Cholesky factorization. This is an alias: the input is rewritten to
-\texttt{ILUn} with \texttt{Linear System Symmetric ILU = True}.
+\item {\tt Choleskyn} and {\tt Icn} (also {\tt IC}): incomplete Cholesky factorization. These are
+aliases: the name is rewritten to \texttt{ILUn} and both \texttt{Linear System Symmetric = True}
+and \texttt{Linear System Symmetric ILU = True} are set. The aliases are case-insensitive; after
+{\tt ic} only digits or nothing may follow.
 \item {\tt Multigrid}
 \item {\tt Vanka}: Vanka type block preconditioner.
 \item {\tt Circuit}: for systems with circuit equations or other extra unknowns.
@@ -949,8 +961,37 @@ the numerical tolerance for the ILUT preconditioner.
 If positive, the diagonal of the matrix is multiplied by $(1+f)$ before the incomplete factorization.
 This may make the ILU preconditioners more stable.
 
+\sifitem{Linear System ILU Split Factors}{Logical [True]}
+Store the incomplete LU factors in separate $L$ and $U$ arrays. This is the default for ILU($n$)
+and BILU($n$), in real and complex arithmetic, and makes the triangular solves read each factor
+contiguously. Setting it to \texttt{False} restores the combined row-wise layout. Incomplete Cholesky
+(IC/Cholesky) always uses its compact lower triangular layout and ignores this switch.
+
+\sifitem{Linear System ILU Single Precision}{Logical [False]}
+Keep a single precision copy of the factor values and use it in the triangular solves. The
+factorization itself is still computed in double precision; the single precision copy is made
+afterwards and the double precision factor values are released, while the pattern is kept for
+refactorizations. This cuts down memory traffic in the solves. For an actual single precision
+factorization use \texttt{smumps} or \texttt{cmumps} instead. Applies to ILU($n$), BILU($n$) and
+incomplete Cholesky, for real and complex systems. With single precision factors the MKL
+triangular solve path is bypassed.
+
+\sifitem{Linear System ILU Blocks}{Integer [1]}
+Split the real-valued ILU($n$) factorization into this many contiguous row blocks and drop the
+couplings between different blocks, so that the factors are block diagonal. When the matrix has
+dense $d\times d$ node blocks (see \texttt{Linear System Dense Dofs}) the block boundaries are
+aligned with them; the number of blocks is clamped to $1,\ldots,n/d$. The triangular solves of the
+blocks are independent and are run in parallel with OpenMP within a partition, i.e.\ this gives a
+block Jacobi factorization inside each partition. The complex and ILUT factorizations do not read
+this keyword.
+
 \sifitem{Linear System Symmetric ILU}{Logical [False]}
-Computes an incomplete Cholesky factorization instead of the incomplete LU factorization.
+Computes an incomplete Cholesky factorization instead of the incomplete LU factorization. For the
+ILU($n$) and \texttt{Circuit} preconditioners, if the system has extra degrees of freedom (e.g.\
+circuits or Lagrange multipliers) or a separate constraint matrix, the requested incomplete Cholesky
+is automatically replaced by incomplete LU, because the indefinite or nonsymmetric constrained system
+has no positive Cholesky pivots. The same decision is made on every call; an info message is printed
+once.
 
 \sifitem{Linear System Cholesky Retry}{Logical [False]}
 If a non-positive pivot appears in the incomplete Cholesky factorization, the factorization is restarted with the
@@ -1066,9 +1107,10 @@ Used also by the trialing.
 
 \subsection*{Parallel block preconditioning}
 
-In parallel runs the default iterative solver builds a partitionwise (block Jacobi)
-preconditioner. The following keywords tune it; they are read by the parallel
-iterative solver.
+In parallel runs the iterative solver applies the preconditioner partitionwise to the rows
+owned by each partition (block Jacobi); for ILU the local factor is built from the partition's
+own matrix. The following keywords tune this partitionwise preconditioner; they are read by the
+parallel iterative solver.
 
 \sifbegin
 \sifitem{Linear System Block Jacobi Steps}{Integer [1]}
@@ -1317,7 +1359,8 @@ infinite tolerance is used, so that only the iteration count matters.
 
 \sifitem{MG Sweeps}{Integer array [1]}
 Number of sweeps per level. The value for a level is taken from the corresponding entry
-of the array; a single value applies to levels for which no entry is given.
+of the array; if the array has fewer entries than levels, its last entry is used for the
+remaining levels.
 
 \sifitem{MG Smoother}{String}
 This keyword defines the algorithm for pre- and post-smoothing. The available smoothers are
@@ -1355,8 +1398,12 @@ Number of smoothing iterations at the lowest level before the coarse solve.
 Smoother used at the lowest level. If not given, {\tt MG Smoother} is used.
 
 \sifitem{MG Lowest Linear Solver}{String}
-Solver used on the lowest level: {\tt direct} or {\tt iterative}. If not given, the
-default is {\tt direct} in serial and {\tt iterative} in parallel.
+Solver used on the lowest level of geometric, cluster and p-multigrid: {\tt direct},
+{\tt iterative}, {\tt smoother} (using \texttt{MG Lowest Smoother}) or {\tt none}. If not
+given, the default is {\tt direct} in serial and {\tt iterative} in parallel. The
+p-multigrid path also accepts {\tt block} and, in serial, {\tt hypre}. Algebraic multigrid
+does not read this keyword; in serial it chooses between a direct and an iterative solve with
+\texttt{MG Lowest Linear Solver Iterative}, and in parallel it always uses the iterative solver.
 
 \sifitem{MG Lowest Linear Solver Iterative}{Logical [False]}
 Use an iterative solver on the lowest level instead of a direct one.
@@ -1533,10 +1580,10 @@ The values are divided out from the coarse matrix, one value per level.
 \sifitem{MG Cluster Save}{Logical [False]}
 Save the clustering data.
 
-\sifitem{MG Cluster Save Modulo}{Integer}
+\sifitem{MG Cluster Save Modulo}{Integer [0]}
 Modulus applied to the cluster index before it is written to the clustering variable
 used for visualisation: the written value is \texttt{MODULO(cluster index, n)}. The
-value 0 writes the raw cluster index.
+default value 0 writes the raw cluster index.
 
 \sifitem{MG Matrix Enforce Zero Rowsum}{Logical [False]}
 Enforce a zero row sum in the coarse-level matrices created by the cluster multigrid.
