@@ -50,13 +50,15 @@ The periodic boundary conditions in Elmer are very flexible. In fact they may ev
      This strategy is enforced by setting this keyword to \texttt{True}.
 %
      \sifitem{Periodic BC Coefficient VarName}{Real}
-     When the Lagrange coefficient form is used, this keyword defines a nodal coefficient
-     (a weight) for the periodic constraint of the variable. It may be used to impose an
-     implicit jump condition between the two boundaries.
+     Defines a nodal coefficient that turns the periodic constraint of the variable into an
+     implicit jump condition instead of a pure continuity condition. It is used with the
+     implicit periodic forms; in the Lagrange-coefficient form it sets the diagonal of the
+     constraint, and in the standard implicit form it adds the corresponding coefficient term
+     to the constraint equation.
 %
      \sifitem{Periodic BC Offset VarName}{Real}
      Adds a constant offset to the periodic constraint of the variable. The offset is used
-     with the default elimination form, not with the Lagrange coefficient form.
+     with the default implicit form, not with the explicit or Lagrange coefficient forms.
 %
      \sifitem{Periodic BC Matrix(4,4)}{Real}
      A complete homogeneous transformation matrix that maps the coordinates of the
@@ -85,6 +87,10 @@ The periodic boundary conditions in Elmer are very flexible. In fact they may ev
      The user should define the variables that are to be periodic in nature.
      This is done by attaching their names into logical expressions following
      the string \texttt{Periodic BC}.
+     \sifitem{Periodic BC Scale VarName}{Real}
+     Gives an explicit scale factor for the periodic constraint of the variable as an
+     alternative to the logical \texttt{Periodic BC VarName} keyword. The default scale is
+     $-1$ and the antiperiodic scale is $+1$.
 %
      \sifitem{Anti Periodic BC VarName}{Logical}
      The variable may be also antiperiodic, i.e.\ the absolute value is the same but the sign is different.
@@ -255,13 +261,13 @@ There are severe limitations when it comes to parallel operation and conflicting
       to the variable of this solver. Otherwise the mortar projectors are not applied to the solver variable.
 
       \sifitem{Mortar BCs Additive}{Logical [False]}
-      When different mortar conditions share degrees of freedom, it makes sense to sum up the rows
-      in the different constraints together in order to not have conflicting constraints.
-      Each degree of freedom can only fill one constraint at the time.
-      The effect of conflicting constraints may be seen in inferior operation of the linear solvers.
-      The flag is set automatically when more than one mortar matrix is present and
-      \texttt{Eliminate Linear Constraints} is active. It is also set automatically when
-      \texttt{Apply Conforming BCs} is active, without the matrix-count condition.
+      Combines overlapping constraint equations from different mortar conditions into shared
+      rows instead of creating a separate row for every projector row. This avoids redundant or
+      conflicting constraints on the same degree of freedom, whose effect may be seen in
+      inferior operation of the linear solvers. The flag is set automatically when more than
+      one mortar matrix is present and \texttt{Eliminate Linear Constraints} is active. It is
+      also set automatically when \texttt{Apply Conforming BCs} is active, without the
+      matrix-count condition.
 
       \sifitem{Edge Basis}{Logical [False]}
       Activates the use of edge element basis functions for the
@@ -299,19 +305,26 @@ There are severe limitations when it comes to parallel operation and conflicting
       \sifitem{Store Cyclic Projector}{Logical [False]}
       Keeps the projectors of a cyclic (rotating) interface between the calls.
       \sifitem{Store Cyclic System}{Logical [False]}
-      As \texttt{Store Cyclic Projector}, retained for compatibility.
+      As \texttt{Store Cyclic Projector}, and in addition stores and restores the cyclic
+      solution at timestep initialization.
       \sifitem{Projector No Halo}{Logical}
-      Does not allow halo elements on the master boundary when the projectors are created.
-      The default is the opposite of \texttt{Partition Local Constraints}.
+      Only used in parallel. Does not allow halo elements on the master boundary when the
+      projectors are created. If neither this keyword nor \texttt{Projector Narrow Halo} is
+      given, it is enabled unless \texttt{Partition Local Constraints} is active (in which
+      case the narrow halo is selected instead).
       \sifitem{Projector Narrow Halo}{Logical}
       Narrows the halo of the master boundary to elements that really are needed.
       \sifitem{Partition Local Projector}{Logical [False]}
-      Creates the projectors separately in each partition using only local constraints.
+      Read by the discontinuous-boundary projector as an alternative spelling of
+      \texttt{Partition Local Constraints}; it does not affect the general mortar projector
+      halo selection.
       \sifitem{Partition Local Constraints}{Logical [False]}
-      As \texttt{Partition Local Projector}; it also selects the narrow halo by default.
+      Uses local constraints in the partition, selects the narrow halo by default for general
+      mortar projectors, and enables local constraint handling in parallel assembly.
       \sifitem{Projector Metrics}{Logical [False]}
-      Weights the projector with the axisymmetric or cylindrical metric so that nodal
-      jumps have physical units.
+      In axisymmetric or cylindrical coordinate systems, weights the projector with the metric
+      so that nodal jumps have physical units. It is enabled automatically for nodal jump
+      conditions.
    \sifend
 
   \sifitemnt{Simulation}{}
@@ -333,15 +346,30 @@ There are severe limitations when it comes to parallel operation and conflicting
      It may only be used together with \texttt{Apply Contact BCs}.
 
      \sifitem{Integral BC}{Logical [False]}
-     Creates an integral (flux) constraint instead of a mortar or contact constraint.
-     Only one of \texttt{Mortar BC}, \texttt{Contact BC} and \texttt{Integral BC} may be
-     active on a boundary.
+     Creates an integral constraint instead of a mortar or contact constraint; the prescribed
+     value of the integral is given per component with \texttt{Integral BC Varname}. Only one
+     of \texttt{Mortar BC}, \texttt{Contact BC} and \texttt{Integral BC} may be active on a
+     boundary. The keyword may also be given in a \texttt{Body Force} section. It requires
+     \texttt{Apply Integral BCs = Logical True} in the \texttt{Solver} section; see the
+     chapter on linear systems with constraints.
+     \sifitem{Integral BC Varname}{Real}
+     Prescribes the boundary (or body) integral of the variable component; the default is zero.
+     For a vector field use the component name, for example \texttt{Integral BC Velocity 1}.
+     \sifitem{Flux Integral BC}{Logical [False]}
+     Selects a Robin-type flux integral constraint instead of a geometric mortar projector.
+     It requires \texttt{Apply Integral BCs = Logical True} and automatically enables
+     Lagrange multiplier export.
+     \sifitem{Flux Integral BC Axi Correction}{Logical [False]}
+     With \texttt{Flux Integral BC}, applies the metric-corrected constraint for axisymmetric
+     or cylindrical coordinate systems.
 
      \sifitem{Mortar BC Scaling}{Real [1.0]}
      The coefficient with which the values are scaled when enforcing continuity over
      the mortar interface. The default is one for ordinary mortar and conforming
      projectors, and minus one for a discontinuous boundary without an explicit value.
-     It is also minus one by default for the antiperiodic projector variants.
+     Among the antiperiodic projector variants only \texttt{Anti Radial Projector} and
+     \texttt{Anti Plane Projector} change the default to minus one; the other variants keep
+     plus one and carry the sign through their periodicity settings.
 
      \sifitem{Mortar BC Coefficient VarName}{Real}
      Defines an implicit jump condition for the variable. The coefficient is a nodal
@@ -354,14 +382,15 @@ There are severe limitations when it comes to parallel operation and conflicting
      Adds a given nodal offset to the mortar constraint of the variable.
 
      \sifitem{Mortar BC Diag}{Logical}
-     Creates a diagonal (lumped) projector for the mortar constraint. The default is the
-     value of \texttt{Use Biorthogonal Basis}, or \texttt{Eliminate Linear Constraints}
-     when the former is not given.
+     Used by the discontinuous-boundary projector to create a diagonal (lumped) projector for
+     the mortar constraint. The default is the value of \texttt{Use Biorthogonal Basis}, or
+     \texttt{Eliminate Linear Constraints} when the former is not given.
      \sifitem{Mortar BC Diag Edges}{Logical}
      As \texttt{Mortar BC Diag}, but for edge degrees of freedom. The default is the value
      of \texttt{Mortar BC Diag}.
      \sifitem{Mortar BC Diag Eps}{Real}
-     Tolerance used when the diagonal projector is formed.
+     Read by the discontinuous-boundary projector as the diagonal tolerance; it is currently
+     stored without further use in the projector assembly.
 
      \sifitem{Mortar BC Gauss Points}{Integer}
      Number of integration points used when the mortar projector is integrated. If not
@@ -372,7 +401,8 @@ There are severe limitations when it comes to parallel operation and conflicting
      interface recreates it when needed.
      \sifitem{Mortar BC Nonlinear}{Logical}
      Requires the projector to be created on the nonlinear iteration level. The default is
-     true for contact conditions other than tie contact, and false otherwise.
+     true for contact conditions unless \texttt{Tie Contact} is given, and false otherwise
+     (including integral constraints).
      \sifitem{Create Dual Projector}{Logical [False]}
      Creates also the dual (biorthogonal) projector.
 
@@ -463,26 +493,35 @@ There are severe limitations when it comes to parallel operation and conflicting
      Uses a strong projector for the conforming edges. It requires a lowest-order
      (linear) approximation.
      \sifitem{Level Projector Condition}{Real}
-     A nodal condition that restricts the nodes for which the level projector is created.
+     A nodal condition that restricts the nodes for which the level projector is created:
+     nodes where the condition is negative are omitted from the nodal projector.
      \sifitem{Projector Skip Nodes}{Logical [False]}
      The level projector may skip the creation of the projector for the nodal degrees of freedom.
-     This is also the choice when there are no nodal degrees of freedom for the solver.
+     It may be given in the 	exttt{Boundary Condition} or 	exttt{Solver} section.
      \sifitem{Projector Skip Edges}{Logical [False]}
      Also the edge element degrees of freedom may be skipped.
-     They will be treated by default if there are degrees of freedom associated with the edges.
+     They are treated by default for level projectors when the mesh has edges and is 3D and
+     \texttt{Hcurl Basis} is active.
      \sifitem{Projector Linear Basis}{Logical [False]}
      Uses a linear basis in the projector even for p-elements.
      \sifitem{Projector Edge Multiplier}{Real [1.0]}
-     Multiplier for the edge projector entries.
+     Multiplier for the edge projector entries. It may also be given in the
+     \texttt{Simulation} section.
      \sifitem{Projector Node Multiplier}{Real [1.0]}
-     Multiplier for the nodal projector entries.
+     Multiplier for the nodal projector entries. It may also be given in the
+     \texttt{Simulation} section.
+     \sifitem{Projector Multiplier}{Real [1.0]}
+     Multiplies all entries of the created projector by the given factor. It may also be
+     given in the \texttt{Simulation} section.
      \sifitem{Projector Max Distance}{Real}
-     Maximum distance used in the search for the counterpart elements. If the keyword is
-     absent or the value is smaller than the element size, the search distance is increased
-     to 1.2 times half the sum of the maximum element sizes. It is therefore element-scale
-     by default, not unlimited.
+     Maximum distance used in the search for the counterpart elements in the generic weak
+     projector. If the keyword is absent or the value is smaller than the element scale
+     (half the sum of the maximum element sizes of the two meshes), the search distance is
+     increased to 1.2 times that scale. It is therefore element-scale by default, not
+     unlimited.
      \sifitem{Max Search Normal}{Real [-0.1]}
-     Maximum (most negative) dot product of the normals in the counterpart search.
+     Upper limit for the dot product of the counterpart element normals in the search.
+     Candidates with a dot product greater than or equal to this value are rejected.
      \sifitem{Projector Priority}{Integer}
      Priority of the projector rows when \texttt{Mortar BCs Additive} is active.
      A higher value gives the constraint precedence. It has no effect in non-additive mode.
@@ -580,12 +619,12 @@ This keyword may be used to enforce active stick condition somewhere. For positi
 \sifitem{Stick Passive Condition}{Real}
 This keyword may be used to enforce slip contact somewhere. For positive values the slip contact, otherwise the flag has no effect.
 \sifitem{Static Friction Coefficient}{Real}
-This keyword is used to give the static friction coefficient on a surface. The magnitude of the
-tangential force will then be the friction coefficient
-times the normal contact force.
+Gives the static friction coefficient on a surface. A node leaves the stick set when the
+tangential load exceeds this coefficient times the absolute normal load. It should not be
+smaller than the dynamic coefficient.
 \sifitem{Dynamic Friction Coefficient}{Real}
-This keyword is used to give the dynamic friction coefficient on a surface. It is also required
-for the implicit sliding friction model.
+Gives the dynamic friction coefficient on a surface. It is used as the friction coefficient in
+the slip/friction force model and is required for the implicit sliding friction model.
 \sifitem{Stick Contact Coefficient}{Real}
 This keyword is used to give the stick coefficient that allows a small tangential movement even if stick
 model is used by adding an entry to the diagonal of the linear constraint.
@@ -614,9 +653,11 @@ Compatibility alias for \texttt{Slip Contact}. It is read only when
 \texttt{Slip Contact} is not present.
 \sifitem{Friction Contact}{Logical}
 Contact type where the tangential contact set is tuned after some conditions. This flag is not fully operational yet.
-\sifitem{Contact Type}{String [stick, tie, friction, slip, slide]}
-Instead of using the above flags to set the contact type, the user may also give a string that chooses between the different options.
-Both \texttt{slip} and \texttt{slide} select the slip contact. If no contact type is given, slip contact is assumed.
+\sifitem{Contact Type}{String [slip]}
+Instead of using the above flags to set the contact type, the user may also give a string
+that chooses between \texttt{stick}, \texttt{tie}, \texttt{friction}, \texttt{slip} and
+\texttt{slide}. Both \texttt{slip} and \texttt{slide} select the slip contact. If no contact
+type is given, slip contact is assumed.
 %\sifitemnt{Initial Contact Friction}{Logical}
 %\sifitemnt{Nonlinear System Initial Stick}{Logical}
 %\sifitemnt{Normal Sign Negative}{Logical}
