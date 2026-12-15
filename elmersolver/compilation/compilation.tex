@@ -57,7 +57,7 @@ The main build options, with their defaults, are
 \texttt{WITH\_Mumps}    & FALSE & use the MUMPS sparse direct solver\\
 \texttt{WITH\_Hypre}    & FALSE & use the Hypre linear algebra library\\
 \texttt{WITH\_UMFPACK}  & TRUE  & use UMFPACK for LU factorization\\
-\texttt{WITH\_Zoltan}   & FALSE & link the Zoltan mesh repartitioning library\\
+\texttt{WITH\_Zoltan}   & FALSE & build Zoltan mesh repartitioning (bundled unless \texttt{USE\_SYSTEM\_ZOLTAN})\\
 \texttt{WITH\_LUA}      & FALSE & enable Lua expressions in input files\\
 \texttt{WITH\_NETCDF}   & FALSE & enable NetCDF support\\
 \texttt{WITH\_CONTRIB}  & FALSE & build contributed solvers\\
@@ -147,15 +147,16 @@ small wrapper executable that uses the same Fortran compiler that was used to
 produce the Elmer installation and adds the compiler flags, include paths and
 links needed for a shared object. It may be used as
 \begin{verbatim}
-  elmerf90 -o MySolver MySolver.f90
+  elmerf90 -o MySolver.so MySolver.f90
 \end{verbatim}
-On Unix-like systems the resulting shared object is normally given the suffix
+On Unix-like systems the shared object is normally given the suffix
 \texttt{.so} (macOS uses \texttt{.dylib}), while in the MinGW system in Windows
 the suffix \texttt{.dll} should preferably be used
 \begin{verbatim}
   elmerf90 -o MySolver.dll MySolver.f90
 \end{verbatim}
-After successful compilation, the file \texttt{MySolver.so} or
+The output name is exactly the argument of \texttt{-o}; no suffix is added
+automatically. After successful compilation, the file \texttt{MySolver.so} or
 \texttt{MySolver.dll} should be found in the local directory. In the filename
 declaration of the \texttt{Procedure}-keyword given in the solver input file,
 the suffix may be omitted, so one should be able to define
