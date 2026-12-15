@@ -119,11 +119,13 @@ A fixed-length character variable such as
 the value is then truncated or padded to its length.
 \end{itemize}
 It is important to note that these routines are only meant for reading in constant values. Consequently, these values must not be dependent on other variables.
-The corresponding logical value is read with \texttt{GetLogical}, and the
-pointer-valued list routines \texttt{ListGetString}, \texttt{ListGetInteger},
+The corresponding logical value is read with \texttt{GetLogical}. The
+underlying \texttt{ListGetString}, \texttt{ListGetInteger},
 \texttt{ListGetLogical}, \texttt{ListGetConstReal}, \texttt{ListGetReal} and
-\texttt{ListGetConstRealArray} may be used when the extra error handling and
-default arguments of the \texttt{ListGet*} family are needed.
+\texttt{ListGetConstRealArray} routines may be used directly when the extra
+error handling, range checks and default arguments of the \texttt{ListGet*}
+family are needed; \texttt{ListGetString} returns a deferred-length character
+string, while \texttt{ListGetConstRealArray} returns a pointer to an array.
 \subsubsection{Reading Mesh-values from the Solver Input File}
 The previously introduced function \texttt{GetConstReal} is defined for reading in a constant value of type \texttt{REAL(KIND=dp)}. In the case if values have to be obtained for nodes of an element defined on the mesh (e.g., an initial condition, a boundary condition or a material parameter), the following function has to be used
 \ttbegin
@@ -265,7 +267,7 @@ SUBROUTINE GetScalarLocalSolution( x,name,UElement,USolver,tStep,UVariable,Found
      INTEGER, OPTIONAL :: tStep
      LOGICAL, OPTIONAL :: Found
 \ttend
-The returned value is an array containing the nodal values of the variable \texttt{name}. If this variable name is not provided, it is assumed that the corresponding solver \texttt{USolver} has only one variable with a single degree of freedom. If the optional parameters \texttt{USolver} and \texttt{UElement} are not provided, then the default values \texttt{CurrentModel \% Solver} and \texttt{CurrentModel \% CurrentElement}, respectively, are used. The optional \texttt{tStep} selects a previous time level (a negative value), and \texttt{UVariable} may be used to supply the variable directly instead of searching for it by name.
+The returned value is an array containing the nodal values of the variable \texttt{name}. If this variable name is not provided, it is assumed that the corresponding solver \texttt{USolver} has only one variable with a single degree of freedom. If the optional parameters \texttt{USolver} and \texttt{UElement} are not provided, then the default values \texttt{CurrentModel \% Solver} and \texttt{CurrentModel \% CurrentElement}, respectively, are used. The optional \texttt{tStep} selects a previous time level (a negative value), \texttt{UVariable} may be used to supply the variable directly instead of searching for it by name, and \texttt{Found} reports whether values were actually assigned. \texttt{GetVectorLocalSolution} accepts the same optional arguments and returns an array whose first index runs over the vector components and whose second index runs over the element nodes.
 
 For instance, the following code lines read in the nodal element values for the variable \texttt{Temperature} (from the heat solver)
 \ttbegin
@@ -862,6 +864,28 @@ SUBROUTINE mysolver( Model,Solver,dt,TransientSimulation )
   LOGICAL :: TransientSimulation
 \ttend
 The first argument, \texttt{Model}, is the same structure also passed to a user function (see section \ref{programming:UDF}). The second argument, \texttt{Solver}, is of type \texttt{Solver\_t} and contains all information upon options set for this particular solver. The timestep size, \texttt{dt}, and a boolean variable, \texttt{TransientSimulation}, indicating whether the solver is to be run as a part of a transient (value \texttt{.TRUE.}) or steady state (value .FALSE.) simulation are further arguments of the solver subroutine.
+
+Besides the primary subroutine named in the \texttt{Procedure} keyword, Elmer
+looks up optional companion subroutines that share the same prefix and have a
+suffix appended to the procedure name:
+\begin{itemize}
+\item \texttt{\_Init} is called once during solver setup on every partition, and
+can be used to create variables and other structures that must exist also on
+partitions where the primary solver does not run.
+\item \texttt{\_bulk} and \texttt{\_boundary} split the assembly into separate
+bulk and boundary routines. If \texttt{\_bulk} is found and the solver has an
+\texttt{Equation}, the solver runs in steps: \texttt{\_bulk} is called for each
+element colour and \texttt{\_boundary} once after the bulk assembly.
+\item \texttt{\_post} is called after the primary solver if the keyword
+\texttt{PostSolver Active} is true, and may use the same structures for
+post-processing.
+\item \texttt{\_passive} is called in parallel runs on a partition that does not
+participate in the solver's active matrix (while at least one other partition
+does), in place of the primary solver. Its purpose is to perform dummy variable
+allocations, for example for output routines such as VTU, when a variable is
+created in the primary solver rather than in \texttt{\_Init}. The lookup is
+optional and produces no error if the routine does not exist.
+\end{itemize}
 %---------------------------------------------------------------------
 \subsection{Structure of a Solver\label{programming:solver_structure}}
 The well known structure of a linearized partial differential equation (PDE) for the scalar $T$ in the variational formulation is
