@@ -87,16 +87,17 @@ for heat equation they are expressed in Watts and for electrostatic equation in 
     \sifitem{Calculate Loads Ignore Periodic}{Logical [False]}
      Removes the contribution of the periodic projectors from the computed nodal loads.
     \sifitem{Calculate Residual}{Logical [False]}
-     Computes the residual $r=b-Ax$ into the variable \texttt{Varname Residual} in the same
-     way as the nodal loads. As with \texttt{Calculate Loads}, the computation is active by
-     default if the variable exists.
+     Computes the residual $r=Ax-b$ into the variable \texttt{Varname Residual}. This is the
+     same signed quantity used in the nodal load computation, written to its own variable. As
+     with \texttt{Calculate Loads}, the computation is active by default if the variable exists.
     \sifitem{Calculate Boundary Fluxes}{Logical [False]}
      Sums the nodal loads over each boundary condition and writes the result to the log.
      The sums are also written to the \texttt{Simulation} section as
      \texttt{res: Varname Flux over BC i} (or \texttt{res: Varname j Flux over BC i} for
      component $j$), so that they can be saved with \texttt{SaveScalars}.
-     It also activates \texttt{Calculate Loads}. The keyword is only implemented for nodal
-     degrees of freedom; edge and face degrees of freedom are not supported.
+     A total over all active boundaries is also printed to the log. It also activates
+     \texttt{Calculate Loads}. The keyword is only implemented for nodal degrees of freedom;
+     edge and face degrees of freedom are not supported.
   \sifend
 
   \sifitemnt{Boundary Condition}{bc id}
