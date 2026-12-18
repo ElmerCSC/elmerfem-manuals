@@ -9,6 +9,7 @@ Each element type is associated with
 a unique code which consists of the element family (the count of hundreds) and the number of nodes. 
 \begin{itemize}
 \item nodal element (101)
+\item periodic two-node point element (102)
 \item linear (element type code 202), quadratic (203) and cubic (204) line segments 
 \item linear (303), quadratic (306) and cubic (310) triangles, 
 see Figure~\ref{triangles}
@@ -31,8 +32,8 @@ see Figure~\ref{tetras}
 \caption{The linear (504) and quadratic (510) tetrahedron elements.}
 \label{tetras}
 \end{figure}
-\item linear (605) and quadratic (613) pyramids
-\item linear (706) and quadratic (715) wedges
+\item linear (605) and quadratic (613,614) pyramids
+\item linear (706) and quadratic (715,718) wedges
 \item  trilinear (808) and
 quadratic (820,827) hexahedrons (or bricks), see Figure~\ref{hexas}.
 \begin{figure}[h]
@@ -42,8 +43,23 @@ quadratic (820,827) hexahedrons (or bricks), see Figure~\ref{hexas}.
 \label{hexas}
 \end{figure}
 \end{itemize}
-The element types are defined in the file \texttt{elements.def} and new element types may be added by
-adding their definitions to this file. 
+The element types are defined in the file \texttt{elements.def}, which is read
+at run time from \texttt{\$ELMER\_LIB}, \texttt{\$ELMER\_HOME} or the solver
+installation directory. New element types may be added by editing that file and
+installing the modified copy in the corresponding \texttt{lib} directory; the
+solver does not need to be recompiled. In addition to the element types listed
+above, generic connectivity elements with codes 103--164 are created internally;
+they carry no finite element basis and are used only to describe arbitrary
+connectivity.
+
+The element type code is formed from the element family (hundreds digit) and
+the number of nodes (last two digits). The families are 1 for points, 2 for
+lines, 3 for triangles, 4 for quadrilaterals, 5 for tetrahedra, 6 for pyramids,
+7 for wedges and 8 for hexahedra (bricks). The internal degree-of-freedom target
+indices 9 and 10 refer to triangular and quadrilateral faces in the face-element
+machinery; they are not element codes. Not every solver supports every element type, and some
+utilities (for example the built-in adaptive splitting and mesh multiplication)
+support only first-order elements; see the corresponding chapters.
 
 %Further element types belonging to these basic topologies may be added to the program by
 %editing element type definition file without touching the solver code nor compiling or
