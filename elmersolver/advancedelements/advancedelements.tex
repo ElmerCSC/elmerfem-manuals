@@ -24,28 +24,16 @@ Each solver specification in the sif file may contain an additional command of t
 {\tt Element = "n:$N$ ... "}  
 \end{center}
 
-
 \noindent
 where the string between the quotation marks controls what degrees of freedom (DOFs) are allocated.
-The keyword is normally given in a Solver section. It may also be given in an
-Equation section, in which case it applies to all solvers using that equation,
-and a Body section may override it for a given solver with
-\texttt{Solver $n$: Element = "..."}. If an Equation section does not contain a
-plain \texttt{Element} keyword, it may instead carry
-\texttt{Element\{$n$\} = "..."} to give a different definition for solver $n$.
-When several of these are present, a body-specific \texttt{Solver $n$: Element}
-takes precedence for that body and solver, an equation \texttt{Element\{$n$\}}
-overrides the solver-section definition (for the flags it names), and a plain
-\texttt{Element} in an Equation section is used only when the Solver section
-does not define one. See the chapter on higher-order finite elements for the
-same lookup rules in the context of $p$-elements.
-The specification string can contain the following parts:
+The keyword is normally given in a Solver section. The specification string can contain the following parts:
 
 \begin{itemize}
 
 \item {\tt "n:$N$"} to create $N \ge 0$ DOFs associated with each node of the background mesh. 
-It should be noted that the support for values $N > 1$ is only partial as the default subroutines
-for setting Dirichlet constraints work only for $N=1$ at the moment.
+It should be noted that the support for values $N > 1$ is only partial as
+%the default subroutines for setting Dirichlet constraints work only for $N=1$ at the moment.
+some options may work only for $N=1$ at the moment.
 
 \item {\tt "e:$E$"} to create $E \ge 0$ DOFs associated with each edge of the background mesh.
 
@@ -64,34 +52,58 @@ controls the number of
 the local DOFs associated with the element interiors in a manner that depends on the element shape
 (tetrahedron, pyramid, prism or brick).
 
-\item {\tt "d:$D$"} to create $D$ discontinuous DOFs per element. A zero value
-is normalized internally to the default negative value; activate
-discontinuous Galerkin with the \texttt{Discontinuous Galerkin} keyword rather
-than with {\tt d:0}.
-
-\item {\tt "p:$P$"} to create a hierarchic p-element approximation of order
+\item As already described in Section~\ref{Higher_order_elements}, giving
+{\tt "p:$P$"} creates a hierarchic $p$-element approximation of order
 $P$. The value may also be a MATC function name written as {\tt "p:\%$f$"};
-the function is then evaluated at the element centroid with the argument
-vector $(body,x,y,z)$ and must return the polynomial order.
+see Section~\ref{Higher_order_elements}. It should be noted
+that the $p$-element command automatically associates the necessary DOFs
+with the edges, faces and element interiors and therefore this command
+cannot be combined at the moment with the above commands. 
+
+\item {\tt "d:$D$"} to create $D$ discontinuous DOFs per element.
+  %A zero value is normalized internally to the default negative value.
+To activate discontinuous Galerkin (DG) approximation it is recommended to use
+the \texttt{Discontinuous Galerkin} keyword,
+%rather than with the part {\tt d:0}.
+so that the suitable number of discontinuous DOFs may be set automatically for
+the DG approximation corresponding to the background mesh.
 
 \end{itemize}
 
-A definition applies to all element families by default. It may be restricted
-to one family by prefixing the definition with \texttt{point}, \texttt{line},
-\texttt{tri}, \texttt{quad}, \texttt{tetra}, \texttt{pyramid}, \texttt{prism}
-or \texttt{brick}. The special prefixes \texttt{tri\_face} and
-\texttt{quad\_face} target triangular and quadrilateral faces. Several
-family-specific definitions are separated by a minus sign, as in
+A definition may be restricted
+to one element family by prefixing the definition with \texttt{-point}, \texttt{-line},
+\texttt{-tri}, \texttt{-quad}, \texttt{-tetra}, \texttt{-pyramid}, \texttt{-prism}
+or \texttt{-brick}. The special prefixes \texttt{-tri\_face} and\linebreak
+\texttt{-quad\_face} target triangular and quadrilateral faces of 3-D elements. Several
+family-specific definitions are separated by blank characters, as in
 {\tt "-quad\_face b:2 -tri\_face b:1"}. A definition without a family prefix
-applies to all basic families.
-
-For example, the following creates one nodal DOF, two DOFs on every edge and
-one interior DOF, and uses a p-approximation of order two on tetrahedra:
+applies to all element families by default.
+For example, the following command creates one DOF per node, three DOFs on every edge and
+three interior DOFs for triangles, and uses three DOFs on the faces of tetrahedra:
 \ttbegin
-  Element = "n:1 e:2 b:1 -tetra p:2"
+  Element = "n:1 e:3 -tri b:3 -tri_face b:3"
 \ttend
-The \texttt{n:$N$} form with $N>1$ allocates several nodal DOFs, but the
-generic Dirichlet boundary condition path handles only the standard nodal
-component. To constrain the additional nodal DOFs, use the \texttt{\{n\}}
-construct, for example \texttt{U \{n\} 2 = Real 0.0}, as described in the
-solver-specific documentation.
+
+% NOTE: Describe the {n} construct for BCs elsewhere
+% =======================================================
+%The \texttt{n:$N$} form with $N>1$ allocates several nodal DOFs, but the
+%generic Dirichlet boundary condition path handles only the standard nodal
+%component. To constrain the additional nodal DOFs, use the \texttt{\{n\}}
+%construct, for example \texttt{U \{n\} 2 = Real 0.0}, as described in the
+%solver-specific documentation.
+% =======================================================
+
+The keyword {\tt Element} may also be given in an
+Equation section, in which case it applies to all solvers using that equation (however, this value
+is not applied if the Solver section gives one),
+while a Body section may override it for a given solver with
+\texttt{Solver $n$:~Element = "..."}. If an Equation section does not contain a
+plain \texttt{Element} keyword, it may instead carry
+\texttt{Element\{$n$\} = "..."} to give a different definition for solver $n$.
+When several of these are present, a body-specific \texttt{Solver $n$:~Element}
+takes precedence for that body and solver. %, while \texttt{Element\{$n$\}} given in an Equation section
+%overrides the solver-section definition (for the flags it names).
+%See the chapter on higher-order finite elements for the
+%same lookup rules in the context of $p$-elements.
+
+
