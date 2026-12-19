@@ -70,8 +70,8 @@ The following value types are defined for the solver input file:
 \texttt{Real} & \texttt{Real(KIND=dp)}\\
 \texttt{Integer} & \texttt{INTEGER}\\
 \texttt{Logical} & \texttt{LOGICAL}\\
-\texttt{String} & \texttt{CHARACTER(LEN=MAX\_NAME\_LEN)}\\
-\texttt{File} & \texttt{CHARACTER(LEN=*)}\\
+\texttt{String} & \texttt{CHARACTER(:), ALLOCATABLE}\\
+\texttt{File} & \texttt{CHARACTER(:), ALLOCATABLE} (case-sensitive string)\\
 \end{tabular}
 \end{center}
 The defined interface of such a function is
@@ -98,6 +98,8 @@ REAL(KIND=dp) :: r
 \ldots
 r = GetConstReal( List, Name, Found )
 \ttend
+A scalar real that may depend on time or on global variables, for example a
+tabulated value, is read with \texttt{GetCReal} instead.
 
 \item A variable of type \texttt{INTEGER} is read in using the function
 \ttbegin
@@ -108,12 +110,22 @@ i = GetInteger( List, Name, Found )
 
 \item A string is read into a user function or solver by the following code line
 \ttbegin
-CHARACTER(LEN=MAX_NAME_LEN) :: str
+CHARACTER(:), ALLOCATABLE :: str
 \ldots
 str = GetString( List, Name, Found )
 \ttend
+A fixed-length character variable such as
+\texttt{CHARACTER(LEN=MAX\_NAME\_LEN)} may also be used as the assignment target;
+the value is then truncated or padded to its length.
 \end{itemize}
 It is important to note that these routines are only meant for reading in constant values. Consequently, these values must not be dependent on other variables.
+The corresponding logical value is read with \texttt{GetLogical}. The
+underlying \texttt{ListGetString}, \texttt{ListGetInteger},
+\texttt{ListGetLogical}, \texttt{ListGetConstReal}, \texttt{ListGetReal} and
+\texttt{ListGetConstRealArray} routines may be used directly when the extra
+error handling, range checks and default arguments of the \texttt{ListGet*}
+family are needed; \texttt{ListGetString} returns a deferred-length character
+string, while \texttt{ListGetConstRealArray} returns a pointer to an array.
 \subsubsection{Reading Mesh-values from the Solver Input File}
 The previously introduced function \texttt{GetConstReal} is defined for reading in a constant value of type \texttt{REAL(KIND=dp)}. In the case if values have to be obtained for nodes of an element defined on the mesh (e.g., an initial condition, a boundary condition or a material parameter), the following function has to be used
 \ttbegin
@@ -122,9 +134,9 @@ FUNCTION GetReal( List, Name, Found, UElement ) RESULT(x)
    CHARACTER(LEN=*) :: Name
    LOGICAL, OPTIONAL :: Found
    TYPE(Element_t), OPTIONAL, TARGET :: UElement
-   REAL(KIND=dp) :: x(CurrentModel \% CurrentElement \% Type \% NumberOfNodes)
+   REAL(KIND=dp), POINTER CONTIG :: x(:)
 \ttend
-The returned value, \texttt{x}, is a one-dimensional array of type \texttt{REAL(KIND=dp)} with entries for every node of the either given element \texttt{UElement} or alternatively the default structure \texttt{CurrentModel \% CurrentElement}. For instance, reading in the material parameter \texttt{Viscosity} from an already assigned pointer of type \texttt{ValueList\_t} for a given element, \texttt{Element}, is done by the following code lines
+The returned value, \texttt{x}, is a pointer to a one-dimensional array of type \texttt{REAL(KIND=dp)} with entries for every node of the either given element \texttt{UElement} or alternatively the default structure \texttt{CurrentModel \% CurrentElement}. Because the result is a pointer into the solver's value store, it is valid only until the next call that reads a nodal value; copy it to a local array if it must be retained. For instance, reading in the material parameter \texttt{Viscosity} from an already assigned pointer of type \texttt{ValueList\_t} for a given element, \texttt{Element}, is done by the following code lines
 \ttbegin
 REAL(KIND=dp), ALLOCATABLE :: viscosity(:)
 INTEGER :: NoNodes
@@ -185,10 +197,10 @@ This routine also sets the structure \texttt{CurrentModel \% CurrentElement} to 
 
 In contrary to the domain (i.e., bulk) it is a priory not known which boundary element is part of a boundary condition of a specific solver. This information may be obtained using the function
 \ttbegin
-Type(Element\_) :: BoundaryElement
+TYPE(Element_t) :: BoundaryElement
 LOGICAL :: IsActiveBoundary
 \ldots
-IsActiveBoundary = BoundaryElement(BoundaryElement,Solver)
+IsActiveBoundary = ActiveBoundaryElement(BoundaryElement,Solver)
 \ttend
 where both arguments are optional. If they are omitted, Elmer Solver takes the values \texttt{CurrentModel \% CurrentElement} and \texttt{CurrentModel \% Solver}, respectively. The boundary element number, \texttt{ElementNumber} may vary between 1 and the maximum value 
 \begin{verbatim}
@@ -246,13 +258,16 @@ The function needs the boundary element as well as the local coordinates of the 
 \subsubsection{Inquiring Nodal Values of Field Variables}
 Nodal values for an element of a scalar variables are read by the subroutine
 \ttbegin
-SUBROUTINE GetScalarLocalSolution( x,name,UElement,USolver )
+SUBROUTINE GetScalarLocalSolution( x,name,UElement,USolver,tStep,UVariable,Found )
      REAL(KIND=dp) :: x(:)
      CHARACTER(LEN=*), OPTIONAL :: name
      TYPE(Solver_t)  , OPTIONAL, TARGET :: USolver
      TYPE(Element_t),  OPTIONAL, TARGET :: UElement
+     TYPE(Variable_t), OPTIONAL, TARGET :: UVariable
+     INTEGER, OPTIONAL :: tStep
+     LOGICAL, OPTIONAL :: Found
 \ttend
-The returned value is an array containing the nodal values of the variable \texttt{name}. If this variable name is not provided, it is assumed that the corresponding solver \texttt{USolver} has only one variable with a single degree of freedom. If the optional parameters \texttt{USolver} and \texttt{UElement} are not provided, then the default values \texttt{CurrentModel \% Solver} and \texttt{CurrentModel \% CurrentElement}, respectively, are used.
+The returned value is an array containing the nodal values of the variable \texttt{name}. If this variable name is not provided, it is assumed that the corresponding solver \texttt{USolver} has only one variable with a single degree of freedom. If the optional parameters \texttt{USolver} and \texttt{UElement} are not provided, then the default values \texttt{CurrentModel \% Solver} and \texttt{CurrentModel \% CurrentElement}, respectively, are used. The optional \texttt{tStep} selects a previous time level (a negative value), \texttt{UVariable} may be used to supply the variable directly instead of searching for it by name, and \texttt{Found} reports whether values were actually assigned. \texttt{GetVectorLocalSolution} accepts the same optional arguments and returns an array whose first index runs over the vector components and whose second index runs over the element nodes.
 
 For instance, the following code lines read in the nodal element values for the variable \texttt{Temperature} (from the heat solver)
 \ttbegin
@@ -264,9 +279,9 @@ CALL GetScalarLocalSolution(localTemp, 'Temperature')
 In the case of a vector field variable, the analog function\linebreak \texttt{GetVectorLocalSolution} has to be used. For instance, if the user wants to read in the local velocity of an deforming mesh (from the MeshSolver), the following syntax has to be applied
 \ttbegin
 REAL(KIND=dp) , ALLOCATABLE :: localMeshVelocity(:,:)
-ALLOCATE(localMeshVelocity(3,Solver \% Mesh \% MaxElementNodes)
+ALLOCATE(localMeshVelocity(3,Solver \% Mesh \% MaxElementNodes))
 \ldots
-CALL GetVectorLocalSolution( MeshVelocity, 'Mesh Velocity')
+CALL GetVectorLocalSolution(localMeshVelocity, 'Mesh Velocity')
 \ttend
 \subsubsection{Inquiring Values of Field Variables for the Whole Mesh}
 Sometimes, the user also would like to have values for a field variable of the complete domain accessible. This is done by assigning a pointer to the variable using the function \texttt{VariableGet}
@@ -285,9 +300,9 @@ The argument \texttt{\textit{Variable}} has to be replaced by the variable name.
 For instance, in order to get access to the temperature field (similar as in the example above), the following code lines may be used
 \ttbegin
 TYPE(Variable_t), POINTER :: TempVar
-INTEGER, POINTER :: TempPerm(:)
+INTEGER, POINTER :: TempPerm(:), NodeIndexes(:)
 REAL(KIND=dp), POINTER :: Temperature(:)
-INTEGER :: ElmentNo, N
+INTEGER :: ElementNo, N
 REAL(KIND=dp), ALLOCATABLE :: localTemp(:)
 ALLOCATE(localTemp(CurrentModel \% MaxElementNodes))
 TYPE(Element_t), POINTER :: Element
@@ -296,8 +311,7 @@ TempVar => VariableGet( Solver \% Mesh \% Variables, 'Temperature' )
 IF ( ASSOCIATED( TempVar) ) THEN
   TempPerm    => TempVar \% Perm
   Temperature => TempVar \% Values
-!!!! stop if temperature field has not been found !!!!
-ELSE IF 
+ELSE
   CALL Fatal('MyOwnSolver', 'No variable Temperature found')
 END IF
 \ldots
@@ -325,10 +339,14 @@ Including \texttt{PRINT} or \texttt{WRITE} statements to stdio in numeric-codes 
 \ttbegin
 CALL Info('FunctionName','The displayed message', level=\textit{levelnumber})
 \ttend
-The first string shall indicate which function the displayed message comes from. The second entry is a string that contains the message itself. The integer value  \texttt{\textit{levelnumber}} indicates the importance of the message, starting from 1 (most important). The maximum level of messages being displayed can be determined in the simulation section  of the solver input file
+The first string shall indicate which function the displayed message comes from. The second entry is a string that contains the message itself. The integer value  \texttt{\textit{levelnumber}} indicates the importance of the message, starting from 0 (most important); levels range from 0 to 32. If no level is given, \texttt{Info} uses level 4. The maximum level of messages being displayed can be determined in the simulation section  of the solver input file
 \ttbegin
-max output level = 3
+Max Output Level = 10
 \ttend
+The default maximum level is 10; messages with a larger level are suppressed
+unless the level is raised. The lower bound may be set with \texttt{Min Output
+Level}, and individual levels can be switched with the \texttt{Output Level}
+array.
 \item \texttt{Warn} is used for displaying warnings. Warnings are always displayed and should be used if conditions in the code occur that might lead to possible errors
 \ttbegin
 CALL Warn('FunctionName','The displayed warning')
@@ -364,8 +382,8 @@ END FUNCTION myfunction
 \ttend
 The function returns the value \texttt{result}. If this is supposed to be a nodal value of a material property or a variable condition, the variable type in Elmer has to be real double precision, hence, \texttt{REAL(KIND=dp)}.\newline
 The first argument passed to the function, \texttt{model}, is of the declared type \texttt{Model\_t}. It is basically the interface to all information accessible at runtime, such as variable values, mesh coordinates and boundary conditions.\newline
-The second argument, \texttt{n}, is the integer number of the node for which the function  - i.e., the value \texttt{result} -  is is evaluated.
-Through the last argument, \texttt{var}, a value of an input variable  on which the result depends is passed to the function. In the solver input file this variable is indicated using the \texttt{Variable}-keyword. For instance (see examples later in this chapter), if the user wants to provide the function above with the result being the density which -- in this particular case -- depends on the temperature, the syntax looks as follows
+The second argument, \texttt{n}, is the integer number of the node for which the function  - i.e., the value \texttt{result} -  is evaluated.
+Through the last argument, \texttt{var}, the values of the input variables on which the result depends are passed to the function. In the actual call interface \texttt{var} is an assumed-size real array; for a single scalar dependency it is sufficient to declare it as a scalar, while a multi-component dependency must be declared as an array. In the solver input file the variables are indicated using the \texttt{Variable}-keyword. For instance (see examples later in this chapter), if the user wants to provide the function above with the result being the density which -- in this particular case -- depends on the temperature, the syntax looks as follows
 \ttbegin
 Density  = Variable Temperature
   Procedure "filename" "myfunction"
@@ -457,7 +475,7 @@ The variable \texttt{GotIt} contains the state of success of the input. In the c
   IF (temp <= 0.0D00) THEN ! check for physical reasonable temperature
      CALL Warn('getViscosity', 'Negative absolute temperature.')
      CALL Warn('getViscosity', 'Using viscosity reference value')
-     visc = refVisc(1)
+     visc = refVisc
   ELSE  
      visc = refVisc * EXP(C *(2.93D02/temp - 1.0D00))
   END IF
@@ -552,16 +570,25 @@ As for the user functions for bulk properties presented in section \ref{programm
 \begin{figure}[tbhp]
 \begin{center}
 \epsfig{figure=boundary, width=\textwidth,angle=0}
-\caption{\label{programming:fig:boundary} Possible constellations for boundaries and the normal vectors, $\vec{n}$ at element nodes. Mind, that for a body-body interface (case b) the default orientation of the surface normal may vary from element to element. At boundary points that have a discontinuous first derivative of the surface (i.e. at corners and edges), the evaluation of the normal at the same point for two adjacent boundary elements leads to different surface normals. Parent elements of boundary elements for the specific body are marked as filled.}
+\caption{\label{programming:fig:boundary} Possible constellations for boundaries and the normal vectors, $\vec{n}$ at element nodes. At boundary points that have a discontinuous first derivative of the surface (i.e. at corners and edges), the evaluation of the normal at the same point for two adjacent boundary elements leads to different surface normals. Parent elements of boundary elements for the specific body are marked as filled.}
 \end{center}
 \end{figure}
 
 If the keyword for checking the directions in the function \texttt{NormalVector} (see section \ref{programming:solvercommunication}) is set to \texttt{.TRUE.}, the following rules apply:
 \begin{itemize}
 \item In the case of an outside boundary the surface normal, $\vec{n}$, is always pointing outwards of the body.
-\item By default on a body-body boundary, the orientation is such that the normal always is pointing towards the body with lower density, $\varrho$, which is evaluated by comparison of the values given for the keyword \texttt{Density} in the corresponding material sections of the adjacent bodies.
+\item By default on a body-body boundary, the orientation is such that the normal points into the body with the lower body identifier. This is a purely geometric rule; it does not depend on the material parameters of the adjacent bodies.
 \end{itemize}
-In certain cases, if densities on both sides are either equal or varying functions of other variables, this may lead to a varying orientation of the surface. This effect and the effect of different directions of surface normal for the same point at surface corners and edges is depicted in Fig.~\ref{programming:fig:boundary}. Whereas the latter effect can only be dealt with by either producing smooth surfaces or averaging surface normals, the first problem can be overcome by providing the keyword \texttt{Normal Target Body} in the solver input file. This keyword defines the direction of the surface normals for the pre-defined subroutine \texttt{NormalVector}. For instance, the following sequence fixes the surface normal at boundary condition number 1 to point into body number 2
+At boundary points where the first derivative of the surface is discontinuous,
+that is at corners and edges, evaluating the normal for two adjacent boundary
+elements can give different surface normals; this effect is depicted in
+Fig.~\ref{programming:fig:boundary}. It can only be dealt with by producing
+smooth surfaces or averaging surface normals. The direction of the normal on a
+body-body boundary can be fixed explicitly by providing the keyword
+\texttt{Normal Target Body} in the solver input file. This keyword defines the
+direction of the surface normals for the pre-defined subroutine
+\texttt{NormalVector}. For instance, the following sequence fixes the surface
+normal at boundary condition number 1 to point into body number 2
 
 \ttbegin
 Boundary Condition 1
@@ -677,7 +704,7 @@ We further need the total number of nodes in the boundary element and the parent
      IF (  n == BoundaryElement \% NodeIndexes(BoundaryElementNode) ) EXIT
   END DO
   nparent = GetElementNOFNodes(ParentElement)
-  DO ParentElementNode=1,nboundary
+  DO ParentElementNode=1,nparent
      IF (  n == ParentElement \% NodeIndexes(ParentElementNode) ) EXIT
   END DO
 
@@ -723,7 +750,7 @@ The following code lines read the values for the parameters associated with the 
   IF (.NOT.GotIt) THEN
      WRITE (Message,*) 'No external temperature defined at point no. ', n 
      CALL Warn('simpleRadiation', Message)
-     ExtTemp(1::nboundary)= temp
+     ExtTemp(1:nboundary)= temp
   END IF
   
   Work => ListGetConstRealArray( BC,'Radiation Vector',GotIt)
@@ -837,6 +864,32 @@ SUBROUTINE mysolver( Model,Solver,dt,TransientSimulation )
   LOGICAL :: TransientSimulation
 \ttend
 The first argument, \texttt{Model}, is the same structure also passed to a user function (see section \ref{programming:UDF}). The second argument, \texttt{Solver}, is of type \texttt{Solver\_t} and contains all information upon options set for this particular solver. The timestep size, \texttt{dt}, and a boolean variable, \texttt{TransientSimulation}, indicating whether the solver is to be run as a part of a transient (value \texttt{.TRUE.}) or steady state (value .FALSE.) simulation are further arguments of the solver subroutine.
+
+Besides the primary subroutine named in the \texttt{Procedure} keyword, Elmer
+looks up optional companion subroutines that share the same prefix and have a
+suffix appended to the procedure name:
+\begin{itemize}
+\item \texttt{\_Init0} is called during model input loading, before the solvers
+are numbered, for every solver that has a \texttt{Procedure}.  It may adjust
+solver keywords or even add solvers; the core assigns solver identifiers only
+after all \texttt{\_Init0} routines have run.
+\item \texttt{\_Init} is called once during solver setup on every partition, and
+can be used to create variables and other structures that must exist also on
+partitions where the primary solver does not run.
+\item \texttt{\_bulk} and \texttt{\_boundary} split the assembly into separate
+bulk and boundary routines. If \texttt{\_bulk} is found and the solver has an
+\texttt{Equation}, the solver runs in steps: \texttt{\_bulk} is called for each
+element colour and \texttt{\_boundary} once after the bulk assembly.
+\item \texttt{\_post} is called after the primary solver if the keyword
+\texttt{PostSolver Active} is true, and may use the same structures for
+post-processing.
+\item \texttt{\_passive} is called in parallel runs on a partition that does not
+participate in the solver's active matrix (while at least one other partition
+does), in place of the primary solver. Its purpose is to perform dummy variable
+allocations, for example for output routines such as VTU, when a variable is
+created in the primary solver rather than in \texttt{\_Init}. The lookup is
+optional and produces no error if the routine does not exist.
+\end{itemize}
 %---------------------------------------------------------------------
 \subsection{Structure of a Solver\label{programming:solver_structure}}
 The well known structure of a linearized partial differential equation (PDE) for the scalar $T$ in the variational formulation is
@@ -994,7 +1047,7 @@ The next loop is over all elements in the simulation domain our solver has been 
         IF (.NOT. Found) HeatCapacity(1:n) = 1.0D00
         HeatConductivity(1:n) = & 
                  GetReal(Material, 'Heat Conductivity', Found )
-        IF (.NOT. Found) HeatCapacity(1:n) = 1.0D00
+        IF (.NOT. Found) HeatConductivity(1:n) = 1.0D00
         Density(1:n) = GetReal(Material, 'Density', Found )
         IF (.NOT. Found) Density(1:n) = 1.0D00
 \ttend
@@ -1092,7 +1145,7 @@ The system is solved by the function call \texttt{DefaultSolve}, which returns t
 \begin{displaymath}
 R = 2\frac{\vert N^{n-1} - N^{n}\vert}{N^{n-1} + N^{n}},
 \end{displaymath}
-is smaller than the given tolerance \texttt{Nonlinear System Tolerance} of the solver section, then the nonlinear iteration is taken to be converged.
+is smaller than the given tolerance \texttt{Nonlinear System Convergence Tolerance} of the solver section, then the nonlinear iteration is taken to be converged.
 \ttbegin
      ! Solve the system
      ! ----------------
@@ -1338,8 +1391,9 @@ User defined functions (boundary and initial conditions as well as body forces) 
      INTEGER                          :: ActiveComm
      LOGICAL, DIMENSION(:), POINTER   :: Active
      LOGICAL, DIMENSION(:), POINTER   :: IsNeighbour
-     LOGICAL, DIMENSION(:), POINTER   :: SendingNB
      INTEGER                          :: NumOfNeighbours
+     INTEGER                          :: NumberOfThreads
+     LOGICAL                          :: ExternalInit
   END TYPE ParEnv_t
 \end{verbatim}
 The following list shall give an overview of the most important operations in this context:
@@ -1361,29 +1415,40 @@ ENDIF
 IF (ParEnv % myPe .NE. Element % partIndex) CYCLE
 \end{verbatim}
 \item[] \textbf{Is the parallel process/domain with index \textit{i} a neighbour of my current process/domain?} This is inquired by the logical value in \texttt{ParEnv \% IsNeighbour(i)}
-\item[] \textbf{How many neighbour processes/domains does my current process/domain have?} This is inquired by the logical value in \texttt{ParEnv \% NumOfNeighbours}
+\item[] \textbf{How many neighbour processes/domains does my current process/domain have?} This is inquired by the integer value \texttt{ParEnv \% NumOfNeighbours}.
 \end{itemize} 
 
-++++++++++++++++++++++++++++++++
 \section{Compilation and Linking of User Defined Routines/Functions}
-Elmer provides a script \texttt{elmerf90} (residing in \texttt{\$ELMER\_HOME/bin}) for compilation of external routines. This makes sure that the same compiler the Elmer installation has been compiled with is used for compilation of the additional routines. This is necessary, as usually modules of different Fortran compilers are incompatible. Additionally, the script contains the necessary compiler options in order to take care that the essential libraries are being linked to the resulting shared object.
+Elmer provides the wrapper executable \texttt{elmerf90} (residing in
+\texttt{\$ELMER\_HOME/bin}) for compilation of external routines. It invokes the
+same Fortran compiler that was used to build the Elmer installation and adds the
+compiler flags, include paths and library links needed for a shared object. This
+is necessary, as modules of different Fortran compilers are usually
+incompatible.
 
-Compilation of ones own code is quite straight forward. It is essential, that the wrapper \texttt{elmerf90} is in the path of the system (or alternatively called with its path preceded). If now the routines/functions are in the file \texttt{mySolver.f90} then the dynamically linked object is obtained under UNIX/Linux with the command
+Compilation of ones own code is quite straight forward. It is essential that the
+wrapper \texttt{elmerf90} is in the path of the system (or alternatively called
+with its path preceded). If the routines/functions are in the file
+\texttt{mySolver.f90}, then the dynamically linked object is obtained under
+UNIX/Linux with the command
 \ttbegin
 elmerf90 mySolver.f90 -o mySolver
 \ttend
-Under Windows XP, compilation can be made via the ElmerGUI or manually using the command window (Windows XP: Start $\rightarrow$ Run, enter \texttt{cmd}). 
-\begin{figure}[tbhp]
-\begin{center}
-\epsfig{figure=elmerf90WindowsXP, width=0.75\textwidth,angle=0}
-\caption{\label{fig:elmerf90Windows} Manual compilation of additional modules in Windows XP}
-\end{center}
-\end{figure}
-Preferably, the source file should be in the tree of the Elmer (e.g., \texttt{C:\textbackslash{Elmer6.0}}) installation under the directory \texttt{C:\textbackslash{Elmer6.0}\textbackslash{share}\textbackslash{elmersolver}\textbackslash{lib}}. From within this directory, the command
+On macOS the shared object normally uses the suffix \texttt{.dylib}, and on
+Windows (MSYS2/MinGW) the suffix \texttt{.dll}. The wrapper reads
+\texttt{ELMER\_LIB} or \texttt{ELMER\_HOME} to locate the Elmer installation and
+honours \texttt{ELMER\_Fortran\_COMPILER} if the compiler must be selected
+explicitly. It always adds the shared-library flags and links
+\texttt{-lelmersolver}.
+
+The resulting shared object may be placed in the working directory, where it is
+found automatically, or in the Elmer library directory
+\texttt{share/elmersolver/lib}. For example
 \ttbegin
-elmerf90 myOwnRoutines.f90 
+elmerf90 myOwnRoutines.f90 -o myOwnRoutines
 \ttend
-should create the shared object \texttt{mySolver.dll} that should be found automatically in every Elmer run.
+creates the shared object that is then loaded through the \texttt{Procedure}
+keyword.
 %As already mentioned, the Elmer Solver is written in Fortran 90. The modularity of Elmer implies the use of modules, which are included by the command \texttt{USE} in the header of the user functions. 
 
 %Since these modules are binaries, they in general are incompatible between different compilers on the same platform. This is not an issue on commercial UNIX platforms, such as IRIX (Silicon Graphics) and TRU64 (Alpha Compaq/HP), where the compilers normally are vendor specific. But on Linux as well as Windows, there is more than one Fortran~90 compiler available - for instance the Absoft and Intel compilers on Linux. Hence, if the user wants to include dynamically linked code, it is essential that the same compiler the Elmer Solver source has been compiled with is also used for compilation of the user function.
