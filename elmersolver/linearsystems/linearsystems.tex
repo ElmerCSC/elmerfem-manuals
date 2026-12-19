@@ -275,8 +275,9 @@ x = \frac{1}{2}(a_{11}+a_{22}), \quad y = \frac{1}{2}(a_{21}-a_{12}),
 \end{equation}
 and it gives the complex entry $x+iy$. This complex-linear part is often a good approximation of the full system.
 It is utilized by the preconditioner \texttt{direct} (\texttt{Linear System Preconditioning = direct}):
-when the direct method is a complex one (\texttt{zmumps} or \texttt{cmumps}, the complex-linear
-part is factorized and used to precondition a Krylov method, typically GCR, for the full real system.
+when the direct method is a complex one (\texttt{zmumps}, \texttt{cmumps} or \texttt{zmumpslocal}),
+the complex-linear part is factorized and used to precondition a Krylov method, typically GCR,
+for the full real system.
 The complex direct methods cannot be used as the linear solver of such a system since the conjugate part would
 be lost. Instead, a real direct method such as \texttt{mumps} or \texttt{umfpack} solves the full real system.
 
@@ -291,7 +292,12 @@ The Krylov method then recovers the full accuracy at the cost of a few iteration
 e.g.\ in nonlinear iterations. The refactorization is controlled by the keywords
 \texttt{Linear System Preconditioning Refactorize Interval}, \texttt{Tolerance} and \texttt{Growth}.
 \end{itemize}
-The direct preconditioner is currently available in serial runs only.
+The direct preconditioner works in serial and in parallel. In parallel a distributed direct method
+(\texttt{mumps}, \texttt{dmumps}, \texttt{zmumps}, \texttt{cmumps}, \texttt{smumps}) factorizes the
+whole system, while a local method (\texttt{mumpslocal}, \texttt{zmumpslocal}, \texttt{umfpack},
+\texttt{big umfpack}) factorizes only the rows owned by each partition, which is block Jacobi.
+The keyword \texttt{Linear System Preconditioning Regularization} may be used to shift the
+factorized diagonal of a singular system.
 
 
 \section{Multilevel methods}
@@ -509,30 +515,280 @@ For the general level approach see Chapter~\ref{GenericBlockMatrixConstruct}.
 
 
 
-%\section{How to choose a linear system solver}
-%
-%The theoretical complexity analysis of different algorithms for
-%solving linear systems give the following results:
-%\begin{itemize}
-%\item direct band matrix solver: $o(n^3)$
-%\item iterative solver: $o(n^{3/2})$
-%\item multigrid solver: $o(n\log n)$
-%\end{itemize}
-%Each type of solver has its overhead though, so that when solving small cases the band matrix solver
-%might actually be the fastest by a margin. Iterative solvers are a good choice for medium to large
-%sized cases. If the case is symmetric the Conjugate Gradient (CG) method is a good choice. For
-%nonsymmetric matrices at least give the Biconjugate Gradient Stabilized (BiCGStab) method a try.
-%There might be some trouble finding the proper preconditioner. The choosing of a preconditioner for
-%a particular case might require some trial and error. Start with ILU(0) and work your way up to ILU(n).
-%When the n increases progressively more elements of the LU decomposition of the coefficient matrix are
-%computed, so the preconditioner in principle is better and the number of iterations needed should
-%decrease.  At the same time the memory usage grows rapidly and so does the time spent in building
-%the preconditioner matrix and in applying the preconditioner during iterations. The same applies
-%to ILU(T) preconditioner with decreasing  threshold value.  
-%Multigrid solver (or preconditioner)
-%is very fast at solving large elliptic or parabolic cases.  The multigrid algorithm is much more prone
-%to have difficulties in getting a solution at all compared to iterative solvers or a direct solver.
 
+
+\section{How to choose a linear system solver}
+\label{linearsystems:choosing}
+
+The best linear solver depends on the properties of the coefficient matrix, the
+problem size, the available solver libraries and the computing architecture.  No
+single method is universally fastest.  The Elmer project maintains a benchmark
+repository with test cases, solver lists, scaling measurements and practical
+guidance at \URL{https://github.com/ElmerCSC/elmer-linsys}.  The overview below
+summarizes the matrix properties and the practical conclusions from that
+material.  The benchmark rankings are indicative: a method that is fastest for
+one mesh, discretization or hardware configuration may not be fastest for
+another, so the suggested setups should be treated as starting points.
+
+\subsection{Matrix properties and solver requirements}
+
+The theoretical complexity of solving a linear system of order $n$ differs
+greatly between solver families: a direct band matrix solver costs
+$O(n^3)$ operations, a Krylov method with an optimal preconditioner approaches
+$O(n^{3/2})$ (and without a good preconditioner may take many more iterations),
+while multigrid methods can approach $O(n\log n)$.  They also have very
+different memory requirements and robustness on non-symmetric or indefinite
+matrices.  The most important properties to establish for a given problem are
+whether the coefficient matrix is square, symmetric, invertible, positive
+semi-definite and positive definite.
+
+\begin{center}
+\begin{tabular}{p{0.30\textwidth}p{0.14\textwidth}p{0.14\textwidth}p{0.14\textwidth}p{0.20\textwidth}}
+\hline
+Method & Symmetric & Invertible & Pos. def. & Remarks \\
+\hline
+CG & yes & yes & yes & requires symmetric positive definite \\
+Cholesky direct & yes & yes & yes & direct method for SPD matrices \\
+Direct LU (UMFPACK, MUMPS, ...) & no & yes & no & fill-in limits large 3D/vector cases \\
+BiCGStab($\ell$), Idr($s$) & no & no & no & can handle indefinite and nonsymmetric systems \\
+GMRES, GCR & no & no & no & restart/memory grows; GCR allows variable preconditioning \\
+AMG & recommended & no & recommended & best for symmetric positive (semi-)definite systems \\
+ILU($n$), ILUT, Vanka preconditioning & no & yes & no & factorization-based preconditioners \\
+\hline
+\end{tabular}
+\end{center}
+
+Typical problem types in Elmer form the following characteristic matrices; the
+properties are indicative and can change with boundary conditions, gauging,
+constraints, discretization and mesh:
+
+\begin{center}
+\begin{tabular}{p{0.25\textwidth}p{0.34\textwidth}p{0.33\textwidth}}
+\hline
+Problem & Typical matrix & Suggested starting point \\
+\hline
+Poisson / heat equation & symmetric positive definite (SPD) & CG or Idr($s$) with ILU($n$); for large cases Hypre BiCGStab($\ell$) + BoomerAMG \\
+Linear elasticity & SPD, usually vector-valued with 2--3 DOFs per node & CG/Idr($s$) with ILU($n$) or BILU($n$); block/FETI methods for special structured cases \\
+Electrostatics & SPD & as for Poisson \\
+Magnetostatics & symmetric, often positive semi-definite and possibly singular/not invertible & BiCGStab with ILU or a gauge/regularization; BoomerAMG may not help \\
+Incompressible Stokes/Navier--Stokes & saddle-point block system & block preconditioned Idr($s$) or GCR; monolithic ILU fallback \\
+Vector Helmholtz / time-harmonic Maxwell & indefinite or nonsymmetric, not guaranteed positive (semi-)definite or invertible & Idr($s$) with ILU or ILUT; GCR/block preconditioning; AMG methods often fail \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Direct methods}
+
+Direct methods are convenient for small and medium-sized problems, especially on
+a single node and for 2D scalar problems.  They become uncompetitive for large
+problems because the factorization fill-in grows rapidly, and the problem is
+worst for large 3D and vector-valued systems where the memory use can exhaust
+the machine before the large iterative cases finish.  Direct methods also
+require that the coefficient matrix is invertible; a singular ungauged
+magnetostatic system or a system with redundant constraints will generally fail
+or require a regularization or gauge condition.  If the matrix is known to be
+symmetric positive definite, tell the direct solver so that it can use the
+appropriate symmetric factorization:
+\ttbegin
+Linear System Solver = Direct
+Linear System Direct Method = Mumps
+Linear System Symmetric = Logical True
+Linear System Positive Definite = Logical True
+\ttend
+In parallel runs the default direct method is usually MUMPS; in serial runs
+UMFPACK is the usual default when it is available.
+
+\subsection{Krylov subspace methods}
+
+If the matrix is known to be symmetric positive definite, choose CG as the
+Krylov method.  In practice it is often difficult to verify positive
+definiteness, and Idr($s$) is a robust all-round default that converges at a
+rate close to CG for SP-definite problems while also working for indefinite
+matrices.  If Idr($s$) proves unstable or fails to converge, BiCGStab($\ell$)
+(with small $\ell$, starting from the minimal value $\ell=2$) is the next
+candidate.  BiCGStab is also the default when no iterative method is specified.
+GMRES and GCR gradually build an optimal iterate but need to store previous
+residuals or search directions, so their memory cost grows with the iteration
+count; GCR is particularly useful when the preconditioner itself is an inner
+iteration or a multigrid solve.
+
+A typical starting setup is
+\ttbegin
+Linear System Solver = Iterative
+Linear System Iterative Method = Idrs
+Linear System Preconditioning = ILU1
+Linear System Max Iterations = Integer 1000
+Linear System Convergence Tolerance = Real 1.0e-8
+Linear System Abort Not Converged = Logical False
+\ttend
+The parameter $s$ of Idr($s$) is set with \texttt{Idrs Parameter} (default 4)
+and the polynomial degree of BiCGStab($\ell$) with
+\texttt{BiCGstabl polynomial degree}.
+
+The linear solver tolerance should normally be about two or three orders of
+magnitude smaller than the desired nonlinear convergence tolerance.  A typical
+value is $10^{-8}$; a smaller value such as $10^{-10}$ may be used when it is
+easy to reach, while $10^{-7}$ or larger may be practical for difficult
+convergence.  Elmer scales the equations by default, so the tolerance is in
+the normalized system and should not depend strongly on the unit system.
+
+Nothing guarantees that a Krylov method converges: divergence can occur,
+especially for nonsymmetric or indefinite systems.  For Idr($s$) and
+BiCGStab($\ell$) the keyword \texttt{Linear System Robust = Logical True}
+monitors the residual, retains the best iterate and returns it if the iteration
+starts to diverge.  If convergence is uncertain, \texttt{Linear System
+Trialing} can try several prefixed strategies in sequence; for this
+\texttt{Linear System Abort Not Converged = Logical False} is needed.
+
+\subsection{Preconditioners}
+
+For many iterative methods the convergence rate depends strongly on the
+condition number of the matrix, and a preconditioner $M$ seeks to reduce the
+condition number of $MA$.  The main practical points are:
+\begin{itemize}
+\item Elmer scales the linear system by default
+  (\texttt{Linear System Scaling = Logical True}, diagonal scaling), which makes
+  the diagonal entries close to one and has a similar effect to diagonal
+  preconditioning.  Consequently \texttt{Linear System Preconditioning = None}
+  is often sufficient and can even be competitive.
+\item If more is needed, start with the internal incomplete LU factorization
+  ILU($n$), typically ILU(0) or ILU(1).  Increasing $n$ improves the
+  approximation but increases memory use, factorization time and triangular
+  solve cost; in the benchmarks ILU(1) was frequently as good as or better than
+  ILU(0).  \texttt{Linear System ILU Order} may override $n$.
+\item ILUT($\tau$) uses a numerical threshold instead of a fixed fill level.
+  Its optimal tolerance is strongly problem-, mesh- and solver-dependent, and
+  the benchmarks found no single tolerance that systematically improved all
+  Krylov methods.  It is worth trying for wave and other difficult problems,
+  but it did not by itself guarantee stability on the finest meshes.
+\item BILU($n$) is the block-diagonal variant appropriate for vector-valued
+  problems; it ignores coupling between the components of a vector field.
+  Vanka and multigrid preconditioners are more specialized alternatives.
+\item The internal ILU factorization is performed partition-wise in parallel
+  runs, which permits parallel execution but changes its approximation
+  compared with a global factorization such as Hypre's ILU.  The new
+  \texttt{Linear System ILU Split Factors} and \texttt{Linear System ILU Single
+  Precision} options reduce memory traffic without changing the setup; see the
+  keyword reference below.
+\item The \texttt{Direct} preconditioner (\texttt{Linear System
+  Preconditioning = Direct}) factorizes a related matrix and is particularly
+  useful for complex-valued or difficult systems; see
+  Section~\ref{linearsystems:complex}.
+\end{itemize}
+
+For an incomplete Cholesky-style factorization use \texttt{Linear System
+Preconditioning = Choleskyn} or the \texttt{ICn} alias, together with
+\texttt{Linear System Symmetric = Logical True}; this is only appropriate for
+symmetric positive definite systems.  Systems with constraints or extra
+degrees of freedom automatically fall back from incomplete Cholesky to ILU.
+
+\subsection{Multigrid methods and Hypre BoomerAMG}
+
+Elmer offers geometric multigrid (GMG), algebraic multigrid (AMG), cluster or
+agglomeration multigrid (CMG) and $p$-element multigrid (PMG).  GMG needs a
+hierarchy of meshes, AMG builds the coarse levels from the matrix, CMG groups
+unknowns into clusters, and PMG coarsens in polynomial order.  Multigrid is
+usually most reliable for symmetric positive (semi-)definite problems of the
+elliptic/parabolic type.  The internal AMG in Elmer is serial-only
+(\texttt{MG Method = algebraic} stops in parallel); for parallel algebraic
+multigrid use Hypre's BoomerAMG implementation, which is generally more robust
+and should be the default choice unless there is a specific reason to use an
+Elmer implementation.
+
+The Hypre solvers are selected with \texttt{Linear System Use Hypre = True}
+together with the usual iterative method and preconditioner names.  A robust
+parallel setup for a large symmetric positive definite problem is, for example,
+\ttbegin
+Linear System Solver = Iterative
+Linear System Use Hypre = Logical True
+Linear System Iterative Method = BiCGStab
+Linear System Preconditioning = BoomerAMG
+\ttend
+with CG possible when the matrix is known to be SPD.  For the BoomerAMG
+preconditioner the benchmark repository found that disabling the linear system
+scaling and tuning a few parameters often improved performance; a tuned example
+from that study is
+\ttbegin
+BoomerAMG Relax Type = Integer 3
+BoomerAMG Coarsen Type = Integer 0
+BoomerAMG Num Sweeps = Integer 1
+Boomeramg Max Levels = Integer 25
+BoomerAMG Interpolation Type = Integer 0
+BoomerAMG Smooth Type = Integer 3
+BoomerAMG Cycle Type = Integer 1
+BoomerAMG Num Functions = Integer 1
+BoomerAMG Strong Threshold = Real 0.5
+Linear System Scaling = Logical False
+\ttend
+The defaults in the solver are different (for example the source default
+smoother type is 6 and strong threshold is 0.25); the values above are a
+starting point rather than a universal optimum.  \texttt{BoomerAMG Smooth
+Type = 6} was also competitive in the benchmark.  \texttt{BoomerAMG Num
+Functions} should match the number of DOFs for a single-field solver.
+
+For internal multigrid the keywords are controlled by \texttt{Linear System
+Solver = Multigrid} and the \texttt{MG Method} keyword (\texttt{geometric},
+\texttt{algebraic}, \texttt{cluster} or \texttt{p}); the coarse-level solves and
+smoothers are configured with the \texttt{MG Lowest Linear Solver},
+\texttt{MG Smoother}, \texttt{MG Pre Smoothing Iterations} and related
+keywords.  Multigrid can also be used as a preconditioner for a Krylov method
+(\texttt{Linear System Preconditioning = Multigrid}, with the same \texttt{MG}
+keywords), in which case GCR is a natural outer method for inner-outer
+iterations.
+
+\subsection{Observations from the benchmark cases}
+
+The repository contains detailed reports for Poisson, linear elasticity,
+incompressible Stokes, electrostatics, magnetostatics and vector Helmholtz
+problems, on both structured and unstructured meshes, for internal Elmer
+solvers and external libraries.  The main trends are:
+\begin{itemize}
+\item For small scalar SPD problems such as Poisson or electrostatics,
+  Elmer's Krylov methods with ILU($n$) preconditioning are very competitive,
+  and differences between BiCGStab($\ell$) and Idr($s$) are modest.  For large
+  problems Hypre's BiCGStab($\ell$) or CG with BoomerAMG preconditioning
+  clearly outperforms internal preconditioners in runtime and scaling.
+\item For vector-valued linear elasticity the matrix is SPD but has multiple
+  DOFs per node.  Internal ILU($n$)-preconditioned Idr($s$) or CG is a robust
+  and performant choice; FETI and block-preconditioned GCR can be very fast on
+  structured test cases but did not converge for the largest runs in the
+  benchmark.  Hypre solvers have a relatively large overhead for small cases
+  and become useful at very large sizes.  On NVIDIA GPUs, AmgX CG+DILU was the
+  fastest tested elasticity setup; single GPU runtimes can be better than a
+  full CPU node.
+\item For the incompressible Stokes block system the Elmer Idr($s$) solver
+  with ILU($n$) block preconditioning was consistently fastest in both runtime
+  and scalability in the benchmark.
+\item For magnetostatics the matrix is symmetric but may be singular or not
+  invertible, which excludes many preconditioners and direct methods.  Only a
+  modest set of iterative solvers converged; BiCGStab performed well, while
+  BoomerAMG preconditioning gave less benefit because the matrix is not
+  necessarily positive definite.  A gauge condition or regularization may be
+  needed in addition to the linear solver choice.
+\item For vector Helmholtz problems the indefinite/non-positive-definite matrix
+  favors ILU($n$)-preconditioned Idr($s$); AMG preconditioned solvers often do
+  not converge and ILUT tolerance tuning had no consistent effect.  GCR or
+  block preconditioning can be needed in difficult cases, and GPU/AmgX or
+  cuDSS direct options were also benchmarked in the repository.
+\item The repository's own summaries treat these rankings as case-dependent,
+  not as universal rules; a solver trial on a representative coarse mesh is the
+  most reliable way to select a production setup.
+\end{itemize}
+
+\subsection{External libraries and GPUs}
+
+Elmer can use external implementations including Hypre, AmgX and cuDSS in
+addition to its internal solvers.  The same Krylov method can behave differently
+in different libraries because of implementation details: for example, internal
+ILU is computed partition-wise while Hypre's ILU is closer to a global
+factorization, and the parallel Hypre solvers may have significant overhead on
+small cases.  For NVIDIA GPU runs, AmgX solvers were the fastest option in the
+benchmarks for suitable problems (CG with the AMGX DILU preconditioner for
+positive definite cases and BiCGStab/AMGX for indefinite cases), while Hypre
+also provides GPU-enabled solvers listed in the benchmark repository.  The
+availability of these options depends on how Elmer was compiled; see
+the Parallel runs chapter for Hypre selection details and the compilation
+chapter for build options.
 
 
 \section{Implementation issues}
@@ -601,15 +857,29 @@ the following values:
 \item {\tt Direct}\index{direct solver}
 \item {\tt Iterative}\index{iterative solver}
 \item {\tt Multigrid}\index{multigrid solver}
+\item {\tt block}: the block solver of Chapter~\ref{GenericBlockMatrixConstruct}
+\item {\tt feti}: the FETI solver, parallel runs only
+\item {\tt amgx}: the AmgX solver, when Elmer is compiled with AmgX
+\item {\tt permon}: the PERMON solver, serial runs only, when Elmer is compiled with it
 \end{itemize}
 Here {\tt Iterative} and {\tt Multigrid} refer to the Krylov \index{Krylov methods}
 and multilevel methods,
-respectively.
+respectively. In addition, {\tt rocalution} selects the rocALUTION solver. The bare
+values {\tt hypre} and {\tt permon} are only dispatched by the serial solver loop: a
+parallel run with {\tt Linear System Solver = hypre} or {\tt = permon} reaches the
+unknown-solver error. In parallel, use {\tt Linear System Solver = iterative} together
+with \texttt{Linear System Use Hypre = True} or
+\texttt{Linear System Use Permon = True}. The keyword has no default: a solver that does
+not set it must give it in its Solver section (most standard solvers do).
 
 \sifitem{Linear System Symmetric}{Logical [False]}
 Declares the system matrix symmetric. Dirichlet conditions are then eliminated symmetrically, the eigensolvers
-use their symmetric mode, and the direct solvers (MUMPS, Pardiso, Cluster Pardiso, cuDSS) pick a symmetric matrix type.
-Set automatically when the \texttt{Cholesky} preconditioner is requested.
+use their symmetric mode, and the direct solvers consult it when choosing a matrix type: Pardiso and
+Cluster Pardiso use a structurally symmetric type, real local MUMPS uses symmetric indefinite, while distributed
+MUMPS and cuDSS use the positive definite type only together with
+\texttt{Linear System Positive Definite = True}. Set automatically, together with
+\texttt{Linear System Symmetric ILU}, when \texttt{Linear System Preconditioning} is
+\texttt{Choleskyn} or \texttt{Icn}.
 
 \sifitem{Linear System Positive Definite}{Logical [False]}
 Together with \texttt{Linear System Symmetric = True}, declares the matrix symmetric positive definite, so that
@@ -648,6 +918,32 @@ With \texttt{Linear System Use Hypre = True}, selects the Hypre preconditioner b
 Solves the linear system with the rocALUTION library, in serial and parallel. This is equivalent to
 \texttt{Linear System Solver = rocalution}. Requires Elmer compiled with rocALUTION.
 
+\sifitem{Linear System Use Permon}{Logical [False]}
+Solves the linear system with the PERMON library. In serial this is equivalent to
+\texttt{Linear System Solver = permon}; in parallel the switch is honored by the
+iterative solver. Requires Elmer compiled with PERMON. The related
+\texttt{Permon Options File} gives a file of PERMON options.
+
+\sifitem{Linear System Use Trilinos}{Logical}
+Obsolete. The Trilinos interface has been removed from Elmer; giving this keyword with a
+non-direct solver makes the solver stop with an error. It is listed here only so that old
+input files fail with a clear message.
+
+\sifitem{Linear System Constant Matrix}{Logical [False]}
+Tells the solver that the coefficient matrix is unchanged from the previous call. For
+\texttt{Linear System Solver = multigrid} the existing multigrid hierarchy is then reused
+instead of rebuilt. It is used internally, for example, during the looping over constraint
+modes, where \texttt{Linear System Refactorize} is also switched off.
+
+\sifitem{Linear System Skip Loads}{Logical [False]}
+Skips the computation of the nodal loads (the \texttt{<var> Loads} field) after the solve.
+May be used when the loads are not needed.
+
+\sifitem{Linear System Skip Scaling}{Logical [False]}
+Skips the scaling of the linear system for this solve, overriding
+\texttt{Linear System Scaling}. Used internally by the block solvers and by eigenvalue
+analysis when scaling is not wanted.
+
 \sifitem{Optimize Bandwidth}{Logical [True]}
 If the value of this keyword is set to be {\tt True},
 the Cuthill-McKee \index{Cuthill-McKee algorithm} \Idx{bandwidth optimization} scheme is used to order the unknowns
@@ -663,19 +959,22 @@ preconditioners are used.
 If the value of the {\tt Linear System Solver} keyword is set to be
 {\tt Direct}, the direct solver is chosen with this keyword. The alternatives are
 \begin{itemize}
-\item \texttt{banded}: the band matrix solver of LAPACK, for real and complex systems, serial only.
+\item \texttt{banded} (or \texttt{symmetric banded}): the band matrix solver of LAPACK, for real and complex
+systems, serial only.
 \item \texttt{umfpack}: UMFPACK of SuiteSparse, serial. \texttt{big umfpack} uses 64-bit integers for large systems.
 \item \texttt{mumps} (or \texttt{dmumps}): MUMPS in double precision, serial and parallel. For complex systems
 the complex version is used automatically.
 \item \texttt{zmumps}: MUMPS for complex systems in double precision.
 \item \texttt{smumps}, \texttt{cmumps}: MUMPS in single precision for real and complex systems, respectively.
-\item \texttt{mumpslocal}: MUMPS run separately in each partition on its local matrix only.
+\item \texttt{mumpslocal}, \texttt{zmumpslocal}: MUMPS run separately in each partition on its local matrix only,
+i.e.\ block Jacobi in parallel. The complex variant is \texttt{zmumpslocal}.
 \item \texttt{superlu}: SuperLU, serial.
 \item \texttt{pardiso}: Pardiso of MKL or of the Pardiso project, serial, shared memory parallel.
 \item \texttt{cpardiso}: Cluster Pardiso of MKL, parallel.
 \item \texttt{cholmod}: CHOLMOD of SuiteSparse for symmetric positive definite matrices, serial.
 \item \texttt{spqr}: SPQR (QR factorization) of SuiteSparse, e.g.\ for singular systems, serial.
 \item \texttt{cudss}: cuDSS direct solver for NVIDIA GPUs, serial and parallel.
+\item \texttt{permon}: PERMON; requires Elmer compiled with it.
 \end{itemize}
 In serial runs the default is \texttt{umfpack}, or \texttt{mumpslocal} or \texttt{banded} if UMFPACK is not available.
 In parallel runs the default is \texttt{mumps}, and methods not available in parallel are replaced by it.
@@ -734,28 +1033,48 @@ The restart parameter $m$ for the GMRES($m$) method may be given using this keyw
 
 \sifitem{Linear System GCR Restart}{Integer}
 The restart parameter $m$ for the GCR($m$) method may be given using this keyword.
-The default option is that restarting is not performed, i.e.\ the full GCR is used.
+If it is not given, the value of \texttt{Linear System Max Iterations} is used,
+capped at 200; the full GCR is therefore used only when the iteration limit is at
+most 200, and for larger limits GCR is restarted after 200 iterations.
 
 \sifitem{BiCGstabl polynomial degree}{Integer}
 The parameter $\ell$ for the BiCGStab($\ell$) method may be given.
 By default the minimal applicable value $\ell=2$ is used.
 
-\sifitem{Idrs Parameter}{Integer}
-The $s$ parameter of the IDR(s) method.
+\sifitem{Idrs Parameter}{Integer [4]}
+The $s$ parameter of the IDR(s) method; the minimum accepted value is 1.
+
+\sifitem{IDRS Smoothing}{Logical [False]}
+Enables the built-in smoothing of the IDR(s) iterates.
+
+\sifitem{Linear System Residual Check Interval}{Integer [-1]}
+Controls when the true residual is recomputed from the current iterate instead of using the
+recursively updated residual. With the default \texttt{-1} the true residual is recomputed only
+to confirm convergence; with \texttt{n>1} it is recomputed every $n$th iteration and at
+convergence; with \texttt{1} every iteration. For the Hutiter methods (\texttt{CG}, \texttt{CGS},
+\texttt{BiCGStab}, \texttt{BiCGStab2}, \texttt{TFQMR}) \texttt{0} behaves like \texttt{1}, i.e.\
+the true residual is used every iteration. For \texttt{GCR}, BiCGStab($\ell$) and
+\texttt{IDR(s)}, \texttt{0} selects the iterated estimate only. Whenever the true residual is
+recomputed to decide convergence and disagrees with the recursive estimate, the iteration
+continues from the true residual.
 
 \sifitem{Linear System CPG Restart}{Integer [0]}
 Used by the conjugate projected gradient (\texttt{cpg}) iteration of the FETI solver. If positive, each new search
 direction is orthogonalized against at most this many previous directions. With the default the standard CG
 recurrence is used.
 
-\sifitem{Linear System Convergence Tolerance}{Real [0.0]}
+\sifitem{Linear System Convergence Tolerance}{Real}
 This keyword is used to define a stopping criterion for the Krylov methods.
 The approximate solution is considered to be accurate enough if the iterate satisfies
 \begin{equation*}
 \frac{|| Ax - b ||}{||b||} \le \epsilon
 \end{equation*}
 where $\epsilon$ is the value of this keyword.
-See also {\tt MG Tolerance}.
+There is no default in the core linear solver: if the keyword is absent the tolerance is
+zero. Most standard solvers set a default in their own initialization (typically
+$10^{-6}$--$10^{-10}$), but a solver that does not do so must be given this keyword.
+The nonlinear/steady-state convergence tolerances are separate keywords.
+See also {\tt MG Convergence Tolerance}.
 
 \sifitem{Linear System Normwise Backward Error}{Logical [False]}
 Uses the normwise relative backward error $\|b-Ax\|_\infty/(\|A\|_\infty\|x\|_\infty+\|b\|_\infty)$
@@ -766,13 +1085,15 @@ row equilibration is used.
 Uses the componentwise relative backward error $\max_j |b-Ax|_j/(|A||x|+|b|)_j$ as the convergence measure.
 Takes precedence over the previous keyword. Not available for complex systems.
 
-\sifitem{Linear System Max Iterations}{Integer [0]}
+\sifitem{Linear System Max Iterations}{Integer}
 This keyword is used to define the maximum number of the iterations the Krylov methods
 are permitted to perform.
 If this limit is reached and the approximate solution does not satisfy the stopping criterion,
 ElmerSolver either continues the run using the current approximate solution as the solution
 of the system or aborts the run depending on the value of {\tt Linear System Abort Not Converged}
 keyword. See also {\tt MG Max Iterations} keyword.
+The core solver has no default and stops if the keyword is missing; the standard solvers add
+one in their initialization (commonly 500 or 1000, and 2000 for the Whitney AV solvers).
 
 \sifitem{Linear System Min Iterations}{Integer [0]}
 Minimum number of iterations before convergence may be declared. Honored by the real valued \texttt{GCR}
@@ -790,7 +1111,7 @@ the system (this may lead to troubles at later steps of computation).
 
 \sifitem{Linear System Residual Mode}{Logical}
 Usually the solvers of Elmer are written so that the linear system is solved for the full amplitude
-of the solution. However, often it is numerically to solve the residual equation where a change in the system
+of the solution. However, often it is numerically better to solve the residual equation where a change in the system
 of solved such that the residual would be minimized. This has the advantage that the linear system does not need to
 be solved as accurately. In practice we take the linear equation $Ax=b$ and make a change of variables such that
 $A\,dx=r$, where $r=b-Ax_0$ and $dx=x_1-x_0$. After solution of the modified equation we revert back to the original system
@@ -864,10 +1185,15 @@ one of the following alternatives:
 \item {\tt ILUn}\index{ILU, incomplete LU-decomposition}, where the literal {\tt n} may take values 0,1,...,9.
 \item {\tt ILUT}
 \item {\tt BILUn}: ILU($n$) of the block diagonal matrix, ignoring the coupling between the components of a vector field.
-\item {\tt Choleskyn}: incomplete Cholesky factorization, same as \texttt{ILUn} with \texttt{Linear System Symmetric ILU = True}.
+\item {\tt Choleskyn} and {\tt Icn} (also {\tt IC}): incomplete Cholesky factorization. These are
+aliases: the name is rewritten to \texttt{ILUn} and both \texttt{Linear System Symmetric = True}
+and \texttt{Linear System Symmetric ILU = True} are set. The aliases are case-insensitive; after
+{\tt ic} only digits or nothing may follow.
 \item {\tt Multigrid}
 \item {\tt Vanka}: Vanka type block preconditioner.
 \item {\tt Circuit}: for systems with circuit equations or other extra unknowns.
+\item {\tt auxiliary space solver} (or {\tt slave}): the auxiliary space preconditioner used by the
+coupled solvers.
 \item {\tt Direct}: a direct factorization of a related matrix, see Section~\ref{linearsystems:complex}.
 \end{itemize}
 See also the {\tt MG Preconditioning} keyword.
@@ -883,8 +1209,37 @@ the numerical tolerance for the ILUT preconditioner.
 If positive, the diagonal of the matrix is multiplied by $(1+f)$ before the incomplete factorization.
 This may make the ILU preconditioners more stable.
 
+\sifitem{Linear System ILU Split Factors}{Logical [True]}
+Store the incomplete LU factors in separate $L$ and $U$ arrays. This is the default for ILU($n$)
+and BILU($n$), in real and complex arithmetic, and makes the triangular solves read each factor
+contiguously. Setting it to \texttt{False} restores the combined row-wise layout. Incomplete Cholesky
+(IC/Cholesky) always uses its compact lower triangular layout and ignores this switch.
+
+\sifitem{Linear System ILU Single Precision}{Logical [False]}
+Keep a single precision copy of the factor values and use it in the triangular solves. The
+factorization itself is still computed in double precision; the single precision copy is made
+afterwards and the double precision factor values are released, while the pattern is kept for
+refactorizations. This cuts down memory traffic in the solves. For an actual single precision
+factorization use \texttt{smumps} or \texttt{cmumps} instead. Applies to ILU($n$), BILU($n$) and
+incomplete Cholesky, for real and complex systems. With single precision factors the MKL
+triangular solve path is bypassed.
+
+\sifitem{Linear System ILU Blocks}{Integer [1]}
+Split the real-valued ILU($n$) factorization into this many contiguous row blocks and drop the
+couplings between different blocks, so that the factors are block diagonal. When the matrix has
+dense $d\times d$ node blocks (see \texttt{Linear System Dense Dofs}) the block boundaries are
+aligned with them; the number of blocks is clamped to $1,\ldots,n/d$. The triangular solves of the
+blocks are independent and are run in parallel with OpenMP within a partition, i.e.\ this gives a
+block Jacobi factorization inside each partition. The complex and ILUT factorizations do not read
+this keyword.
+
 \sifitem{Linear System Symmetric ILU}{Logical [False]}
-Computes an incomplete Cholesky factorization instead of the incomplete LU factorization.
+Computes an incomplete Cholesky factorization instead of the incomplete LU factorization. For the
+ILU($n$) and \texttt{Circuit} preconditioners, if the system has extra degrees of freedom (e.g.\
+circuits or Lagrange multipliers) or a separate constraint matrix, the requested incomplete Cholesky
+is automatically replaced by incomplete LU, because the indefinite or nonsymmetric constrained system
+has no positive Cholesky pivots. The same decision is made on every call; an info message is printed
+once.
 
 \sifitem{Linear System Cholesky Retry}{Logical [False]}
 If a non-positive pivot appears in the incomplete Cholesky factorization, the factorization is restarted with the
@@ -924,7 +1279,23 @@ this value. The first nonlinear iteration is always refactorized.
 
 \sifitem{Linear System Preconditioning Refactorize Growth}{Real [2.0]}
 For the \texttt{Direct} preconditioner, a refactorization is forced if a solve with a reused factorization
-needed more than this factor times the iterations of the last solve with a fresh factorization.
+needed more than this factor times the iterations of the last solve with a fresh factorization
+(the comparison uses at least five fresh iterations).
+
+\sifitem{Linear System Preconditioning Regularization}{Real [0.0]}
+For the \texttt{Direct} preconditioner, regularizes the diagonal of the factorized matrix only;
+the Krylov method still solves the unshifted system. Let the keyword value be $r$. For a real
+matrix the diagonal entry is multiplied by $1+r$ (i.e.\ $r\,a_{ii}$ is added). For a (re,im)
+block with complex-linear part $x+iy$, the branch threshold is the machine epsilon of $x$:
+if $|y| \le \varepsilon_{\mathrm{mach}}(x)|x|$ the shift is $r|x|$, otherwise it is
+$r\min(|x|,|y|)$, and it is added with the sign of $x$ to both diagonal entries of the block.
+This keeps the factorization of a singular, e.g.\ ungauged, system usable. For single precision
+factorizations (\texttt{smumps}, \texttt{cmumps}) $r$ must be well above the single precision
+machine epsilon.
+
+\sifitem{Linear System Refactorize First}{Logical [False]}
+For the \texttt{auxiliary space solver} (slave) preconditioner, forces a new factorization on the
+first call by setting \texttt{Linear System Refactorize = True}.
 
 \sifitem{Linear System Preconditioning Damp Coefficient}{Real}
 Used by the Helmholtz type solvers (\texttt{HelmholtzSolve}, \texttt{VectorHelmholtz}, \texttt{VectorHelmholtzNodal}).
@@ -980,6 +1351,43 @@ its other keywords.
 \sifitem{Linear System Namespace Number}{Integer [0]}
 If positive, the keywords with the prefix \texttt{linsys<n>:} override the plain linear system keywords.
 Used also by the trialing.
+\sifend
+
+\subsection*{Parallel block preconditioning}
+
+In parallel runs the iterative solver applies the preconditioner partitionwise to the rows
+owned by each partition (block Jacobi); for ILU the local factor is built from the partition's
+own matrix. The following keywords tune this partitionwise preconditioner; they are read by the
+parallel iterative solver.
+
+\sifbegin
+\sifitem{Linear System Block Jacobi Steps}{Integer [1]}
+Number of local preconditioner applications per outer iteration.
+
+\sifitem{Linear System Schwarz}{String [none]}
+Use a Schwarz variant instead of plain block Jacobi: {\tt restricted} (or {\tt ras}) or
+{\tt additive} (or {\tt asm}).
+
+\sifitem{Linear System Coarse Correction}{String [none]}
+Add a coarse-space correction to the partitionwise preconditioner. The value is
+{\tt additive} or {\tt deflated} (also {\tt adef2}). The literal value {\tt none} (or
+omitting the keyword) disables the correction; any other value is a fatal input error.
+The coarse space is built from the nodal numbering when it is available
+(\texttt{InvPerm}); \texttt{Solver \% Mesh} is used only for the rigid-body modes.
+
+\sifitem{Linear System Coarse Components}{Integer}
+Number of components in the coarse space: the number of DOFs (one coarse unknown per
+component) or 1 (one for all components). The default is the number of DOFs of the
+variable.
+
+\sifitem{Linear System Coarse Rigid Body Modes}{Logical [False]}
+Add the rigid body modes (1 rotation in 2D, 3 rotations in 3D) to the coarse space.
+Requires one coarse unknown per component, at least as many components as the mesh
+dimension, and a solver mesh.
+
+\sifitem{Linear System Halve Interface Exchange}{Logical [True]}
+For complex systems, halve the amount of interface data exchanged by exploiting the
+conjugate symmetry of the 2$\times$2 blocks.
 \sifend
 
 \subsection*{Complex valued systems}
@@ -1073,8 +1481,10 @@ May have the suffix \texttt{i}. Does not need \texttt{Linear System Multiply}.
 Removes explicitly stored zero entries from the matrix before the linear solve.
 
 \sifitem{Linear System Set Average Solution}{Logical [False]}
-After each linear solve, shifts the solution by a constant so that its mean value equals \texttt{Average Solution Value}
-(default 0). Useful for floating systems. Serial runs only.
+After each nonlinear iteration (in a steady-state solve this is {\tt Nonlinear System Set Average Solution}),
+shifts the solution by a constant so that its mean value equals \texttt{Average Solution Value}
+(default 0). If \texttt{Average Solution Weight Variable} gives a field name, the weighted mean is
+used instead. Useful for floating systems. Serial runs only; the solver stops in parallel if active.
 \sifend
 
 \subsection*{Saving and timing}
@@ -1135,145 +1545,296 @@ and \texttt{res: cum linsys real time <var>}.
 
 \subsection*{Multigrid methods}
 
-
-
-The keywords beginning with {\tt MG} are activated only if either 
-the {\tt Linear System Solver} or {\tt Linear System Preconditioning} keyword has 
-the value {\tt Multigrid}. If a multigrid method is used as the linear system solver,
-some keywords starting with {\tt MG} may be replaced by 
-corresponding keywords starting with phrase {\tt Linear System}.
-It should be noted that in the case of a multigrid solver there are some limitations to
-what values the keywords starting with the phrase {\tt Linear System} may take,
-see below.
-
+The keywords beginning with {\tt MG} are activated when either
+{\tt Linear System Solver} or {\tt Linear System Preconditioning} has the value
+{\tt Multigrid}. When multigrid is the linear system solver, some {\tt MG} keywords
+may be replaced by the corresponding {\tt Linear System} keywords; the precedence is
+given below. The default multigrid method is geometric.
 
 \sifbegin
-\sifitem{MG Levels}{Integer [1]}
-This keyword is used to define the number of levels for the multigrid method.
+\sifitem{MG Method}{String [geometric]}
+Selects the multigrid variant: {\tt geometric}, {\tt algebraic}, {\tt cluster} or
+{\tt p}. As a shorthand, {\tt MG Algebraic = True}, {\tt MG Cluster = True} and
+{\tt MG PElement = True} select algebraic, cluster and p-multigrid, respectively.
+
+\sifitem{MG Levels}{Integer}
+Number of multigrid levels (also accepted as {\tt Multigrid Levels}). For geometric
+multigrid it must be given; for algebraic multigrid the default is 10.
 
 \sifitem{MG Equal Split}{Logical [False]}
-A hierarchy of meshes utilized by the multigrid method may be generated automatically 
-by setting the value of this keyword to be {\tt True}. The coarsest mesh must 
+A hierarchy of meshes utilized by the multigrid method may be generated automatically
+by setting the value of this keyword to be {\tt True}. The coarsest mesh must
 be supplied by the user and is declared in the usual way in the Header section of
-the solver input file. The other meshes are obtained using an equal division of 
+the solver input file. The other meshes are obtained using an equal division of
 the coarse mesh. The solution of the problem will be sought for the finest mesh.
 
 \sifitem{MG Mesh Name}{File}
 A hierarchy of meshes utilized by the multigrid method may be supplied by the user.
 A base name of the mesh directories is declared using this keyword.
 The names of mesh directories must be composed of the base name appended with a level number
-such that if the base name is {\tt mgridmesh}, the mesh directories should have names 
-{\tt mgridmesh1}, {\tt mgridmesh2}, etc. The meshes are numbered starting from 
-the coarsest mesh. In addition, the finest mesh must be 
+such that if the base name is {\tt mgridmesh}, the mesh directories should have names
+{\tt mgridmesh1}, {\tt mgridmesh2}, etc. The meshes are numbered starting from
+the coarsest mesh. In addition, the finest mesh must be
 declared in the Header section of the solver input file. It should be noted that
-the {\tt MG Equal Split keyword} must be set to be {\tt False} to enable the use of 
-user-supplied meshes. 
+the {\tt MG Equal Split} keyword must be set to be {\tt False} to enable the use of
+user-supplied meshes.
 
-\sifitem{MG Max Iterations}{Integer [0]}
-If a multigrid method is used as a preconditioner for the Krylov methods, the value of 
-this keyword defines the maximum number of iterations the multigrid method is 
-allowed to perform to solve the preconditioning equation (\ref{PreconditioningStep}). 
-Usually one or two iterations are sufficient.
-If a multigrid method is the linear system solver, the use of this keyword is 
-similar to that of the {\tt Linear System Max Iterations} keyword.
+\sifitem{MG Max Iterations}{Integer}
+If a multigrid method is used as a preconditioner for the Krylov methods, the value of
+this keyword defines the maximum number of iterations the multigrid method is
+allowed to perform to solve the preconditioning equation (\ref{PreconditioningStep}).
+Usually one or two iterations are sufficient. If a multigrid method is the linear
+system solver, the default is the value of {\tt Linear System Max Iterations}; if it
+is used as a preconditioner the default is one iteration.
 
-\sifitem{MG Convergence Tolerance}{Real [0.0]}
-If a multigrid method is used as a preconditioner for the Krylov methods, 
+\sifitem{MG Convergence Tolerance}{Real}
+If a multigrid method is used as a preconditioner for the Krylov methods,
 this keyword defines the solution accuracy for the
-preconditioning equation (\ref{PreconditioningStep}). 
-This keyword is not usually needed if the {\tt MG Max Iterations} 
-keyword has a small value. If a multigrid method is the linear system solver, 
-the use of this keyword is similar to that of 
-the {\tt Linear System Convergence Tolerance} keyword.
+preconditioning equation (\ref{PreconditioningStep}).
+This keyword is not usually needed if the {\tt MG Max Iterations}
+keyword has a small value. If a multigrid method is the linear system solver,
+the use of this keyword is similar to that of
+the {\tt Linear System Convergence Tolerance} keyword. If it is not given, the value of
+{\tt Linear System Convergence Tolerance} is used.
+
+\sifitem{MG Level Max Iterations}{Integer [1]}
+Maximum number of iterations on each level below the finest one, when multigrid is used
+as a preconditioner. The default is one.
+
+\sifitem{MG Level Convergence Tolerance}{Real}
+Convergence tolerance on each level below the finest one. If not given, an effectively
+infinite tolerance is used, so that only the iteration count matters.
+
+\sifitem{MG Sweeps}{Integer array [1]}
+Number of sweeps per level. The value for a level is taken from the corresponding entry
+of the array; if the array has fewer entries than levels, its last entry is used for the
+remaining levels.
 
 \sifitem{MG Smoother}{String}
-This keyword defines the algorithm for pre- and  
-post-smoothing. It may take one of the following values:
+This keyword defines the algorithm for pre- and post-smoothing. The available smoothers are
 \begin{itemize}
-\item {\tt Jacobi}
-\item {\tt CG}
-\item {\tt BiCGStab}
+\item {\tt jacobi}, {\tt sgs}, {\tt gs}, {\tt bgs}, {\tt bsgs}, {\tt wjacobi}, {\tt wgs}, {\tt wsgs}
+\item {\tt isgs}, {\tt icsgs}, {\tt csgs}, {\tt cjacobi}, {\tt psgs}, {\tt direct1d}
+\item {\tt jacobi+isgs}, {\tt l1jacobi}, {\tt l1jacobi+isgs}, {\tt el1jacobi+isgs}, {\tt cjacobi+isgs}
+\item {\tt cg}, {\tt ccg}, {\tt bicgstab}, {\tt uzawa}, {\tt vanka}
+\item {\tt masked jacobi}, {\tt masked sgs}
 \end{itemize}
-If the linear system solver is a multigrid method,
-the {\tt Linear System Iterative Method} keyword may be used instead of this keyword, 
-but only the three algorithms mentioned here can be applied.
+The {\tt masked jacobi} and {\tt masked sgs} variants require {\tt Linear System Skip Mask}.
+If neither this keyword nor {\tt Linear System Iterative Method} is given, the default is
+{\tt sgs} for a scalar equation and {\tt bsgs} for a vector equation. The smoothers
+{\tt direct1d} and {\tt psgs} require a clustering (CF) structure. In parallel the internal
+smoothers {\tt isgs}, {\tt icsgs} and {\tt csgs} do not exchange the interface rows; use the
+composite forms such as {\tt cjacobi+isgs} for complex systems.
 
-\sifitem{MG Pre Smoothing Iterations}{Integer [0]}
-This keyword defines the number of pre-smoothing iterations.
+\sifitem{MG Smoother Relaxation Factor}{Real array [1.0]}
+Relaxation factor of the weighted smoothers ({\tt wjacobi}, {\tt wgs}, {\tt wsgs},
+{\tt csgs}, {\tt cjacobi}) per level. A single value applies to all levels.
 
-\sifitem{MG Post Smoothing Iterations}{Integer [0]}
-This keyword defines the number of post-smoothing iterations.
+\sifitem{MG Smoother Reduction TOL}{Real}
+Tolerance used by the smoother when checking the reduction of the residual.
+
+\sifitem{MG Pre Smoothing Iterations}{Integer array [1]}
+This keyword defines the number of pre-smoothing iterations, one value per level.
+
+\sifitem{MG Post Smoothing Iterations}{Integer array [1]}
+This keyword defines the number of post-smoothing iterations, one value per level.
+
+\sifitem{MG Lowest Smoothing Iterations}{Integer [0]}
+Number of smoothing iterations at the lowest level before the coarse solve.
+
+\sifitem{MG Lowest Smoother}{String}
+Smoother used at the lowest level. If not given, {\tt MG Smoother} is used.
+
+\sifitem{MG Lowest Linear Solver}{String}
+Solver used on the lowest level of geometric, cluster and p-multigrid: {\tt direct},
+{\tt iterative}, {\tt smoother} (using \texttt{MG Lowest Smoother}) or {\tt none}. If not
+given, the default is {\tt direct} in serial and {\tt iterative} in parallel. The
+p-multigrid path also accepts {\tt block} and, in serial, {\tt hypre}. Algebraic multigrid
+does not read this keyword; in serial it chooses between a direct and an iterative solve with
+\texttt{MG Lowest Linear Solver Iterative}, and in parallel it always uses the iterative solver.
+
+\sifitem{MG Lowest Linear Solver Iterative}{Logical [False]}
+Use an iterative solver on the lowest level instead of a direct one.
+
+\sifitem{MG Lowest Linear Solver Unsolve}{Logical [False]}
+Do not solve the lowest level at all, leaving the correction zero.
+
+\sifitem{MG Lowest Linear Solver Limit}{Integer [20]}
+The recursive multilevel routine is terminated and the lowest-level solver is used when the
+number of unknowns falls below this limit.
 
 \sifitem{MG Preconditioning}{String}
 This keyword declares the preconditioner for the algorithm which is used in
-smoothing iterations. It may take one of the following values:
-\begin{itemize}
-\item {\tt None}
-\item {\tt ILUn}, where the literal {\tt n} may take values 0,1,...,9.
-\item {\tt ILUT}
-\end{itemize}
-Note that this keyword is not related to using multigrid method as a preconditioner. 
-It is also noted that preconditioning the smoothing algorithms 
-does not seem to work well if a multigrid method is used as a preconditioner for 
+smoothing iterations. The supported values are {\tt None}, {\tt ILUn} (with
+$n=0,\ldots,9$) and {\tt ILUT}. If not given, the value of
+{\tt Linear System Preconditioning} is used when that is an ILU or ILUT method.
+Note that this keyword is not related to using multigrid as a preconditioner.
+It is also noted that preconditioning the smoothing algorithms
+does not seem to work well if a multigrid method is used as a preconditioner for
 Krylov methods.
 
-\sifitem{MG ILUT Tolerance}{Real [0.0]}
-This keyword defines the numerical tolerance for the ILUT preconditioner 
-in connection with smoothing iterations.
-
+\sifitem{MG ILUT Tolerance}{Real}
+This keyword defines the numerical tolerance for the ILUT preconditioner
+in connection with smoothing iterations. If not given, the value of
+{\tt Linear System ILUT Tolerance} is used.
 \sifend
 
 The keywords for the algebraic multigrid solver are in a large part the same as
-for the geometric multigrid. There are however some keywords that are related only to AMG.
+for the geometric multigrid. The default coarsening uses the classical Ruge-St\"uben
+algorithm. The following keywords are specific to it.
+
 \sifbegin
-\sifitem{MG Lowest Linear Solver Limit}{Integer}
-This value gives a lower limit for the set of coarse nodes after which
-the recursive multilevel routine is terminated. A proper value 
-might be around 100.
-\sifitem{MG Recompute Projector}{Logical}
-This flag may be used to enforce recomputation of the projector 
+\sifitem{MG Strong Connection Limit}{Real [0.06]}
+The coefficient $c_{-}$ in the coarsening scheme for the classical algebraic multigrid.
+For the pseudo-geometric variant ({\tt MG Pseudo Geometric = True}) the default is 0.25.
+Negative connections are the ones normally used for interpolation.
+
+\sifitem{MG Positive Connection Allow}{Logical [False]}
+Also take positive strong connections into account in the coarsening.
+
+\sifitem{MG Positive Connection Limit}{Real [1.0]}
+The coefficient $c_{+}$ for positive strong connections.
+
+\sifitem{MG Positive Connection Eliminate}{Logical [False]}
+After the coarse nodes have been chosen, remove the positive strong connections from the
+bond list.
+
+\sifitem{MG Strong Connection Maximum}{Integer [0]}
+Maximum number of strong connections kept for a node. Zero means no limit.
+
+\sifitem{MG Strong Connection Minimum}{Integer [0]}
+If a node has fewer strong connections than this, add the strongest available connections
+until the number is reached.
+
+\sifitem{MG Projection Limit}{Real [0.6]}
+The coefficient $c_w$ in the truncation of the small interpolation weights. The default is
+0.6 for the standard real interpolation and 0.5 for the distance and complex variants.
+
+\sifitem{MG Projection Lumping}{Logical [False]}
+Lump the interpolation weights to the diagonal instead of keeping the full interpolation
+pattern.
+
+\sifitem{MG Direct Interpolate}{Logical [False]}
+Chooses between direct and standard interpolation. The default is {\tt False}, i.e.\ standard
+interpolation.
+
+\sifitem{MG Direct Interpolate Limit}{Integer}
+Nodes with at most this many coarse connections use direct interpolation. If not given, the
+value is 0 when {\tt MG Direct Interpolate = True} (direct interpolation everywhere) and
+unbounded otherwise (standard interpolation everywhere).
+
+\sifitem{MG Coarsening Mode}{Integer [3]}
+Selects the coarsening variant; accepted values are 0, 1, 2 and 3.
+
+\sifitem{MG Boundary Priority}{Integer [1]}
+Controls the priority of boundary nodes in the coarsening. Zero disables the priority.
+
+\sifitem{MG Geometric Power}{Real [1.0]}
+Exponent used in the pseudo-geometric strong-connection measure.
+
+\sifitem{MG Pseudo Geometric}{Logical [False]}
+Use a geometric distance based coarsening and interpolation instead of the algebraic one.
+
+\sifitem{MG Compatible Relax Init}{Logical [False]}
+Initialize the coarse/fine split with compatible relaxation.
+
+\sifitem{MG Compatible Relax Rounds}{Integer}
+Number of compatible relaxation rounds.
+
+\sifitem{MG Compatible Relax Limit}{Real}
+Stopping limit of the compatible relaxation.
+
+\sifitem{MG Compatible Relax Merit}{Logical [False]}
+Use the compatible relaxation merit function to add coarse nodes.
+
+\sifitem{MG Determining Component}{Integer [1]}
+For a vector-valued problem, the component whose connections determine the coarsening.
+Must be between 1 and the number of components.
+
+\sifitem{MG Normalize RHS}{Logical [False]}
+Normalize the right-hand side at each level.
+
+\sifitem{MG Recompute Projector}{Logical [False]}
+This flag may be used to enforce recomputation of the projector
 each time the algebraic multigrid solver is called. The default is
-\texttt{False} as usually the same projector is appropriate for all
+{\tt False} as usually the same projector is appropriate for all
 computations.
-\sifitem{MG Eliminate Dirichlet}{Logical}
+
+\sifitem{MG Eliminate Dirichlet}{Logical [True]}
 At the highest level the fixed nodes may all be set
 to be coarse since their value is not affected by the lower levels.
-The default is \texttt{True}
-\sifitem{MG Eliminate Dirichlet Limit}{Real}
+The default is {\tt True} at the finest level; on the coarser levels elimination is
+switched off.
+
+\sifitem{MG Eliminate Dirichlet Limit}{Real [1.0e-8]}
 Gives the maximum fraction of non-diagonal entries for a Dirichlet node.
-\sifitem{MG Smoother}{String}
-In addition to the selection for the GMG option \texttt{sor} (symmetric over relaxation)
-is possible. 
-\sifitem{MG SOR Relax}{String}
-The relaxation factor for the SOR method. The default is 1.
-\sifitem{MG Strong Connection Limit}{Real} 
-The coefficient $c_{-}$ in the coarsening scheme. Default is 0.25.
-\sifitem{MG Positive Connection Limit}{Real} 
-The coefficient $c_{+}$ in the coarsening scheme. Default is 1.0.
-\sifitem{MG Projection Limit}{Real}
-The coefficient $c_w$ in the truncation of the small weights. The default is 0.1.
-\sifitem{MG Direct Interpolate}{Logical}
-Chooses between direct and standard interpolation. The default is \texttt{False}.
-\sifitem{MG Direct Interpolate Limit}{Integer}
-The standard interpolation may also be applied to nodes with 
-only a small number of coarse connection. This gives the smallest number
-of nodes for which direct interpolation is used.
+
+\sifitem{MG Project Matrix}{Logical [True]}
+Project the matrix to the coarse levels explicitly instead of using the matrix-free
+projection. Geometric multigrid only.
+
+\sifitem{MG Complex Matrix}{Logical}
+Treat the matrix as complex in the coarsening and interpolation. Defaults to true for a
+complex matrix.
+
+\sifitem{MG Projector Matrix Save}{Logical [False]}
+Save each projector matrix as \texttt{P<level>.dat}.
+
+\sifitem{MG Projected Matrix Save}{Logical [False]}
+Save each projected coarse matrix.
+
+\sifitem{MG Coarse Level Save}{Logical [False]}
+Save the coarse-level matrices and projectors for inspection.
+
+\sifitem{MG Coarse Nodes Save Limit}{Integer}
+Limit for the number of coarse nodes written by the save options.
+
+\sifitem{MG Info Node}{Integer}
+Node for which the coarsening and interpolation data are printed.
 \sifend
 
 Finally, there are also some keywords related only to the clustering multigrid.
 \sifbegin
-  \sifitem{MG Cluster Size}{Integer}
-   The desired choice of the cluster. Possible choices are 2,3,4,5,\ldots and zero which
-  corresponds to the maximum cluster.
-  \sifitem{MG Cluster Alpha}{Real}
-   In the clustering algorithm the coarse level matrix is not optimal for getting 
-   the correct convergence. Tuning this value between 1 and 2 may give better performance.
-  \sifitem{MG Strong Connection Limit}{Real}
-  This is used similarly as in the AMG method except it is related to positive and negative
-  connections alike.
-  \sifitem{MG Strong Connection Minimum}{Integer}
-  If the number of strong connections with the given limit is smaller than this number
-  then increase the set of strong connection if available connections exist.
+\sifitem{MG Cluster Size}{Integer}
+The desired choice of the cluster. Possible choices are 2,3,4,5,\ldots\ and zero which
+corresponds to the maximum cluster. This or {\tt MG Cluster Divisions} must be given
+for the cluster multigrid.
+
+\sifitem{MG Cluster Divisions}{Integer array}
+Number of divisions in each coordinate direction. Takes precedence over
+{\tt MG Cluster Size}.
+
+\sifitem{MG Cluster Priority}{Integer}
+Priority of cluster points in the clustering. The default is
+$\min(1,\texttt{MG Boundary Priority}+1)$.
+
+\sifitem{MG Connection Priority}{Integer [1]}
+Priority of connections in the clustering.
+
+\sifitem{MG Cluster Orphans}{Logical [True]}
+Allow orphan nodes to be clustered.
+
+\sifitem{MG Cluster Orphans Best}{Logical [False]}
+Choose the best cluster for an orphan node.
+
+\sifitem{MG Cluster Grow}{Logical [False]}
+Grow the clusters after the initial assignment.
+
+\sifitem{MG Cluster Alpha}{Real array}
+In the clustering algorithm the coarse level matrix is not optimal for getting
+the correct convergence. Tuning this value between 1 and 2 may give better performance.
+The values are divided out from the coarse matrix, one value per level.
+
+\sifitem{MG Cluster Save}{Logical [False]}
+Save the clustering data.
+
+\sifitem{MG Cluster Save Modulo}{Integer [0]}
+Modulus applied to the cluster index before it is written to the clustering variable
+used for visualisation: the written value is \texttt{MODULO(cluster index, n)}. The
+default value 0 writes the raw cluster index.
+
+\sifitem{MG Matrix Enforce Zero Rowsum}{Logical [False]}
+Enforce a zero row sum in the coarse-level matrices created by the cluster multigrid.
 \sifend
 
 \begin{versiona}
