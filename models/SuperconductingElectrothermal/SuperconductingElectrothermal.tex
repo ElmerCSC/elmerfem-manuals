@@ -1,0 +1,177 @@
+\Chapter{Superconducting Electrothermal Solver}\label{chap:scelectrothermal}
+
+\modinfo{Module name}{\Idx{SuperconductingElectrothermal}}
+\modinfo{Module subroutines}{\Idx{SuperconductingElectrothermalSolver}}
+\begin{versiona}
+\modinfo{Module authors}{Niko Savola}
+\modinfo{Document authors}{Niko Savola}
+\end{versiona}
+
+\section{Introduction}
+
+Superconducting nanowire devices such as single-photon detectors,
+nanowire cryotrons, thermal switches and quench-protection structures
+operate near the superconducting transition. A local temperature rise
+reduces the superconducting conductivity, increases Joule heating and
+can grow a normal domain or switch the device into a resistive state.
+The steady and transient response therefore depends on the coupled
+electric potential and temperature fields.
+
+The \texttt{SuperconductingElectrothermal} solver solves the current
+continuity equation and the heat equation together with a smooth
+normal fraction. It is intended for one- and two-dimensional thin-film
+and nanowire models where a local hotspot, substrate cooling, current
+crowding or a thermal transient is of interest. The diffuse transition
+is the regularized hotspot model used for superconducting nanowires,
+see \cite{Kerman2009,Nguyen2025}.
+
+\section{Theory}
+
+The electric potential $V$ and temperature $T$ satisfy
+\begin{align}
+  \nabla\cdot\big(\sigma(T)\nabla V\big) &= 0, \\
+  \rho c_p \frac{\partial T}{\partial t}
+  - \nabla\cdot\big(k\nabla T\big)
+  &= \sigma(T)|\nabla V|^2 + Q - h_v(T - T_b),
+\end{align}
+where $\sigma$ is the electric conductivity, $k$ the thermal
+conductivity, $\rho$ the density, $c_p$ the specific heat capacity,
+$Q$ a volumetric heat source, $h_v$ the substrate thermal conductance
+and $T_b$ the bath temperature. The normal fraction is
+\begin{equation}
+  f_n(T) = \frac{1}{2}\left(1 + \tanh\frac{T - T_c}{w}\right),
+\end{equation}
+where $T_c$ is the critical temperature and $w$ the numerical
+transition width. The normal and superconducting conductivities are
+combined as
+\begin{equation}
+  \sigma(T) = \sigma_n f_n(T) + \sigma_s\big(1 - f_n(T)\big).
+\end{equation}
+Setting $T_c$ is optional. Without it the solver uses the normal
+conductivity alone and behaves as a coupled current and heat
+conduction solver.
+
+The system is solved as a strongly coupled two-field problem with the
+interleaved variable \texttt{POT[Temperature:1 Potential:1]}. The
+Newton tangent includes the Joule coupling and the derivative of the
+normal fraction with respect to temperature. Material property
+derivatives are not included in the tangent, so constant material
+properties give the full Newton convergence of this version. The
+transition width $w$ must be small compared with the device length but
+not smaller than the local mesh spacing.
+
+In an axisymmetric coordinate system the integration measure includes
+the radial weight $\sqrt{x^2+y^2}$. The solver supports nodal Lagrange
+elements; locally condensed bubble elements are not supported.
+
+\subsection{Boundary Conditions}
+
+The solver uses the standard Elmer Dirichlet conditions for
+\texttt{Temperature} and \texttt{Potential}. The following boundary
+integrals are also available:
+\begin{itemize}
+\item \texttt{Heat Flux} specifies the normal heat flux.
+\item \texttt{Heat Transfer Coefficient} and \texttt{External Temperature}
+      specify convective or substrate cooling through
+      $k\nabla T\cdot\mathbf{n} + h(T - T_{\rm ext}) = 0$.
+\item \texttt{Electric Flux} specifies the normal current density.
+\end{itemize}
+
+\section{Keywords}
+
+\sifbegin
+\sifitemnt{Solver}{solver id}
+\sifbegin
+\sifitemnt{Equation}{String Electrothermal}
+\sifitem{Variable}{String POT[Temperature:1 Potential:1]}
+The variable has two components per node, temperature first and
+potential second.
+\sifitem{Procedure}{File "SuperconductingElectrothermal" "SuperconductingElectrothermalSolver"}
+\sifend
+\sifend
+
+\sifitemnt{Material}{material id}
+\sifbegin
+\sifitem{Thermal Conductivity}{Real}
+Thermal conductivity $k$. The keyword \texttt{Heat Conductivity} is
+accepted as a fallback.
+\sifitem{Heat Capacity}{Real}
+Specific heat capacity $c_p$.
+\sifitem{Density}{Real}
+Density $\rho$. The transient heat capacity is $\rho c_p$.
+\sifitem{Normal Electric Conductivity}{Real}
+Normal-state electric conductivity $\sigma_n$. The keyword
+\texttt{Electric Conductivity} is accepted as a fallback.
+\sifitem{Superconducting Electric Conductivity}{Real}
+Superconducting-state electric conductivity $\sigma_s$. It is required
+when \texttt{Critical Temperature} is given.
+\sifitem{Critical Temperature}{Real}
+Transition temperature $T_c$.
+\sifitem{Transition Width}{Real}
+Width $w$ of the smooth transition. It is required when
+\texttt{Critical Temperature} is given and must be positive.
+\sifitem{Substrate Thermal Conductance}{Real}
+Volumetric substrate conductance $h_v$. The value must be
+non-negative and defaults to zero.
+\sifitem{Bath Temperature}{Real}
+Bath temperature $T_b$. It is required when the substrate thermal
+conductance is positive and defaults to zero.
+\sifend
+
+\sifitemnt{Body Force}{body force id}
+\sifbegin
+\sifitem{Heat Source}{Real}
+Specific heat source per unit mass. The solver multiplies it by the
+density, following the convention of \texttt{HeatSolve}.
+\sifitem{Volumetric Heat Source}{Real}
+Volumetric heat source $Q$. It is used when \texttt{Heat Source} is
+not present.
+\sifend
+
+\sifitemnt{Boundary Condition}{boundary condition id}
+\sifbegin
+\sifitem{Temperature}{Real}
+Dirichlet condition for the temperature.
+\sifitem{Potential}{Real}
+Dirichlet condition for the electric potential.
+\sifitem{Heat Flux}{Real}
+Normal heat flux through the boundary.
+\sifitem{Heat Transfer Coefficient}{Real}
+Coefficient $h$ in the Robin cooling condition together with
+\texttt{External Temperature}.
+\sifitem{External Temperature}{Real}
+External temperature $T_{\rm ext}$ for the Robin condition. It
+defaults to zero.
+\sifitem{Electric Flux}{Real}
+Normal current density through the boundary.
+\sifend
+\sifend
+
+\section{Validation}
+
+The regression tests cover analytic normal-conductor, Robin and electric
+flux, transient heat-series, uniform-temperature transition and
+heat-source solutions, plus a spatially resolved transition case.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Case & Analytic reference & Reference norm \\
+\hline
+Ohmic heating & $V=x$, $T=\frac{1}{2}x(1-x)$ & 0.41427698 \\
+Robin and flux & $T=-x^2/2+\frac{6}{11}x$ & 0.41694902 \\
+Transient & heat-equation Fourier series at $t=0.01$ & 0.40931481 \\
+Uniform transition & uniform temperature root $T=1.1098415$ & 0.88508424 \\
+Heat source & $T=\frac{1}{2}x(1-x)$ & 0.06422937 \\
+\hline
+\end{tabular}
+\end{center}
+
+\section{Notes}
+
+The solver has not yet been validated against measured nanowire
+latching or afterpulsing data, and it does not include a lumped
+kinetic inductance or an external bias circuit. A spatially resolved
+hotspot model should be calibrated against the reduced hotspot data of
+\cite{Kerman2009} and the SPICE model of \cite{Nguyen2025} before it is
+used for quantitative device predictions.
