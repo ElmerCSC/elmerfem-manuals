@@ -269,18 +269,20 @@ coordinate system.
 \sifend
 
 \noindent
-The integer following the brace is separated from it by a space, as in
-\texttt{Q \{f\} 1}, \texttt{Q \{f\} 2} and \texttt{Q \{f\} 3}, and selects
-the global Cartesian component $g_j$. For a variable with several named
-components the brace is attached to the component name instead, for example
-\texttt{E re \{e\} 1} for the real part of a complex edge-element field.
-Omitting the integer, \texttt{Q \{f\}}, prescribes a scalar trace
-contribution; this is the natural form for homogeneous data (for example
-\texttt{Q \{f\} = Real 0.0}) and for elements with a single scalar
-normal-trace unknown, whereas nonhomogeneous vector data should be given
-componentwise.
-
-
+The normal trace $\tensor{g} \cdot \tensor m$
+may also be given directly by omitting the component integer. For example
+\texttt{U \{f\} = Real 0.0} can be used in the case of homogeneous data, whereas
+nonhomogeneous data $\tensor{g}$ should be given componentwise.
+For a variable with several named components, such as
+\ttbegin
+   Variable = U[U re:1 U im:1]
+\ttend
+defining a complex-valued field,
+the brace construct is attached to the component name instead. For example, one may write
+\ttbegin
+   U re \{e\} 1 = ...
+\ttend
+to constrain the real part of the field. 
 
 
 \subsection{Examples}
@@ -594,7 +596,7 @@ are computed as
 
 This option gives a short construct for specifying a homogeneous Dirichlet constraint in connection with the edges, as
 in this case the suitable value $\hat g_{\tau}=0$ does not depend on the orientation of $\tensor{\tau}$.
-However, this keyword should not be used if a nonhomogeneous Dirichlet constraint is needed or if 
+However, this keyword should not be used if a nonhomogeneous Dirichlet constraint is needed or if
 additional degrees of freedom associated with the element faces are present (that is,
 this feature should not be used for elements of the second degree or elements from the optimal family).
 Instead one should then use the generic construct to specify the vector $\tensor{g}$.
@@ -602,37 +604,47 @@ Instead one should then use the generic construct to specify the vector $\tensor
 \sifend
 
 \noindent
-The integer following the brace is separated from it by a space, as in
-\texttt{U \{e\} 1}, and for a variable with several named components the brace
-follows the component name, for example \texttt{E re \{e\} 1}. The scalar
-option \texttt{U \{e\}} applies to a variable with a single component (or to
-a single named component such as \texttt{E re \{e\}}).
+For a variable with several named components the brace construct
+follows the component name. In the case of
+\ttbegin
+   Variable = E[E re:1 E im:1]
+\ttend
+one may constrain the first component of the field by giving for example
+\ttbegin
+   E re \{e\} 1 = ...
+\ttend
+or
+\ttbegin
+   E re \{e\} = Real 0.0
+\ttend
 
 \subsection{Selecting the element family}
 
 The actual element family and polynomial degree are selected with logical
-keywords in the Solver section. \texttt{Second Kind Basis = Logical True}
-selects the second family (N\'ed\'elec's second kind for curl-conforming
+keywords in the Solver section. The command 
+\texttt{Second Kind Basis = True}
+selects the second family (N\'ed\'elec's second family for curl-conforming
 elements, the Brezzi--Douglas--Marini family for div-conforming elements).
-\texttt{Quadratic Approximation = Logical True} selects the second-order
-version of the selected family. \texttt{Use Piola Transform = Logical True}
-selects the Piola-transformed implementation; several solvers require it for
-two-dimensional models. \texttt{Quadratic Approximation} and
-\texttt{Second Kind Basis} also enable the Piola transform internally if
-\texttt{Use Piola Transform} has not been given. These keywords are
+\texttt{Quadratic Approximation = True} selects the second-order
+version of the selected family. The command \texttt{Use Piola Transform = True}
+is necessary to select the family of optimal accuracy, while the value
+\texttt{False} leads to using the old implementation of edge finite elements
+which has not been covered in this documentation (note that some solvers
+may require the newer implementation). The options
+\texttt{Quadratic Approximation} and \texttt{Second Kind Basis}
+also require that the Piola transform is employed, so in these cases
+\texttt{Use Piola Transform = True} follows automatically.
+The support of these keywords is
 solver-specific, so check the documentation of the solver in question.
+It should be noted that the second family is not yet available for all shapes or
+orders (prisms, pyramids and bricks have not been implemented).
 
-The background mesh may be of lowest or quadratic order:
-\texttt{EdgeElementInfo} uses the quadratic nodal basis when the background
-element has additional nodes (for example a 306 triangle or 510 tetrahedron)
-and the linear basis for a 303/504 element; the lowest-order second-kind quad
-likewise accepts linear 404 as well as 408/409 background elements. The second
-family is not available for all shapes or orders, however: in
-\texttt{EdgeElementInfo} it is restricted to lines, triangles,
-quadrilaterals and tetrahedra (other shapes, including pyramids and bricks,
-stop with a fatal error), second- and third-order elements of the second kind
-on quadrilaterals are rejected, and the cubic second-kind tetrahedron is not
-available.
+The background mesh may be of lowest or quadratic order.
+The nodal basis functions which are returned together with the vector basis functions
+(by the function \texttt{EdgeElementInfo}) correspond to the background mesh.
+%second- and third-order elements of the second kind
+%on quadrilaterals are rejected, and the cubic second-kind tetrahedron is not
+%available.
 
 
 
