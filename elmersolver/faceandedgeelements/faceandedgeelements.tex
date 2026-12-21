@@ -268,7 +268,21 @@ coordinate system.
 
 \sifend
 
-
+\noindent
+The normal trace $\tensor{g} \cdot \tensor m$
+may also be given directly by omitting the component integer. For example
+\texttt{U \{f\} = Real 0.0} can be used in the case of homogeneous data, whereas
+nonhomogeneous data $\tensor{g}$ should be given componentwise.
+For a variable with several named components, such as
+\ttbegin
+   Variable = U[U re:1 U im:1]
+\ttend
+defining a complex-valued field,
+the brace construct is attached to the component name instead. For example, one may write
+\ttbegin
+   U re \{e\} 1 = ...
+\ttend
+to constrain the real part of the field. 
 
 
 \subsection{Examples}
@@ -279,12 +293,15 @@ can be written as a mixed problem such that the problem consists of finding simu
 $\tensor{q} = \grad u$ in $\tensorspace{H}(\mathrm{div},\Omega)$. For examples of using this mixed formulation 
 see the files in the directories
 \begin{itemize}
-\item {\tt ../trunk/fem/tests/MixedPoisson2D}
-\item {\tt ../trunk/fem/tests/MixedPoisson3D}
-\item {\tt ../trunk/fem/tests/RaviartThomas2D}
-\item {\tt ../trunk/fem/tests/BDM2D}
-\item {\tt ../trunk/fem/tests/RaviartThomas3D}
-\item {\tt ../trunk/fem/tests/BDM3D}
+\item {\tt fem/tests/MixedPoisson2D}
+\item {\tt fem/tests/MixedPoisson3D}
+\item {\tt fem/tests/MixedPoisson3D\_Brick}
+\item {\tt fem/tests/RaviartThomas2D}
+\item {\tt fem/tests/BDM2D}
+\item {\tt fem/tests/RaviartThomas3D}
+\item {\tt fem/tests/BDM3D}
+\item {\tt fem/tests/FaceElement2D\_BCs}
+\item {\tt fem/tests/FaceElement3D\_BCs}
 \end{itemize}
 contained in the source code repository of Elmer.
 
@@ -585,6 +602,49 @@ this feature should not be used for elements of the second degree or elements fr
 Instead one should then use the generic construct to specify the vector $\tensor{g}$.
 
 \sifend
+
+\noindent
+For a variable with several named components the brace construct
+follows the component name. In the case of
+\ttbegin
+   Variable = E[E re:1 E im:1]
+\ttend
+one may constrain the first component of the field by giving for example
+\ttbegin
+   E re \{e\} 1 = ...
+\ttend
+or
+\ttbegin
+   E re \{e\} = Real 0.0
+\ttend
+
+\subsection{Selecting the element family}
+
+The actual element family and polynomial degree are selected with logical
+keywords in the Solver section. The command 
+\texttt{Second Kind Basis = True}
+selects the second family (N\'ed\'elec's second family for curl-conforming
+elements, the Brezzi--Douglas--Marini family for div-conforming elements).
+\texttt{Quadratic Approximation = True} selects the second-order
+version of the selected family. The command \texttt{Use Piola Transform = True}
+is necessary to select the family of optimal accuracy, while the value
+\texttt{False} leads to using the old implementation of edge finite elements
+which has not been covered in this documentation (note that some solvers
+may require the newer implementation). The options
+\texttt{Quadratic Approximation} and \texttt{Second Kind Basis}
+also require that the Piola transform is employed, so in these cases
+\texttt{Use Piola Transform = True} follows automatically.
+The support of these keywords is
+solver-specific, so check the documentation of the solver in question.
+It should be noted that the second family is not yet available for all shapes or
+orders (prisms, pyramids and bricks have not been implemented).
+
+The background mesh may be of lowest or quadratic order.
+The nodal basis functions which are returned together with the vector basis functions
+(by the function \texttt{EdgeElementInfo}) correspond to the background mesh.
+%second- and third-order elements of the second kind
+%on quadrilaterals are rejected, and the cubic second-kind tetrahedron is not
+%available.
 
 
 
