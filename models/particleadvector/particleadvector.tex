@@ -12,181 +12,383 @@
 \section{Introduction}
 
 This solver utilizes the particle tracker features of Elmer to advect scalar fields
-diffusion-free on the mesh. For each node of the field one particle is sent 
+diffusion-free on the mesh. For each node of the field one particle is sent
 backwards in time and the field value is restored from the location where the particle
-is found. 
+is found.
 
-For more details on the particle tracking look at the other modules utilizing the 
-same features in a more generic way.
-
+\texttt{ParticleAdvector} uses the same particle tracking machinery as
+\texttt{ParticleDynamics}: initialization, time-step control, particle location,
+path integrals and common boundary actions are read by the shared
+\texttt{ParticleUtils} routines.  Those shared options are documented in
+Section~\ref{sec:particle:shared} of the Particle Dynamics chapter.  This
+chapter describes the advection-specific model and keywords.
 
 \section{Theory}
 
-In particle advection we assume that the fields are transported diffusion-free 
-carried by a velocity field $\vec{v}$. 
-The particle are initialized at the nodes
-of the mesh. Thereafter each particle is followed $-\delta t$ in time i.e. the following 
-integral is evaluated 
+In particle advection we assume that the fields are transported diffusion-free
+carried by a velocity field $\vec{v}$.
+The particles are initialized at the nodes
+of the mesh. Thereafter each particle is followed $-\delta t$ in time i.e. the following
+integral is evaluated
 \begin{equation}
 \vec{r} = \vec{r}_0 + \int_0^{-\delta t} \vec{v}\, dt .
 \end{equation}
 Currently the integral may be evaluated using first order explicit scheme
 or a second order Runge-Kutta scheme. In the first order scheme a quadratic correction term
-is available making the scheme effectively comparable with the Runge-Kutta scheme. 
+is available making the scheme effectively comparable with the Runge-Kutta scheme.
 There the following approximation is used
 \begin{equation}
-<\vec{v}> = \vec{v}_0 + \frac{1}{2} ( \nabla \vec{v}_0 ) \cdot \vec{v}_0 \, dt.
+\langle\vec{v}\rangle = \vec{v}_0 + \frac{1}{2} ( \nabla \vec{v}_0 ) \cdot \vec{v}_0 \, dt.
 \end{equation}
 
 When the particles have been transported the field may be evaluated from
 \begin{equation}
 f(\vec{r}_0,t) = f(\vec{r},t-\delta t)
-\end{equation} 
-The treatment of boundaries results to some additional complication. It is assumed that if the particles
-vanishes in the upstream boundary then the boundary values of $f$ are used. 
+\end{equation}
+The treatment of boundaries results to some additional complication. It is assumed that if a particle
+vanishes at the upstream boundary then the boundary values of $f$ are used.
 
-The particles may have some properties along the path integral. For this purpose the user may 
+The particles may have some properties along the path integral. For this purpose the user may
 evaluate evolution over time,
 \begin{equation}
 I_t = \int c(t) \, dt
 \end{equation}
-and over distance, 
+and over distance,
 \begin{equation}
-I_s = \int c(t) \, ds
+I_s = \int c(s) \, ds
 \end{equation}
-
 
 \section{Parallel operation}
 
-The parallel operation of the particle advector routine is much more complicated than the serial. 
-The particles are followed in the partitioned mesh and if they pass the partition interface they 
+The parallel operation of the particle advector routine is much more complicated than the serial.
+The particles are followed in the partitioned mesh and if they pass the partition interface they
 are passed to the next partition. Finally the values must be sent back to the originating partition
-in order to collect the results. 
+in order to collect the results.
 
-The 2nd order Runge-Kutta method will probably have problems in parallel so the user should 
-rather choose the quadratic correction method which offers similar accuracy. 
+The 2nd order Runge-Kutta method may have problems in parallel so the user should
+rather choose the quadratic correction method which offers similar accuracy.  The
+code issues a warning when \texttt{Runge Kutta} is used in parallel.
 
+\section{Particle initialization and advection}
 
-\section{Keywords} 
+\texttt{ParticleAdvector} advects scalar fields by following passive
+particles backwards over one solver step.  If a particle starts at
+$\vec{r}_0$ at the new time level, it is tracked to $\vec{r}$ at the old
+time level, and the new field value is
+\begin{equation}
+f(\vec{r}_0,t) = f(\vec{r},t-\Delta t).
+\end{equation}
+The method is diffusion-free and is useful for sharp interfaces and
+transport problems where a conventional advection--diffusion solver would
+smear the solution.  Only scalar field variables can be used as targets;
+an existing target field with more than one degree of freedom produces a
+fatal error.  The internal particle variables listed below include
+vector-valued outputs.
+
+The particle positions are initialized from the target field: one
+particle for each nodal value by default, or one for each element, DG
+point or integration point with \texttt{Advect Elemental},
+\texttt{Advect DG} or \texttt{Advect IP}.  In these advection modes the
+usual particle-count and coordinate-initialization keywords are derived
+internally and need not be given.  \texttt{DG Nodes Scale} controls how
+far the DG points are moved towards the element centre; the default is
+$1/\sqrt{3}$, and the projected DG field is expanded back by the inverse
+factor.  When \texttt{AdvectorData} (whose name may be changed with
+\texttt{Advector Variable Name}) exists, the number of particles is
+taken from its size; otherwise the default nodal mode creates one
+particle for each mesh node.
+
+\subsection{Time integration}
+
+\texttt{Time Order} is forced to zero by the initialization of
+\texttt{ParticleAdvector}, which means that the particle velocity is
+taken directly from the velocity field.  The default integrator is first
+order explicit.  \texttt{Runge Kutta = True} selects the second-order
+Runge--Kutta step.  \texttt{Velocity Gradient Correction} adds the
+quadratic correction
+\begin{equation}
+\langle\vec{v}\rangle =
+\vec{v}_0 + \frac{1}{2}(\nabla\vec{v}_0)\cdot\vec{v}_0\,\Delta t,
+\end{equation}
+which improves the first-order scheme without a second velocity
+evaluation.  It is disabled with a warning if \texttt{Runge Kutta} is
+also active.  The second-order Runge--Kutta method may be problematic in
+parallel; the gradient correction is the recommended alternative there.
+
+\texttt{Max Integration Time} retires particles whose accumulated
+particle time reaches or exceeds the given value.  This is useful for
+closed recirculation zones and regions of very small velocity.
+\texttt{Particle Min Speed} freezes particles whose interpolated speed is
+below the given value; the default is the machine epsilon.
+
+\subsection{Advected variables and operators}
+
+The variables are listed with \texttt{Variable 1}, \texttt{Variable 2},
+\ldots.  Each entry may be an existing scalar field or one of the
+internal particle variables:
+\begin{center}
+\begin{tabular}{ll}
+\texttt{particle coordinate} & vector, particle position\\
+\texttt{particle coordinate\_abs} & magnitude of the position\\
+\texttt{particle velocity} & vector, particle velocity\\
+\texttt{particle velocity\_abs} & particle speed\\
+\texttt{particle force} & vector, particle force\\
+\texttt{particle status} & integer status code as a real\\
+\texttt{particle number} & particle index in the local set\\
+\texttt{particle index} & original node index of the particle\\
+\texttt{particle partition} & partition number in a parallel run\\
+\texttt{particle disp} & vector, displacement since initialization\\
+\texttt{particle disp abs} & magnitude of the displacement\\
+\texttt{particle time} & accumulated particle time\\
+\texttt{particle distance} & accumulated path length\\
+\texttt{particle time integral} & time path integral\\
+\texttt{particle distance integral} & distance path integral\\
+\end{tabular}
+\end{center}
+The vector-valued internal variables use $d$ degrees of freedom.  Other
+names beginning with \texttt{particle} are looked up as existing particle
+variables.
+
+For each variable, \texttt{Operator i} may be
+\texttt{difference}, \texttt{derivative}, \texttt{cumulative} or
+\texttt{age}.  \texttt{difference} subtracts the old target value,
+\texttt{derivative} divides the difference by the accumulated particle
+time, and \texttt{cumulative} (or its alias \texttt{age}) adds the
+contribution to the existing result.  The default is no operator.
+\texttt{Result Variable i} sets the output name.  If it is not given, the
+name is the operator name followed by the variable name; with no operator
+the default operator name is \texttt{adv}, giving names such as
+\texttt{adv Temperature}.  An existing target field with more than one
+degree of freedom is rejected.
+
+\texttt{Norm Variable Index} selects one of the listed variables for the
+pseudo-norm that is written to the solver log.  It is mainly useful for
+regression tests and convergence monitoring; the default zero means that
+no pseudo-norm is computed.  \texttt{Particle Info} prints a summary at
+the end of the solver call.
+
+\subsection{Time reversal and tangent correction}
+
+\texttt{Particle Time Reverse = True} first integrates the particles
+backwards and then forwards again, so that both the departure point and
+the return path are available.  It forces \texttt{Reinitialize
+Particles} on, and it is a fatal error to request time reversal while
+explicitly disabling reinitialization.  The displacement variables
+\texttt{particle disp} and \texttt{particle disp abs} are only written
+at the end of the forward pass.  The path integrals are initialized at
+the turning point and projected after the forward pass.
+
+\texttt{Fix Tangent Velocity} is a specialized switch for a velocity
+field that has a separate \texttt{fixvelo} variable.  When active, the
+solver adds the correction to the third velocity component before the
+particles are advanced and removes it afterwards.  The variable must
+exist in the mesh; the option is not needed for ordinary no-slip walls.
+
+\subsection{Boundary and initial conditions}
+
+\texttt{ParticleAdvector} uses the common particle boundary actions
+described in Section~\ref{sec:particle:bc}: \texttt{Particle Outlet},
+\texttt{Particle Wall}, \texttt{Particle Reflect} and \texttt{Particle
+Tangent}.  In addition, particles may be frozen at a boundary or in a
+body by \texttt{Particle Fixed Condition}.  A non-negative value freezes
+the particle; a negative value leaves it free.  The optional
+\texttt{Particle Time} gives the particle time at the fixed point, and
+the solver-level \texttt{Fixed Particle Time} gives a constant value when
+\texttt{Particle Time} is absent.  The fixed condition is read from both
+\texttt{Boundary Condition} and \texttt{Body Force} sections.
+
+\texttt{Particle Interact} is a hook for a solver-supplied wall kernel.
+\texttt{ParticleDynamics} supplies such a kernel; \texttt{ParticleAdvector}
+does not, so \texttt{Particle Interact} must not be used with the
+advection solver.
+
+The initial field values are the normal Elmer initial conditions for the
+advected variables.  The initial particle positions are not read from an
+\texttt{Initial Condition} section; they are constructed from the target
+field and the advection switches.
+
+\subsection{Example}
+
+Assuming that a scalar field \texttt{Temperature} and a velocity field
+\texttt{Flow Solution} are provided by other solvers, a
+\texttt{ParticleAdvector} solver block can be set up as follows:
+\ttbegin
+Solver 1
+  Equation = ParticleAdvector
+  Procedure = "ParticleAdvector" "ParticleAdvector"
+
+  Velocity Variable Name = String "Flow Solution"
+  Reinitialize Particles = Logical True
+  Time Order = Integer 0
+  Simulation Timestep Sizes = Logical True
+  Max Timestep Intervals = Integer 10
+  Particle Accurate At Face = Logical True
+
+  Variable 1 = String "Temperature"
+  Result Variable 1 = String "Adv Temperature"
+End
+\ttend
+
 \end{versiona}
 
+\section{Keywords}
+
+Keywords shared with \texttt{ParticleDynamics} (particle initialization and
+release, time-step controls, location accuracy, path-integral controls and
+common boundary actions) are documented in Section~\ref{sec:particle:shared}
+of the Particle Dynamics chapter.  The following keywords are specific to
+\texttt{ParticleAdvector} or have an advection-specific meaning.
+
 \sifbegin
-\sifitemnt{Solver}{solver id} 
+\sifitemnt{Solver}{solver id}
 \sifbegin
 \sifitem{Equation}{String [ParticleAdvector]}The name of the equation.
-\sifitem{Procedure}{File "ParticleAdvector"\ "ParticleAdvector"}The name of the procedure.
+\sifitem{Procedure}{File "ParticleAdvector" "ParticleAdvector"}The name of the procedure.
 %
 \sifitem{Advect Elemental}{Logical}
-Should we advect the particles on center of elements instead of nodes.
-This is often more robust as the velocity field is well defined within elements.
+Advect particles at element centers instead of nodes.  This is often more robust
+as the velocity field is well defined within elements.
 \sifitem{Advect DG}{Logical}
-Initialize particles at corners of DG elements with reduced size.
-This may also be more robust but also significantly more costly. 
+Initialize particles at corners of DG elements with reduced size.  This may also be
+more robust but is also significantly more costly.
 \sifitem{Advect IP}{Logical}
-Initialize particles at integration points.
-May yield optimal accuracy with high computational cost.
-%
-\sifitem{Coordinate Initialization Method}{String}
-This is automatically enforced to \texttt{nodal ordered}.
-\sifitem{Particle Node Fraction}{Real}
-This is automatically enforced to one in order to have one particle for each node.
-\sifitem{Initialization Mask Variable}{String}
-If this is given then the particles are initialized only in nodes
-where the variable has a positive value. 
-\sifitem{Reinitialize Particles}{Logical}
-Reinitialize particles after each time visiting the solver. This could be desired
-operation in transient simulation if we just want to advect for one timestep.
-\sifitem{Velocity Initialization Method}{String} This is enforced to 
-\texttt{nodal velocity} which means that the first velocity is taken from the nodal point.
+Initialize particles at integration points.  May yield optimal accuracy with high
+computational cost.
+\sifitem{DG Nodes Scale}{Real}
+Scaling factor that moves the DG initialization points towards the element centre.
+The default is $1/\sqrt{3}$.
+\sifitem{Advector Variable Name}{String}
+Name of the field whose type and size define the advector particle set.  The default
+is \texttt{AdvectorData}.
 %
 \sifitem{Velocity Variable Name}{String}
-Name of the velocity field in vector form. Default is \texttt{flow solution}.
+Name of the velocity field in vector form.  The default is \texttt{flow solution}.
+The field must exist and have a permutation and at least $d$ components.
 \sifitem{Time Order}{Integer}
-This is defaulted to zero which means that the velocity field is used directly for the particle velocity.
-%
-\sifitem{Timestep Size}{Real}
-There are several keywords related to the timestepping strategy. All of them are available also here.
-The negative sign is added internally. Here just the most typical ones are given.
-This keyword gives the internal timestep size.
-\sifitem{Simulation Timestep Sizes}{Logical}
-Alternatively, one may use the timesteps as defined by the \texttt{Timestep Sizes} of the 
-\sifitem{Max Timestep Intervals}{Integer}
-Maximum number of internal timesteps. 
+Forced to zero by \texttt{ParticleAdvector}, meaning that the velocity field is used
+directly for the particle velocity.
 %
 \sifitem{Max Integration Time}{Real}
-This keyword may be used to retire particles after following them long enough in time.
-This may help to save some time if there are regions with almost zero velocities or
-closed circulation loops. 
-\sifitem{Particle Accurate At Face}{Logical}
-When hitting the well this keyword enforces the more accurate integration method which returns the correct 
-point of exit. This is then used in the advection as the point of evaluation.
-When using accurate particle detection the algorithms might not always be as robust. 
+Retire particles after they have been followed for this accumulated particle time.
+This may help to save time in regions of almost zero velocity or closed circulation
+loops.  The default is no limit.
+\sifitem{Particle Min Speed}{Real}
+Freeze particles whose interpolated speed is below this value.  The default is the
+machine epsilon.
 \sifitem{Runge Kutta}{Logical}
-Use the 2nd order Runge-Kutta method for integration.
+Use the second-order Runge--Kutta method for integration.  Default is first-order
+explicit integration.
 \sifitem{Velocity Gradient Correction}{Logical}
-This is an alternative way of increasing the accuracy of the integral. Here the gradient of the 
-velocity field is evaluated at the point of the particle to account for the curvature of the flow.
+Add the quadratic velocity-gradient correction to the first-order integration.  This
+is an alternative way of increasing the accuracy of the integral without a second
+velocity evaluation; it is disabled with a warning if \texttt{Runge Kutta} is active.
 \sifitem{Source Gradient Correction}{Logical}
-This is a way to increase accuracy of the path integrals by evaluating the integrands $c(t)$ and $c(s)$
-using gradient correction over the step.
+Add a gradient correction to the path-integral integrands $c(t)$ and $c(s)$ over the
+step.  It cannot be combined with \texttt{Runge Kutta} or with
+\texttt{Particle Integral Dummy Argument}.
+\sifitem{Source Time Correction}{Logical}
+Evaluate time-dependent path-integral sources at the correct particle time.  It
+cannot be combined with \texttt{Runge Kutta}.
+\sifitem{Particle Integral Dummy Argument}{Logical}
+Pass the current integral value as the first argument of the source expression.  It
+cannot be combined with \texttt{Source Gradient Correction}.
 %
 \sifitem{Variable i}{String}
-Names of the variables to be advected (i=1,2,3,\ldots). 
-Any proper field variable of Elmer may be advected. 
-The field may exist in advance, if not it will be created 
-There is also a group of internal variables with fixed name:
-\texttt{particle status,
-particle number,
-particle distance,
-particle coordinate,
-particle coordinate\_abs,
-particle velocity, 
-particle velocity\_abs,
-particle time, 
-particle time integral, and 
-particle distance integral}
-These are related to the particle tracking machinery. 
+Name of the $i$th variable to be advected ($i=1,2,3,\ldots$).  Any scalar field
+variable of Elmer may be advected; the field must already exist (an unknown
+non-internal variable causes a fatal error).  There is also a group of internal
+variables with fixed names:
+\texttt{particle status}, \texttt{particle number}, \texttt{particle index},
+\texttt{particle partition}, \texttt{particle distance}, \texttt{particle time},
+\texttt{particle coordinate}, \texttt{particle coordinate\_abs},
+\texttt{particle velocity}, \texttt{particle velocity\_abs}, \texttt{particle
+force}, \texttt{particle disp}, \texttt{particle disp abs},
+\texttt{particle time integral} and \texttt{particle distance integral}.
 \sifitem{Result Variable i}{String}
-The default name of the advected 
-variable is obtained by adding the prefix \texttt{Adv} to the field name.
-Alternatively, the user may give the name of the result variable by this keyword.
+Name of the result variable.  If omitted, the name is the operator name followed by
+the variable name; with no operator the default operator name is \texttt{adv},
+giving names such as \texttt{adv Temperature}.
 \sifitem{Operator i}{String}
-Possible operator that may be applied to the variable. The choices are
-\texttt{derivative} (with respect to time), \texttt{difference}, and \texttt{cumulative}.
-By default no additional operator is applied. 
+Operator applied to the variable: \texttt{difference}, \texttt{derivative},
+\texttt{cumulative} or its alias \texttt{age}.  By default no additional operator is
+applied.
 \sifitem{Norm Variable Index}{Integer}
-The solver may compute the change in one specific field value in order to provide information
-for consistency check, or convergence monitoring. This keyword sets the index related to the 
-\texttt{Variable i} list. Default is zero i.e. no norm is computed. 
+Select one of the \texttt{Variable i} entries for the pseudo-norm written to the
+solver log.  Default is zero, meaning no norm is computed.
+\sifitem{Particle Time Reverse}{Logical}
+Integrate backwards and then forwards again so that the departure point and return
+path are available.  Forces \texttt{Reinitialize Particles} on.
+\sifitem{Fix Tangent Velocity}{Logical}
+Apply the correction stored in the separate \texttt{fixvelo} variable to the third
+velocity component while advancing particles, then remove it afterwards.
+\sifitem{Particle Fixed Condition}{Real}
+Freeze the particle at a boundary or in a body when the value is non-negative; a
+negative value leaves it free.  Read from \texttt{Boundary Condition} and
+\texttt{Body Force} sections.
+\sifitem{Particle Time}{Real}
+Particle time at a fixed point (boundary condition or body force).
+\sifitem{Fixed Particle Time}{Real}
+Constant solver-level particle time used when \texttt{Particle Time} is absent.
 \sifitem{Particle Info}{Logical}
-Show the particle information at the end of the solver execution.
+Show particle information at the end of the solver execution.
 \sifend
 %
 \sifitemnt{Body Force}{bf id}
 \sifbegin
-\sifitem{Particle Distance Integral Source}
-The integrands $c(s)$ related to the distance path integral. Existence of this keyword will activate also the 
-path integral variable named \texttt{Particle Distance Integral}. 
-\sifitem{Particle Time Integral Source}
-The integrands $c(t)$ related to the time path integral. Existence of this keyword will activate also the 
-path integral variable named \texttt{Particle Time Integral}. 
+\sifitem{Particle Distance Integral Source}{Real}
+Integrand $c(s)$ for the distance path integral.  Existence of this keyword also
+activates the path-integral variable \texttt{Particle Distance Integral}.
+\sifitem{Particle Time Integral Source}{Real}
+Integrand $c(t)$ for the time path integral.  Existence of this keyword also
+activates the path-integral variable \texttt{Particle Time Integral}.
 \sifitem{Particle Fixed Condition}{Real}
-We may want to freeze the particles on the body depending on the physics.
-This is done if this condition has a positive value. 
+Freeze particles in the body when the value is non-negative.
+\sifitem{Particle Time}{Real}
+Particle time assigned at the fixed point.
 \sifend
 %
 \sifitemnt{Boundary Condition}{bc id}
 \sifbegin
-\sifitem{Particle Wall}
-This will mark the wall which the particle cannot go though and by default stops at.
+\sifitem{Particle Outlet}{Logical}
+Remove the particle when it reaches the boundary.
+\sifitem{Particle Wall}{Logical}
+Stop the particle on the boundary.
+\sifitem{Particle Reflect}{Logical}
+Reflect the particle elastically from the boundary.
+\sifitem{Particle Tangent}{Logical}
+Slide the particle along the boundary.
 \sifitem{Particle Fixed Condition}{Real}
-We may want to freeze the particles on the boundary depending on the physics.
-This is done if this condition has a positive value. 
+Freeze the particle at the boundary when the value is non-negative.
+\sifitem{Particle Time}{Real}
+Particle time assigned at the fixed point.
 \sifend
-%
 \sifend
 
+\section{Known limitations}
 
-
-
-
+\begin{itemize}
+\item The usual particle count and coordinate initialization keywords are
+  derived internally from the \texttt{AdvectorData} field and the
+  \texttt{Advect} switches; they do not control the advector particle set.
+\item Initialization masks are effectively non-functional in this version: the
+  mask index is built only for the literal strings \texttt{nodal} and
+  \texttt{elemental}, not for the implemented \texttt{nodal ordered} and
+  \texttt{elemental ordered} methods.
+\item \texttt{Particle Interact} is not supported because
+  \texttt{ParticleAdvector} provides no solver-supplied wall kernel.
+\item Projection from particles to fields (\texttt{Particle To Field},
+  \texttt{Field i}) is implemented only in \texttt{ParticleDynamics};
+  \texttt{ParticleAdvector} does not perform it, and \texttt{Particle To Field
+  Mode} is obsolete in \texttt{ParticleDynamics}.
+\item \texttt{Particle Fixed Condition} marks particles using mesh node
+  indices.  For the elemental, DG and IP particle sets the particle numbering
+  does not coincide with the mesh node numbering, so this condition is only
+  reliable for the default nodal particle set.
+\item The internal variables \texttt{particle disp} and \texttt{particle disp
+  abs} use origin coordinates that are allocated only for \texttt{Particle
+  Time Reverse = True}; requesting them in an ordinary run is not supported.
+\item The keyword checker list \texttt{SOLVER.KEYWORDS} contains only a few of
+  the particle keywords.  A run with \texttt{Check Keywords Abort} will reject
+  valid particle input; use \texttt{Check Keywords Warn} until the list is
+  completed.
+\end{itemize}
