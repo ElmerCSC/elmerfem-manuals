@@ -1,10 +1,10 @@
 \Chapter{Superconducting Electrothermal Solver}\label{chap:scelectrothermal}
 
-\modinfo{Module name}{\Idx{SuperconductingElectrothermal}}
-\modinfo{Module subroutines}{\Idx{SuperconductingElectrothermalSolver}}
+\modinfo{Module name}{\Idx{SuperconductingThermoElectricSolver}}
+\modinfo{Module subroutines}{\Idx{SuperconductingThermoElectricSolver}}
 \begin{versiona}
-\modinfo{Module authors}{Niko Savola}
-\modinfo{Document authors}{Niko Savola}
+  \modinfo{Module authors}{Niko Savola}
+  \modinfo{Document authors}{Niko Savola}
 \end{versiona}
 
 \section{Introduction}
@@ -12,18 +12,26 @@
 Superconducting nanowire devices such as single-photon detectors,
 nanowire cryotrons, thermal switches and quench-protection structures
 operate near the superconducting transition. A local temperature rise
-reduces the superconducting conductivity, increases Joule heating and
-can grow a normal domain or switch the device into a resistive state.
-The steady and transient response therefore depends on the coupled
-electric potential and temperature fields.
+lowers the superconducting conductivity and increases Joule heating.
+The resulting feedback can grow a normal domain or switch the device
+into a resistive state. The steady and transient response therefore
+depends on the coupled electric potential and temperature fields.
 
-The \texttt{SuperconductingElectrothermal} solver solves the current
-continuity equation and the heat equation together with a smooth
-normal fraction. It is intended for one- and two-dimensional thin-film
-and nanowire models where a local hotspot, substrate cooling, current
-crowding or a thermal transient is of interest. The diffuse transition
-is the regularized hotspot model used for superconducting nanowires,
-see \cite{Kerman2009,Nguyen2025}.
+The \texttt{SuperconductingThermoElectricSolver} solver couples current
+continuity and heat conduction through a smooth normal fraction. It
+supports nodal Lagrange meshes in 1D, 2D and 3D. Typical uses are
+thin-film and nanowire models with a local hotspot, substrate cooling,
+current crowding or a thermal transient. The diffuse transition
+regularizes the sharp normal-superconducting boundary of the moving-front
+hotspot model of \cite{Kerman2009}; the sharp-interface hotspot and
+normal-zone propagation theory goes back to \cite{Skocpol1974} and
+\cite{GurevichMints1987}.
+
+Boundary assembly and the boundary property reader are shared with the
+related thermoelectric solver through a common utility module. The
+shared boundary conditions are listed in the Boundary Conditions
+section below. They support scalar and tensor electric transfer
+coefficients and a vector-valued electric flux.
 
 \section{Theory}
 
@@ -32,50 +40,109 @@ The electric potential $V$ and temperature $T$ satisfy
   \nabla\cdot\big(\sigma(T)\nabla V\big) &= 0, \\
   \rho c_p \frac{\partial T}{\partial t}
   - \nabla\cdot\big(k\nabla T\big)
-  &= \sigma(T)|\nabla V|^2 + Q - h_v(T - T_b),
+  &= \sigma(T)|\nabla V|^2 + Q - h_v(T - T_b)
+     - \beta\big(T^4 - T_b^4\big),
 \end{align}
 where $\sigma$ is the electric conductivity, $k$ the thermal
 conductivity, $\rho$ the density, $c_p$ the specific heat capacity,
-$Q$ a volumetric heat source, $h_v$ the substrate thermal conductance
-and $T_b$ the bath temperature. The normal fraction is
+$Q$ a volumetric heat source, $h_v$ the substrate thermal conductance,
+$\beta$ the volumetric quartic substrate radiation coefficient and
+$T_b$ the bath temperature. The normal fraction is
 \begin{equation}
   f_n(T) = \frac{1}{2}\left(1 + \tanh\frac{T - T_c}{w}\right),
 \end{equation}
 where $T_c$ is the critical temperature and $w$ the numerical
-transition width. The normal and superconducting conductivities are
-combined as
+transition width. The conductivity interpolation is selected with
+\texttt{Conductivity Interpolation}. The default linear conductivity
+law is
 \begin{equation}
-  \sigma(T) = \sigma_n f_n(T) + \sigma_s\big(1 - f_n(T)\big).
+  \sigma(T) = \sigma_n f_n(T) + \sigma_s\big(1 - f_n(T)\big),
 \end{equation}
-Setting $T_c$ is optional. Without it the solver uses the normal
-conductivity alone and behaves as a coupled current and heat
-conduction solver.
+and \texttt{Conductivity Interpolation = Resistivity} selects linear
+resistivity, equivalently harmonic conductivity,
+\begin{equation}
+  \sigma(T) = \left[\frac{1 - f_n(T)}{\sigma_s}
+     + \frac{f_n(T)}{\sigma_n}\right]^{-1}.
+\end{equation}
+With a large ratio $\sigma_s/\sigma_n$, the linear conductivity law
+keeps the 50 percent Joule-heating point above $T_c$ by approximately
+$(w/2)\ln(\sigma_s/\sigma_n - 2)$. The resistivity form places that
+point at $T_c$ and is the recommended choice for high-contrast
+transition models.
+The three transition keywords listed below must be given together.
+Omitting all three uses the normal conductivity alone and reduces to a
+coupled current and heat conduction solver. Supplying only a subset is
+rejected.
 
-The system is solved as a strongly coupled two-field problem with the
-interleaved variable \texttt{POT[Temperature:1 Potential:1]}. The
-Newton tangent includes the Joule coupling and the derivative of the
-normal fraction with respect to temperature. Material property
-derivatives are not included in the tangent, so constant material
-properties give the full Newton convergence of this version. The
-transition width $w$ must be small compared with the device length but
-not smaller than the local mesh spacing.
+The quartic radiation term is active when
+\texttt{Substrate Radiation Coefficient} is given. Its value $\beta$
+is volumetric, so a measured areal film-substrate conductance
+$\beta_{\rm areal}$ in ${\rm W\,m^{-2}\,K^{-4}}$ is entered as
+$\beta = \beta_{\rm areal}/d$ for a film of thickness $d$. The
+linear and quartic cooling terms can be used together. The Newton
+tangent contains their derivatives.
 
-In an axisymmetric coordinate system the integration measure includes
-the radial weight $\sqrt{x^2+y^2}$. The solver supports nodal Lagrange
-elements; locally condensed bubble elements are not supported.
+The system is solved as a strongly coupled two-field problem in the
+variable \texttt{POT[Temperature:1 Potential:1]}. The Newton tangent
+includes the Joule coupling and the derivative of the conductivity
+with respect to temperature. Material property derivatives are not
+included in the tangent; constant material properties therefore give a
+complete Newton tangent. The transition width $w$ should be small
+compared with the device length and at least as large as the local mesh
+spacing. For a measured 10 to 90 percent transition width
+$\Delta T_{10-90}$, the smooth profile gives
+$\Delta T_{10-90} \approx 2.197\,w$, so $w \approx 0.455\,\Delta T_{10-90}$.
+
+In Elmer's 2D axisymmetric convention the integration measure includes
+the radial coordinate $x$. Locally condensed bubble elements are not
+supported.
 
 \subsection{Boundary Conditions}
 
 The solver uses the standard Elmer Dirichlet conditions for
-\texttt{Temperature} and \texttt{Potential}. The following boundary
-integrals are also available:
-\begin{itemize}
-\item \texttt{Heat Flux} specifies the normal heat flux.
-\item \texttt{Heat Transfer Coefficient} and \texttt{External Temperature}
-      specify convective or substrate cooling through
-      $k\nabla T\cdot\mathbf{n} + h(T - T_{\rm ext}) = 0$.
-\item \texttt{Electric Flux} specifies the normal current density.
-\end{itemize}
+\texttt{Temperature} and \texttt{Potential}. The shared
+\texttt{ThermoElectricUtils} boundary assembly applies the following
+natural conditions with the outward normal $\mathbf{n}$. The thermal
+condition is
+\begin{equation}
+  k\nabla T\cdot\mathbf{n}
+  = q_h - h\bigl(T - T_{\rm ext}\bigr),
+\end{equation}
+where $q_h$ is the value of \texttt{Heat Flux}, $h$ the
+\texttt{Heat Transfer Coefficient} and $T_{\rm ext}$ the
+\texttt{External Temperature}. The electric condition is
+\begin{equation}
+  \sigma\nabla V\cdot\mathbf{n}
+  = f_s + \mathbf{W}\cdot\mathbf{n}
+  - (\mathbf{n}\cdot\mathbf{C}\cdot\mathbf{n})
+    \bigl(V - V_{\rm ext}\bigr),
+\end{equation}
+Here $f_s$ is the scalar \texttt{Electric Flux} and $\mathbf{W}$ is the
+vector \texttt{Electric Flux Vector}. The scalar or tensor
+\texttt{Electric Transfer Coefficient} is $\mathbf{C}$, and
+$V_{\rm ext}$ is the \texttt{External Potential}. Only the normal-normal
+component $\mathbf{n}\cdot\mathbf{C}\cdot\mathbf{n}$ enters the
+boundary term. With the physical current density
+$\mathbf{J}=-\sigma\nabla V$, the scalar keyword obeys
+$f_s=-\mathbf{J}\cdot\mathbf{n}$ when $\mathbf{C}=0$, matching the
+inward current convention of the scalar boundary assembly. The vector
+keyword is added with the outward normal as shown in the equation.
+
+\subsection{Differences from ThermoElectricSolver}
+
+\texttt{ThermoElectricSolver} solves the coupled thermoelectric equations
+with a Seebeck coefficient, Peltier terms, tensor-valued material
+properties, optional electric permittivity, SUPG stabilization and
+locally condensed p-bubble elements. The superconducting solver uses the
+same boundary machinery but a different bulk model. It reads scalar
+material properties, solves the electric potential and temperature
+fields with a smooth normal fraction, and includes the transition
+derivative in its Newton tangent. It does not include Seebeck or
+Peltier terms, SUPG stabilization, tensor bulk properties, permittivity
+terms or locally condensed p-bubble elements. Neither solver implements
+discontinuous Galerkin elements. Both solvers use the variable
+\texttt{POT[Temperature:1 Potential:1]} and the shared boundary
+keywords listed above.
 
 \section{Keywords}
 
@@ -84,45 +151,58 @@ integrals are also available:
 \sifbegin
 \sifitemnt{Equation}{String Electrothermal}
 \sifitem{Variable}{String POT[Temperature:1 Potential:1]}
-The variable has two components per node, temperature first and
-potential second.
-\sifitem{Procedure}{File "SuperconductingElectrothermal" "SuperconductingElectrothermalSolver"}
-\sifend
+The variable has two components per node, temperature and potential,
+in that order.
+\sifitem{Procedure}{File "SuperconductingThermoElectricSolver"
+\\ "SuperconductingThermoElectricSolver"}
+\sifitem{Conductivity Interpolation}{String}
+Choice of transition law: \texttt{Conductivity} (default) or
+\texttt{Resistivity}. \texttt{Resistivity} uses harmonic averaging
+of conductivity, equivalent to linear resistivity. The aliases
+\texttt{Harmonic} and \texttt{Linear Resistivity} are also accepted.
 \sifend
 
 \sifitemnt{Material}{material id}
 \sifbegin
 \sifitem{Thermal Conductivity}{Real}
-Thermal conductivity $k$. The keyword \texttt{Heat Conductivity} is
-accepted as a fallback.
+Thermal conductivity $k$. It must be positive. \texttt{Heat
+Conductivity} is accepted as an alternative keyword.
 \sifitem{Heat Capacity}{Real}
-Specific heat capacity $c_p$.
+Specific heat capacity $c_p$. It must be positive.
 \sifitem{Density}{Real}
-Density $\rho$. The transient heat capacity is $\rho c_p$.
+Density $\rho$. It must be positive; the transient heat capacity is
+$\rho c_p$.
 \sifitem{Normal Electric Conductivity}{Real}
-Normal-state electric conductivity $\sigma_n$. The keyword
-\texttt{Electric Conductivity} is accepted as a fallback.
+Normal-state electric conductivity $\sigma_n$. It must be positive.
+\texttt{Electric Conductivity} is accepted as an alternative keyword.
 \sifitem{Superconducting Electric Conductivity}{Real}
-Superconducting-state electric conductivity $\sigma_s$. It is required
-when \texttt{Critical Temperature} is given.
+Conductivity in the superconducting state $\sigma_s$. It must be
+positive and is required together with the other two transition
+keywords.
 \sifitem{Critical Temperature}{Real}
-Transition temperature $T_c$.
+Transition temperature $T_c$. It is required together with the other
+two transition keywords.
 \sifitem{Transition Width}{Real}
-Width $w$ of the smooth transition. It is required when
-\texttt{Critical Temperature} is given and must be positive.
+Width $w$ of the smooth transition. It is required together with the
+other two transition keywords and must be positive.
 \sifitem{Substrate Thermal Conductance}{Real}
 Volumetric substrate conductance $h_v$. The value must be
 non-negative and defaults to zero.
+\sifitem{Substrate Radiation Coefficient}{Real}
+Volumetric quartic substrate radiation coefficient $\beta$ in
+$\beta(T^4-T_b^4)$. The value must be non-negative and defaults to
+zero. It adds to \texttt{Substrate Thermal Conductance} when both are
+given.
 \sifitem{Bath Temperature}{Real}
 Bath temperature $T_b$. It is required when the substrate thermal
-conductance is positive and defaults to zero.
+conductance or radiation coefficient is positive and defaults to zero.
 \sifend
 
 \sifitemnt{Body Force}{body force id}
 \sifbegin
 \sifitem{Heat Source}{Real}
-Specific heat source per unit mass. The solver multiplies it by the
-density, following the convention of \texttt{HeatSolve}.
+Specific heat source per unit mass. The solver multiplies the value
+by the density, following the convention of \texttt{HeatSolve}.
 \sifitem{Volumetric Heat Source}{Real}
 Volumetric heat source $Q$. It is used when \texttt{Heat Source} is
 not present.
@@ -135,43 +215,87 @@ Dirichlet condition for the temperature.
 \sifitem{Potential}{Real}
 Dirichlet condition for the electric potential.
 \sifitem{Heat Flux}{Real}
-Normal heat flux through the boundary.
+Normal heat flux $q_h$ in
+$k\nabla T\cdot\mathbf{n} = q_h - h(T-T_{\rm ext})$.
 \sifitem{Heat Transfer Coefficient}{Real}
-Coefficient $h$ in the Robin cooling condition together with
+Coefficient $h$ in the Robin cooling condition, used together with
 \texttt{External Temperature}.
 \sifitem{External Temperature}{Real}
-External temperature $T_{\rm ext}$ for the Robin condition. It
+External temperature $T_{\rm ext}$ in the Robin condition. It
 defaults to zero.
 \sifitem{Electric Flux}{Real}
-Normal current density through the boundary.
+Scalar electric flux density $f_s$ in
+$\sigma\nabla V\cdot\mathbf{n}=f_s+\mathbf{W}\cdot\mathbf{n}
+-(\mathbf{n}\cdot\mathbf{C}\cdot\mathbf{n})(V-V_{\rm ext})$.
+With $\mathbf{C}=0$ this equals $-\mathbf{J}\cdot\mathbf{n}$.
+\sifitem{Electric Flux Vector}{Real}
+Vector electric flux $\mathbf{W}$. Its normal component
+$\mathbf{W}\cdot\mathbf{n}$ is added to the scalar electric flux.
+Component keywords with suffixes 1, 2 and 3 are also accepted.
+\sifitem{External Potential}{Real}
+External potential in the electric contact condition. It defaults to
+zero.
+\sifitem{Electric Transfer Coefficient}{Real}
+Scalar or tensor electric contact conductance $\mathbf{C}$. Only its
+normal-normal component $(\mathbf{n}\cdot\mathbf{C}\cdot\mathbf{n})$
+enters the boundary condition together with \texttt{External Potential}.
 \sifend
 \sifend
 
 \section{Validation}
 
-The regression tests cover analytic normal-conductor, Robin and electric
-flux, transient heat-series, uniform-temperature transition and
-heat-source solutions, plus a spatially resolved transition case.
+The regression tests cover analytic solutions for a normal conductor,
+Robin cooling, an electric flux boundary, a transient heat-equation
+Fourier series, a uniform transition, a mass heat source and a
+volumetric heat source, a resistivity-interpolation transition and
+quartic substrate radiation, plus a spatially resolved transition case.
 
 \begin{center}
-\begin{tabular}{lll}
-\hline
-Case & Analytic reference & Reference norm \\
-\hline
-Ohmic heating & $V=x$, $T=\frac{1}{2}x(1-x)$ & 0.41427698 \\
-Robin and flux & $T=-x^2/2+\frac{6}{11}x$ & 0.41694902 \\
-Transient & heat-equation Fourier series at $t=0.01$ & 0.40931481 \\
-Uniform transition & uniform temperature root $T=1.1098415$ & 0.88508424 \\
-Heat source & $T=\frac{1}{2}x(1-x)$ & 0.06422937 \\
-\hline
-\end{tabular}
+  \begin{tabular}{lll}
+    \hline
+    Case & Analytic reference & Reference norm \\
+    \hline
+    Ohmic heating & $V=x$, $T=\frac{1}{2}x(1-x)$ & 0.41427698 \\
+    Robin and flux & $T=-x^2/2+\frac{6}{11}x$ & 0.41694902 \\
+    Transient & heat-equation Fourier series at $t=0.01$ & 0.40931481 \\
+    Uniform transition & uniform temperature root $T=1.1098415$ & 0.88508424 \\
+    Resistivity interpolation & uniform root with $\rho_e(T)$ linear & 0.85732798 \\
+    Radiation and conductance & $T+T^4=1$, $T=0.72449196$ & 0.65570138 \\
+    Heat source & $T=\frac{1}{2}x(1-x)$ & 0.06422937 \\
+    Volumetric source & \texttt{Volumetric Heat Source},
+    $T=\frac{1}{2}x(1-x)$ & 0.06422937 \\
+    Spatially resolved transition & regression, no analytic reference
+    & 0.66070251 \\
+    \hline
+  \end{tabular}
 \end{center}
 
 \section{Notes}
 
-The solver has not yet been validated against measured nanowire
-latching or afterpulsing data, and it does not include a lumped
-kinetic inductance or an external bias circuit. A spatially resolved
-hotspot model should be calibrated against the reduced hotspot data of
-\cite{Kerman2009} and the SPICE model of \cite{Nguyen2025} before it is
-used for quantitative device predictions.
+The solver has not been validated against measured nanowire latching
+or afterpulsing data with an external readout circuit. The model is
+isothermal within the film thickness, uses constant scalar material
+properties, and omits a current-dependent critical temperature,
+two-temperature electron-phonon relaxation, phase slips, vortex
+dynamics and local gap suppression. The smooth transition is a
+numerical regularization: choose $w$ small compared with the device
+length, resolve the transition with several elements near the normal
+front, and keep the conductivity contrast $\sigma_s/\sigma_n$ moderate
+enough to avoid ill-conditioning. With high contrast, use
+\texttt{Conductivity Interpolation = Resistivity}; the default linear
+conductivity law shifts the Joule midpoint above $T_c$.
+Substrate cooling may be linear, quartic or their sum; measured
+interfacial conductances refer to the film-substrate area, whereas
+$h_v$ and $\beta$ here are volumetric. The regression tests use 1D
+Cartesian meshes; 2D, 3D and axisymmetric support are implemented but
+not covered by the regression suite. A separate QPDK notebook compares
+the fixed-current linearized threshold with the measured dc
+self-heating hotspot currents of \cite{Dane2022}. That comparison uses
+linearized substrate cooling and representative thermal parameters and
+does not replace calibration against reduced hotspot data
+\cite{Kerman2009} and the compact model of \cite{Nguyen2025} for
+quantitative device predictions. See also the reset and latching
+measurements of \cite{Annunziata2010}.
+
+\bibliography{elmerbib}
+\bibliographystyle{plain}
