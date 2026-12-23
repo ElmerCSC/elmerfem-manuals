@@ -183,40 +183,67 @@ Smallest magnitude is the default.
 Gives an offset in the eigenvalues. May be useful if the user is interested in eigenvalues in a specific pre-defined frequency-regime, for example. 
 In practice the shift $\omega_0^2$ is achieved by defining $K:=K-\omega_0^2 M$ and solving the eigenvalues of this modified system.
 
+\sifitem{Eigen System Shift Im}{Real [0]}
+Imaginary part of the shift, used by the complex eigensolver together with
+\texttt{Eigen System Shift}.
+
+\sifitem{Eigen System Standard Form}{Logical [False]}
+Use the Euclidean inner product and solve the standard eigenvalue problem for
+$(A-\sigma M)^{-1}M$ instead of the generalized problem with the $M$ inner product.
+This is a fallback for mass matrices that are not Hermitian positive semidefinite.
+
 \sifitem{Eigen System Convergence Tolerance}{Real}
 The convergence tolerance for iterative eigensystem solver. The
 default is 100 times Linear System Convergence Tolerance.
-\sifitem{Eigen System Max Iterations}{Integer}
+\sifitem{Eigen System Max Iterations}{Integer [300]}
 The number of iterations for iterative eigensystem solver. The
 default is 300.
 \sifitem{Eigen System Complex}{Logical}
-Should be given value True if the eigen system is complex, {\em i.e.}
-the system matrices are complex. Not to be given in damped eigen value
-analysis.
+Used by the block solver to declare that the (damped) eigen system is complex and
+should be built as a complex system of twice the size. It is not read by the standard
+ARPACK eigen solver, where the complexity of the system follows from
+\texttt{Linear System Complex} and the matrix itself.
+
+\sifitem{Skip Eigen Analysis}{Logical [False]}
+Temporarily bypass the eigen analysis of an otherwise eigen-enabled solver, so that the
+solver performs an ordinary linear solve. Used internally by the recursive strategies.
+
+\sifitem{Eigen System Sorting}{String}
+Ordering of the computed eigenvalues for output, if the eigen solver writes them sorted.
+The accepted values are the same as for \texttt{Eigen System Select}.
 
 \sifitem{Geometric Stiffness}{Logical}
-Defines geometric stiffness (pre-stress) to be taken into account in
-eigen analysis. This feature is only available with linear bulk
-elasticity solver.
+Defines geometric stiffness (pre-stress) to be taken into account in eigen analysis. This
+adds the geometric stiffness to the stiffness matrix, so the eigenvalues are vibration
+frequencies of the prestressed structure. It requires Cartesian coordinates and cannot be
+combined with \texttt{Stability Analysis}. With \texttt{ElasticSolve} it is additionally
+rejected together with large deflection, UMAT and the neo-Hookean material; \texttt{StressSolve}
+does not implement those three checks.
 \sifitem{Stability Analysis}{Logical}
-Defines stability analysis. This feature is only available with linear
-bulk elasticity solver.
+Defines stability analysis. The geometric stiffness is put, with a minus sign, in the mass
+slot instead of the density mass, so the eigenvalues are the load multipliers at which the
+stiffness loses definiteness (buckling). Requires Cartesian coordinates and cannot be
+combined with \texttt{Geometric Stiffness}. This feature is only available with the linear
+bulk elasticity solvers.
 
 \sifitem{Eigen System Damped}{Logical}
-Defines a damped eigen analysis. Damped eigen analysis is available
-only when using iterative solver.
+Defines a damped eigen analysis. Damped eigen analysis is available with both iterative and
+direct linear solvers; with a direct solver the quadratic problem is first transformed into
+the equivalent state-space system.
 
-\sifitem{Eigen System Use Identity}{Logical}
+\sifitem{Eigen System Use Identity}{Logical [True]}
 If True defines the relation displacement and its derivative to be
 $s\vec{v}^{\prime} = s\frac{\partial \vec{d}}{\partial t}$. The other
 possibility is to use $Mv=i\omega Mu$. The default is True.
 
 \sifitem{Eigen System Lanczos Vectors}{Integer}
-Number of Lanczos vectors that are used to compute the eigenvalues. The default is $3N_e+1$, where $N_e$ is the 
-number of eigenvalues. 
+Number of Lanczos vectors that are used to compute the eigenvalues. The default is
+$\min(3N_e+1,N)$, where $N_e$ is the number of eigenvalues and $N$ the order of the matrix;
+it must exceed $N_e$.
 
-\sifitem{Eigen System Compute Residuals}{Logical}
-Computes the residuals of the eigen value system.
+\sifitem{Eigen System Compute Residuals}{Logical [False]}
+Computes the residuals of the eigen value system. Not available in parallel, where a
+warning is issued.
 
 \sifend
 
