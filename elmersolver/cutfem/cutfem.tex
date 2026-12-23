@@ -1,0 +1,615 @@
+\Chapter{CutFEM and SplitFEM}
+\label{chap:cutfem}
+
+\section{Introduction}
+
+Many finite element problems contain an internal interface whose position is
+known only through a scalar field, typically a levelset function, and which
+does not coincide with the element boundaries of the mesh.  Elmer contains
+two related strategies for treating such interfaces without remeshing the
+bulk mesh:
+
+\begin{itemize}
+\item the \Idx{SplitFEM} method, which inserts new nodes where mesh edges
+      cross the zero levelset and assembles the equation on an enriched
+      mesh, and
+\item the \Idx{CutFEM} prototype in the \texttt{ModelPDECutFEM} solver,
+      which splits cut bulk elements on the fly during assembly and never
+      stores the resulting sub-elements in the mesh.
+\end{itemize}
+
+The naming needs a word of explanation.  The library implementation was
+originally called CutFEM, but it was later renamed SplitFEM in the source
+because it is not CutFEM in the sense of Burman et al.: there is no Nitsche
+coupling, no ghost penalty, and no cut-cell quadrature over a fictitious
+domain.  Instead, the method enriches the finite element space by adding
+degrees of freedom at the intersection points and solves a standard finite
+element problem on the resulting mesh.  The public solver and keyword names
+survive in the experimental \texttt{ModelPDECutFEM} solver and its
+\texttt{CutFEM} keyword, while the internal utilities still use
+\texttt{Cut*} names such as \texttt{CutInterfaceCheck}, \texttt{CutDof},
+and \texttt{CutPerm}.
+
+\paragraph{Status.}
+The SplitFEM route is the one that has regression tests in the source tree
+(the \texttt{SplitFEMPoisson} cases in \texttt{fem/tests}).  The
+\texttt{ModelPDECutFEM} route has no regression test at the
+documented source revision, and the solver is older than the
+CutFEM$\rightarrow$SplitFEM rename.  In particular, it calls the shared cut
+routines without initializing their module data; this is discussed in
+Section~\ref{sec:cutfem-modelpde}.  Treat the \texttt{CutFEM} solver as an
+experimental prototype, not as a production-ready feature.
+
+The methods are intended for linear nodal finite elements in two dimensions
+and in three dimensions.  The mesh is cut by the zero isoline (in 2D) or the
+zero isosurface (in 3D) of a nodal levelset field.  The current
+implementation does not support p-elements, discontinuous Galerkin elements,
+or general high-order elements.
+
+\section{The levelset field}
+
+Both methods use one scalar nodal field as the levelset.  Its zero value
+defines the interface.  The sign of the levelset determines on which side of
+the interface an element lies.  The field must exist as a variable in the
+mesh before the split is created.  It can be declared as an exported
+variable and initialized by an initial condition, or created by another
+solver that runs before the SplitFEM solver is activated.  In the shipped
+tests the levelset is an exported variable named \texttt{Surface} with a
+corresponding initial condition.
+
+The levelset is selected with the following keyword.  Although
+\texttt{SOLVER.KEYWORDS} also lists a solver-section variant, the SplitFEM
+implementation reads the keyword from the \texttt{Simulation} section only.
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Levelset Variable}{String ["surface"]}
+Name of the nodal levelset variable.  The variable must be present in the
+mesh; otherwise the run is stopped with a fatal error.
+\sifend
+\sifend
+
+The sign convention is that the negative side is the ``inside'' and the
+positive side is the ``outside''.  The body indices used for the two sides
+are controlled by \texttt{SplitFEM Inside Body} and
+\texttt{SplitFEM Outside Body}, described below.  The body index is used for
+material and body-force lookup of the split elements, so different materials
+may be used on the two sides if separate bodies and materials are defined.
+
+The original region being cut must nevertheless belong to a single body.
+\texttt{SetSplitFEMBodies} stores the first original body id it encounters
+and stops with the fatal message \texttt{Modify code to deal with several
+bodies!} if an element from a different original body is encountered
+(\texttt{SplitFEMUtils.F90:714-721}).  The synthetic inside/outside body
+indices may carry different materials, but the source mesh region itself
+cannot span several original bodies.
+
+\section{The SplitFEM method}
+\label{sec:splitfem}
+
+\subsection{How the split is constructed}
+
+At the first activation of a solver marked with \texttt{SplitFEM = Logical
+True}, Elmer
+\begin{enumerate}
+\item finds all mesh edges whose end-point levelset values have opposite
+      signs,
+\item creates a new node at the zero crossing of each such edge,
+\item builds a permutation that includes the original nodes, the new edge
+      nodes, and the interface degrees of freedom,
+\item creates an additional interface mesh containing the cut elements and
+      the interface boundary elements, and
+\item replaces the solver matrix by a matrix whose topology contains the
+      new degrees of freedom.
+\end{enumerate}
+The subsequent assembly loops alternate between the original mesh and the
+additional interface mesh.  A solver that wants to use this mechanism must
+call \texttt{DefaultSplitFEM()} between its two assembly sweeps.  In the
+current source tree this is implemented by the generic solvers
+\texttt{ModelPDE} and \texttt{ModelPDEhandle}; other solvers cannot simply be
+marked with \texttt{SplitFEM = True}.
+
+The added interface elements receive the boundary-condition index given by
+\texttt{SplitFEM Interface BC}.  This makes it possible to impose a Robin or
+flux condition on the interface itself.  No boundary condition index is
+generated automatically: the index is read without a fallback, so it should be
+set whenever the split creates interface elements, and it is undefined if
+omitted.
+
+For two-dimensional and extruded three-dimensional meshes, a one-dimensional
+isoline mesh is also created on the zero levelset at every time step.  This
+mesh is used for moving-levelset algorithms and for postprocessing.  In a
+general (non-extruded) three-dimensional mesh the levelset is cut directly
+and is not moved; the tests therefore keep such cases steady.
+
+\subsection{Solver-section keywords}
+
+The following keywords control the split behaviour and the post-processing
+of the split solution.  They are read from the \texttt{Solver} section.
+
+\sifbegin
+\sifitemnt{Solver}{}
+\sifbegin
+\sifitem{SplitFEM}{Logical}
+Activate the SplitFEM machinery for this solver.  The solver must support
+the two-pass assembly described above.  The flag is also used by
+\texttt{ElmerSolver} to schedule the levelset update, the optional
+extrapolation, and the mesh output after the time step.
+\sifitem{SplitFEM extend}{Logical [False]}
+Extend the solved field from the active side to the passive side by solving
+an auxiliary finite element problem with a diffusion matrix.  This is a
+geometric extension, not a physical boundary condition.  It is implemented
+for one degree of freedom per node only and stops with a fatal error for
+multi-component fields.
+\sifitem{SplitFEM extrapolate}{Logical [False]}
+Extrapolate the solution to nodes on the passive side using the cut edges.
+This is an alternative to \texttt{SplitFEM extend}.  The implementation
+loops over the field components and is not restricted to a scalar field.
+\sifitem{Copy Back Values}{Logical [True]}
+Copy the values at the original mesh nodes back to the original nodal field
+after the split solve.  This is normally what makes the split solution
+visible to other solvers and to standard output.
+\sifend
+\sifend
+
+Note that \texttt{SplitFEM extend}, \texttt{SplitFEM extrapolate}, and
+\texttt{Copy Back Values} are read from the solver section.  Some of the
+shipped test input files place \texttt{SplitFEM extend} in the
+\texttt{Simulation} section; that placement does not affect the code.
+
+\subsection{Geometry and body keywords}
+
+These keywords are read from the \texttt{Simulation} section.
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{SplitFEM Inside Body}{Integer [number of bodies]}
+Body index assigned to elements on the negative side of the levelset.  The
+default is the last body of the model.  The material and body force of this
+body are used for the inside part of the split elements.
+\sifitem{SplitFEM Outside Body}{Integer [inside body + 1]}
+Body index assigned to elements on the positive side of the levelset.  A
+value of zero means that the outside has no body and therefore no material
+or body force.  This is the usual choice for a one-sided problem.  If a
+non-zero body is used, that body must exist in the model.  For a single-body
+model, set the value to zero explicitly; the default \texttt{inside body + 1}
+refers to a body that does not normally exist.
+\sifitem{SplitFEM Epsilon}{Real [1.0e-3]}
+Tolerance used when a cut point lies very close to an existing node.  With
+the default relative interpretation, the value is the fractional distance
+along the edge below which the existing node is treated as the cut node
+instead of creating a new node.
+\sifitem{SplitFEM Epsilon Absolute}{Logical [False]}
+Interpret \texttt{SplitFEM Epsilon} as an absolute levelset value rather
+than as a relative position along the edge.
+\sifitem{SplitFEM Edge Epsilon}{Real [10 $\times$ SplitFEM Epsilon]}
+Additional tolerance used when deciding whether a cut edge is too close to
+an already cut node.  The purpose is to avoid degenerate elements and
+duplicate cut nodes.
+\sifitem{SplitFEM Extruded Mesh}{Logical [automatically detected]}
+In a three-dimensional mesh, tell the code whether the mesh is an extruded
+mesh whose levelset is defined on the top surface.  If the keyword is
+absent, a 3D mesh is treated as extruded when all bulk elements are wedges
+or bricks.  A mesh of tetrahedra is cut directly and does not support the
+moving-levelset or isoline machinery.
+\sifitem{SplitFEM Passive Outside}{Logical [True if outside body is 0]}
+Exclude the positive side from the linear system.  The cut degrees of
+freedom are still present.  This is the normal one-sided mode.
+\sifitem{SplitFEM Passive Inside}{Logical [True if inside body is 0]}
+Exclude the negative side from the linear system.  This is used when the
+negative side is the inactive side.  If both passive flags are true,
+\texttt{SplitFEM Passive Outside} takes precedence.
+\sifitem{SplitFEM bodyfitted}{Logical [False]}
+Move original nodes that lie very close to the zero levelset onto the
+levelset, so that the original mesh follows the interface as closely as
+possible.  This changes the original coordinates and should not be used in a
+transient problem where the same mesh is reused.
+\sifitem{SplitFEM Interface BC}{Integer [no default]}
+Boundary-condition index given to the interface elements created by the
+split.  The keyword should be set whenever interface elements are created; the
+code reads it without a fallback value, so leaving it out leaves the index
+undefined.
+\sifend
+\sifend
+
+The following keyword is read from a \texttt{Boundary Condition} section.
+
+\sifbegin
+\sifitemnt{Boundary Condition}{}
+\sifbegin
+\sifitem{SplitFEM Forbidden Boundary}{Logical [False]}
+Mark a boundary that the levelset must not cross.  If a cut edge lies on a
+boundary carrying this flag, the run is stopped with a fatal error.  This is
+a guard against a levelset escaping the intended domain, not a boundary
+condition on the solution.
+\sifend
+\sifend
+
+\subsection{Moving levelset keywords}
+
+The levelset may be translated or moved normal to the interface.  These
+keywords are read from the \texttt{Simulation} section.  They operate on the
+one-dimensional isoline mesh and are therefore available for 2D meshes and
+extruded 3D meshes only.  In a general (non-extruded) 3D mesh the update
+returns early and the levelset is kept fixed.  A warning is issued only when
+a \texttt{Levelset Velocity} keyword is present or \texttt{SplitFEM normal
+move} is true; other moving-levelset keywords are silently ignored in that
+case.
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{Levelset Velocity 1}{Real [0]}
+Constant velocity component in the first coordinate direction.  The isoline
+coordinates are advanced by this value times the time step.
+\sifitem{Levelset Velocity 2}{Real [0]}
+Constant velocity component in the second coordinate direction.
+\sifitem{Levelset Velocity Variable}{String}
+Name of a vector variable on the isoline mesh.  The components
+\texttt{<name> 1} and \texttt{<name> 2} are used to advance the isoline
+coordinates.  This allows a position-dependent velocity.
+\sifitem{Levelset Speed}{Real [0]}
+Constant normal speed.  The levelset values on the isoline are advanced by
+this speed times the time step.  This is intended for simple calving or
+erosion tests.
+\sifitem{Levelset Speed Variable}{String}
+Name of a scalar variable on the isoline mesh giving a position-dependent
+normal speed.
+\sifitem{Levelset Speed Multiplier}{Real [1]}
+Multiplier applied to \texttt{Levelset Speed Variable}.
+\sifitem{SplitFEM normal move}{Logical [False]}
+Move the isoline in its normal direction instead of advecting its
+coordinates.  This is used together with a non-signed-distance levelset.
+\sifitem{SplitFEM signed distance nonzero}{Logical [False]}
+Declare that the levelset is not a signed distance function.  The code then
+recomputes a signed distance from the polyline representation of the
+interface.
+\sifitem{SplitFEM critical angle}{Real [60]}
+Critical angle in degrees used when selecting polyline segments while
+recomputing the signed distance from a non-zero levelset.
+\sifitem{SplitFEM node history}{Logical [False]}
+Retain a correction based on the polyline history between time steps.  This
+is an experimental aid for moving interfaces.
+\sifitem{SplitFEM check ls field}{Logical [False]}
+Run additional consistency checks on the isoline field after the levelset
+update.
+\sifend
+\sifend
+
+\subsection{Isoline and visualization keywords}
+
+The following keywords control which fields are projected onto the
+one-dimensional isoline mesh and onto an optional visualization mesh.  The
+\texttt{isoline variable} keywords are read from the \texttt{Simulation}
+section.  The \texttt{project variable} keywords are read from the
+\texttt{Solver} section, because the visualization mesh is created by the
+solver output routine.
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{isoline variable (k)}{String}
+Name of a field to be interpolated onto the one-dimensional isoline mesh.
+The variables are numbered consecutively from one; interpolation stops at
+the first missing index.  The primary variables of all SplitFEM solvers and
+the levelset itself are always included.
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Solver}{}
+\sifbegin
+\sifitem{project variable (k)}{String}
+Name of a field to be included in the optional split visualization mesh.
+The variables are numbered consecutively from one; the list stops at the
+first missing index.  This keyword has an effect only when
+\texttt{SplitFEM Mesh Save} or \texttt{SplitFEM Mesh Output} is active.
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{SplitFEM Mesh Save}{Logical [False]}
+Attach the split mesh to the mesh hierarchy as \texttt{Mesh \% Next} (or
+\texttt{Mesh \% Next \% Next} when an isoline mesh exists) so that the
+standard postprocessor can write it.  No separate mesh file is produced.
+\sifitem{SplitFEM Mesh Output}{Logical [False]}
+Write the actual split mesh to disk in a directory named
+\texttt{<mesh name>-split}.
+\sifend
+\sifend
+
+\subsection{Keyword-list coverage}
+
+\texttt{SOLVER.KEYWORDS} does not currently list every keyword that the
+SplitFEM implementation reads.  The missing entries include
+\texttt{SplitFEM Edge Epsilon}, \texttt{SplitFEM Extruded Mesh},
+\texttt{SplitFEM Passive Outside}, \texttt{SplitFEM Passive Inside},
+\texttt{SplitFEM bodyfitted}, \texttt{SplitFEM Mesh Output},
+\texttt{SplitFEM normal move}, \texttt{SplitFEM signed distance nonzero},
+\texttt{SplitFEM critical angle}, \texttt{SplitFEM node history},
+\texttt{SplitFEM check ls field}, \texttt{Copy Back Values},
+\texttt{SplitFEM Forbidden Boundary}, and the \texttt{Levelset Speed}
+keywords.  Only \texttt{isoline variable 1} and \texttt{project variable 1}
+are listed, although the implementation accepts any index.  Keyword checking
+may therefore report warnings for valid input.
+
+Some listed sections are also misleading for SplitFEM.
+\texttt{Levelset Velocity 1} and \texttt{Levelset Velocity 2} are listed
+under \texttt{Material} (where the level-set solvers read them), but SplitFEM
+reads them from \texttt{Simulation}; the \texttt{Levelset Velocity 3} entry
+has no SplitFEM reader at all.  \texttt{Levelset Variable} is listed in both
+the solver and simulation lists but SplitFEM reads it from
+\texttt{Simulation}.  \texttt{project variable 1} is listed under both
+\texttt{Solver} and \texttt{Simulation}, and only the \texttt{Solver} entry
+matches the SplitFEM reader.
+
+\section{The ModelPDECutFEM solver}
+\label{sec:cutfem-modelpde}
+
+The module \texttt{ModelPDECutFEM} is a prototype scalar
+advection--diffusion--reaction solver that splits cut bulk elements during
+assembly.  It is selected with
+\ttbegin
+Procedure = "ModelPDECutFEM" "AdvDiffSolver"
+\ttend
+and is switched on with \texttt{CutFEM = Logical True}.  With the flag off it
+performs a conventional unsplit assembly on the original mesh.
+
+For a split element the solver calls \texttt{CutInterfaceBulk} repeatedly,
+obtains the sub-elements, and integrates
+\begin{equation}
+\rho\,\frac{\partial u}{\partial t}
+- \nabla\cdot(D\nabla u)
++ c\,\mathbf{a}\cdot\nabla u
++ R\,u
+= f
+\label{eq:cutfem-modelpde}
+\end{equation}
+over each sub-element.  Here $D$ is the diffusion coefficient, $c$ the
+convection coefficient, $\mathbf{a}$ the convection velocity, $R$ the
+reaction coefficient, $\rho$ the time-derivative coefficient, and $f$ the
+field source.  The on-the-fly split elements are not added to the mesh.  The
+same \texttt{SplitFEM Inside Body} and \texttt{SplitFEM Outside Body}
+keywords select the bodies (and hence the materials and body forces) used
+for the two sides of the cut.
+
+\paragraph{Important limitations.}
+The \texttt{CutFEM} path is not in a usable state at the documented source
+revision.  The shared routines \texttt{CutInterfaceCheck},
+\texttt{CutInterfaceBulk}, and \texttt{CutInterfaceBC} depend on module data
+(\texttt{CutDof}, \texttt{CutPerm}, \texttt{CutInterp}, and the levelset
+name) that is initialized by \texttt{CreateSplitFEMPerm}.  The
+\texttt{ModelPDECutFEM} solver never calls \texttt{CreateSplitFEMPerm}; its
+initialization routine only sets two flags.  A run with only
+\texttt{CutFEM = Logical True} therefore reaches the cut routines with
+uninitialized data.  A prior SplitFEM solver in the same input file would
+create the module data as a side effect, but that is not a supported
+workflow.
+
+There are further concrete limitations in the same source file:
+\begin{itemize}
+\item The \texttt{CutFEM Solver} logical is set by the initialization
+      routine but is never read anywhere; it is a no-op keyword.
+\item The on-the-fly interface elements returned by
+      \texttt{CutInterfaceBC} have no \texttt{BoundaryInfo} pointer.  The
+      boundary assembly calls \texttt{GetBC} on them, obtains a null
+      pointer, and returns without applying any flux or Robin condition.
+      The code for \texttt{Field Flux}, \texttt{Robin Coefficient}, and
+      \texttt{External Field} on the split interface is therefore present
+      but inactive.  The same keywords do work on ordinary boundary
+      elements of the original mesh.
+\item The nonlinear loop does not call \texttt{DefaultInitialize}, so
+      repeated nonlinear iterations assemble into a matrix that has not
+      been zeroed.  The default number of nonlinear iterations is one, which
+      hides the problem in the simplest cases.
+\item The \texttt{CutFEM} keyword is not listed in \texttt{SOLVER.KEYWORDS},
+      so the keyword checker does not validate it.
+\item There is no regression test for \texttt{ModelPDECutFEM}.  The
+      historical \texttt{CutFEMPoisson*} tests were renamed to
+      \texttt{SplitFEMPoisson*} when the library was renamed, and the
+      \texttt{ModelPDECutFEM} solver was not updated in that change.
+\end{itemize}
+
+\subsection{Material, body-force, and boundary keywords}
+
+The coefficients are read from the material, body force, and boundary
+condition associated with the (sub-)element.  If a coefficient is absent,
+the generic \texttt{GetReal} lookup returns zero.  The convection velocity
+components are used up to the coordinate-system dimension; the third
+component is ignored in a two-dimensional case.
+
+\sifbegin
+\sifitemnt{Material}{}
+\sifbegin
+\sifitem{Diffusion Coefficient}{Real [0]}
+Coefficient $D$ in the diffusion term.
+\sifitem{Reaction Coefficient}{Real [0]}
+Coefficient $R$ in the reaction term.
+\sifitem{Convection Coefficient}{Real [0]}
+Scalar coefficient $c$ multiplying the convection velocity in the
+convection term.
+\sifitem{Time Derivative Coefficient}{Real [0]}
+Coefficient $\rho$ of the time derivative.
+\sifitem{Convection Velocity 1}{Real [0]}
+First component of the convection velocity $\mathbf{a}$.
+\sifitem{Convection Velocity 2}{Real [0]}
+Second component of the convection velocity $\mathbf{a}$.
+\sifitem{Convection Velocity 3}{Real [0]}
+Third component of the convection velocity $\mathbf{a}$; used in 3D only.
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Body Force}{}
+\sifbegin
+\sifitem{Field Source}{Real [0]}
+Source term $f$ in the equation.
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Boundary Condition}{}
+\sifbegin
+\sifitem{Field Flux}{Real [0]}
+Prescribed flux contribution added to the right-hand side of a boundary
+element.
+\sifitem{Robin Coefficient}{Real [0]}
+Coefficient $C$ in the Robin condition.  The assembled boundary term is
+$C(u-u_0)$, where $u_0$ is the external field.
+\sifitem{External Field}{Real [0]}
+External value $u_0$ used by the Robin condition.
+\sifend
+\sifend
+
+\sifbegin
+\sifitemnt{Solver}{}
+\sifbegin
+\sifitem{CutFEM}{Logical [False]}
+Enable on-the-fly splitting in \texttt{ModelPDECutFEM}.  This is the
+keyword that selects the prototype path.
+\sifitem{Use Global Mass Matrix}{Logical}
+When \texttt{CutFEM} is true, the initialization routine sets this to true
+if the user has not already set it.  It is a real assembly option read by
+the common assembly routines; it is not specific to CutFEM.
+\sifitem{CutFEM Solver}{Logical}
+Internal flag set by the initialization routine.  It is never read by the
+current source and has no effect.
+\sifitem{Nonlinear System Max Iterations}{Integer [1]}
+Standard solver keyword.  Because the CutFEM assembly does not reset the
+matrix between iterations, values greater than one are not safe in the
+current implementation.
+\sifend
+\sifend
+
+\section{A representative SplitFEM example}
+
+The following input is representative of the regression cases
+\texttt{fem/tests/SplitFEMPoisson3} and \texttt{SplitFEMPoisson4}.  It uses
+a triangular mesh, a circular initial levelset, and the tested
+\texttt{SplitFEM} route.  It is not an exact copy of a shipped case: the
+second solver of \texttt{SplitFEMPoisson4} and its second field have been
+removed, and the linear-solver settings have been simplified.  The
+\texttt{square-tri.grd} mesh and \texttt{ELMERSOLVER\_STARTINFO} file are
+shipped with those regression cases, not with this manual, so the listing is
+illustrative rather than a self-contained runnable directory.  It is not a
+\texttt{ModelPDECutFEM} example, because that solver has no working
+initialization at this revision.
+
+\ttbegin
+Header
+  Mesh DB "." "square-tri"
+End
+
+Simulation
+  Simulation Type = Transient
+  Timestep Intervals = 3
+  Timestep Sizes = 1.0
+  Steady State Max Iterations = 1
+  Output Intervals = 1
+
+  Levelset Variable = String "Surface"
+  Levelset Velocity 1 = Real 0.006
+  Levelset Velocity 2 = Real 0.002
+
+  SplitFEM Epsilon = Real 1.0e-3
+  SplitFEM Interface BC = Integer 4
+  SplitFEM Inside Body = Integer 1
+  SplitFEM Outside Body = Integer 0
+
+  Isoline Variable 1 = String "Potential"
+  Isoline Variable 2 = String "Surface"
+End
+
+Body 1
+  Equation = 1
+  Material = 1
+  Body Force = 1
+  Initial Condition = 1
+End
+
+Initial Condition 1
+  Surface = Variable "Coordinate"
+    Real MATC "tx(0)^2+tx(1)^2-0.7^2"
+End
+
+Equation 1
+  Active Solvers(1) = 1
+End
+
+Solver 1
+  Equation = "SplitFem"
+  Variable = Potential
+  Procedure = "ModelPDE" "AdvDiffSolver"
+  Time Derivative Order = 1
+  Time Order = 1
+  Nonlinear System Max Iterations = 1
+
+  Linear System Solver = Iterative
+  Linear System Iterative Method = BiCGStab
+  Linear System Max Iterations = 1000
+  Linear System Convergence Tolerance = 1.0e-8
+  Linear System Preconditioning = ILU0
+
+  Exported Variable 1 = Surface
+  SplitFEM = Logical True
+End
+
+Material 1
+  Diffusion Coefficient = 1.0
+End
+
+Body Force 1
+  Field Source = Real 1.0
+End
+
+Boundary Condition 1
+  Target Boundaries(1) = 1
+End
+
+Boundary Condition 2
+  Target Boundaries(1) = 3
+End
+
+Boundary Condition 3
+  Target Boundaries(2) = 2 4
+End
+
+Boundary Condition 4
+  Robin Coefficient = Real 1.0
+  External Field = Real 0.0
+End
+\ttend
+
+The interface is the zero levelset of \texttt{Surface}.  Boundary condition
+4 is the condition applied on the interface elements created by the split;
+its index is the value of \texttt{SplitFEM Interface BC}.  The initial
+condition must provide the levelset values at the mesh nodes.
+
+\section{Regression tests and known gaps}
+
+The source tree contains the following SplitFEM regression tests:
+\begin{itemize}
+\item \texttt{SplitFEMPoisson1}: 2D triangles;
+\item \texttt{SplitFEMPoisson2}: 2D quadrilaterals;
+\item \texttt{SplitFEMPoisson3}: 2D triangles with a limiter;
+\item \texttt{SplitFEMPoisson4}: two coupled solvers;
+\item \texttt{SplitFEMPoisson3DHex}: extruded hexahedra;
+\item \texttt{SplitFEMPoisson3DPrism}: extruded wedges;
+\item \texttt{SplitFEMPoisson3DTets}: tetrahedra.
+\end{itemize}
+The first six are marked with the \texttt{quick} and \texttt{splitfem}
+labels; the tetrahedral case is marked with the \texttt{splitfem} label.
+They exercise the \texttt{ModelPDE} path.  \texttt{ModelPDEhandle} supports
+the same SplitFEM mechanism
+(\texttt{fem/src/modules/ModelPDEhandle.F90:120}), but it has no SplitFEM
+regression test.
+
+There is no test for \texttt{ModelPDECutFEM}, and no test for the
+\texttt{CutFEM} keyword.  This is the main reason the prototype should not
+be used for production work.  A future test should at least verify that
+\texttt{CutFEM = Logical True} runs without a prior SplitFEM solver and that
+the interface flux and Robin terms change the solution.
