@@ -39,9 +39,12 @@ A handicap of the procedure described is that the symmetry of the original matri
 This may affect the applicability of linear system solvers. There are two remedies to ensure that the matrix remains symmetric.
 %to the symmetry of the matrix 
 The column may also be zeroed except for the diagonal entry and the contribution of the known values may be subtracted from the RHS vector. 
-The second option is to eliminate all the rows and columns related to the known values. 
+This is done automatically, without changing the matrix structure, when the matrix has been declared
+symmetric with \texttt{Linear System Symmetric = Logical True}; see Chapter~\ref{ch:linsys} for the
+linear system options. The second option is to eliminate all the rows and columns related to the known values.
 This reduces the size of the matrix but has an additional cost
 as a secondary matrix is created and the values are copied into it. 
+The module \texttt{EliminateDirichlet} implements the latter alternative.
 
 The standard Dirichlet conditions are given by referring to objects which have a lower dimension than the 
 leading dimension in the geometry definition, i.e.\ for 3D problems values are usually fixed only at 2D faces.
@@ -87,8 +90,23 @@ flag enforces the BCs to be set in the order of boundary condition numbering ent
      is always \texttt{Real}.
      \sifitem{Varname i}{Real}
      For multicomponent fields the Dirichlet condition may be set for each field component separately.
+     \sifitem{Varname DOFs}{Real}
+     For a scalar variable (one degree of freedom per node) this spelling is also accepted as a
+     fallback for \texttt{Varname}. For a multicomponent field the components are given with
+     \texttt{Varname 1}, \texttt{Varname 2}, \ldots; the form \texttt{Varname DOFs} is not
+     read as a multi-component array by the Dirichlet routine.
      \sifitem{Varname Condition}{Real}
      The Dirichlet condition related to the variable is set to be active only when the condition variable is positive.
+     \sifitem{Friction BC Varname}{Logical}
+     Activates a friction boundary condition for a two-component field. A force proportional to the normal
+     component is added to the tangential component with the coefficient given by
+     \texttt{Friction Coefficient Varname}. The formulation assumes a 2D system.
+     \sifitem{Friction Coefficient Varname}{Real}
+     The friction coefficient used with \texttt{Friction BC Varname}.
+     \sifitem{Friction Normal Component Varname}{Integer}
+     The component that is taken as the normal direction when \texttt{Friction BC Varname} is used.
+     It is not needed when the boundary has a \texttt{Normal-Tangential Varname} condition, in which
+     case the first component is used.
      \sifitem{Varname \{e\} i}{Real}
      This keyword is used to define the vector $\tensor{g}$ so that its tangential trace $\tensor{g} \times \tensor n$
      is approximated by $\tensor{u}_h \times \tensor n$, with $\tensor{u}_h$ the edge element interpolating function
@@ -114,6 +132,61 @@ flag enforces the BCs to be set in the order of boundary condition numbering ent
   \sifend
 \sifend
 
+\subsection{Special Dirichlet constraints}\label{sec:specialdirichlet}
+
+In addition to a value given for every node of the target group, the Dirichlet machinery supports
+constraints that couple the nodal values to each other. They are given in a \texttt{Boundary Condition}
+section, except for \texttt{Single Node}, \texttt{Constant} and \texttt{Profile}, which are also read
+from a \texttt{Body Force} section. \texttt{Curve}, \texttt{Hinge} and \texttt{Plane} are boundary
+conditions only. The keyword name is constructed from the variable name and the suffix shown below.
+
+\sifbegin
+  \sifitem{Varname Single Node}{Real}
+  Fixes the value of one node of the target group to the given value. The node is selected
+  automatically so that a unique node is used also in parallel. This is a convenient way to remove
+  a remaining rigid-body mode. The selection may be overridden with
+  \texttt{Varname Single Node Index}, which gives the absolute node index.
+  \sifitem{Varname Constant}{Logical}
+  Imposes one common unknown value on all nodes of the target group, so that the field is constant
+  over the boundary or body. The value is solved, not prescribed. The constraint is eliminated with
+  an extra global unknown in parallel or when \texttt{Constant Condition Global Dofs} is active,
+  and by lumping the rows to one node in serial otherwise.
+  \sifitem{Varname Constant Flux}{Real}
+  Adds a given total flux to the equation of the common unknown created by \texttt{Varname Constant}.
+  It is applied only for a scalar equation (one degree of freedom per node).
+  \sifitem{Varname Constant Coefficient}{Real}
+  Adds a coefficient (for example a conductance) to the diagonal of the common unknown created by
+  \texttt{Varname Constant}. It is applied only for a scalar equation.
+  \sifitem{Varname Constant Resistance}{Real}
+  Scales the constraint equation of \texttt{Varname Constant} when it is formed. The default
+  is one. It is applied per component in the global-dof form. In the serial row-lumping form it
+  is intended for scalar equations; for vector equations only the moved rows, not the
+  supernode row, are scaled, so it should not be relied on there.
+  \sifitem{Varname Profile}{Real}
+  As \texttt{Varname Constant}, but with nodal weights $w_i$ so that the constraint is
+  $u_i = (w_i/w_{\max}) c$ for one common unknown $c$, where the weights are normalized so that
+  the weight with the largest absolute value becomes one (its sign is irrelevant since it only
+  changes the sign of $c$). The weights are given as a nodal field.
+  \texttt{Varname Profile Flux}, \texttt{Varname Profile Coefficient} and
+  \texttt{Varname Profile Resistance} have the same meaning as the corresponding
+  \texttt{Constant} keywords. Flux and coefficient are applied only for a scalar equation;
+  resistance is applied per component in the global-dof form and has the same scalar-only
+  restriction in the serial row-lumping form as \texttt{Varname Constant Resistance}.
+  \sifitem{Varname Curve}{Real}
+  Constrains a vector field to a curve or surface given implicitly by $f(\point{x})=0$. The
+  function $f$ is a real or MATC expression of the coordinates. The component that is most
+  sensitive to the normal of the curve is constrained, and the other
+  components are used to express the tangent direction. The field must have at least two
+  components. The components may be chosen with \texttt{Varname Curve Components}.
+  \sifitem{Varname Hinge}{Logical}
+  Constrains a vector field to a cylinder that is fitted to the nodes of the target group.
+  In 2D this is a circle. The constraint is a special case of \texttt{Varname Curve}.
+  \sifitem{Varname Plane}{Logical}
+  Expresses every degree of freedom on the target group as an affine combination of the values at
+  two (2D) or three (3D) extremum nodes. The field is hence forced to vary linearly over the
+  target group. The extremum nodes may also be given with \texttt{Varname Plane Node Indices}.
+\sifend
+
 \noindent
 The Dirichlet-like conditions for bodies. It is also possible to set the values of an exported variable
 with exactly the same logic.
@@ -126,7 +199,19 @@ with exactly the same logic.
      When the body force definition is assigned to a body, the variable values will be fixed as defined. 
     \sifitem{Varname Condition}{Real}
      The conditional Dirichlet-like condition may also be given for bodies.
-  \sifend
+     \sifitem{Varname Passive}{Real}
+     A nodal mask for the passive element machinery. A node is passive where the value is positive.
+     This keyword is read only from a \texttt{Body Force} section; a boundary-condition entry is
+     ignored. It is used together with the passive element machinery described in the chapter on
+     generic solver utilities.
+     \sifitem{Varname Condition Passive}{Logical}
+     When true, the body-force Dirichlet values are set only on passive elements and on nodes
+     without an active equation (zero diagonal). The conditional \texttt{Varname Condition} is
+     still honoured if it is given. This keyword is read only from a \texttt{Body Force} section.
+     Of the special constraints in Section~\ref{sec:specialdirichlet}, only
+     \texttt{Varname Single Node}, \texttt{Varname Constant} and \texttt{Varname Profile} may also
+     be given in a \texttt{Body Force} section.
+   \sifend
 \sifend
 
 \noindent
@@ -134,16 +219,40 @@ The following may be used in conjunction with the Dirichlet conditions to affect
 \sifbegin
   \sifitemnt{Solver}{solver id}
   \sifbegin
-    \sifitem{Linear System Symmetric}{Logical True}
-    Make the matrix symmetric by eliminating the known values from the RHS and by zeroing the appropriate matrix entries.
-    \sifitem{Before Linsolve}{"EliminateDirichlet" "EliminateDirichlet"}
-    Creates the secondary matrix of a reduced size by eliminating Dirichlet 
-    conditions and passing this to the linear system solver.
+    \sifitem{Linear System Symmetric}{Logical [False]}
+    Declares that the assembled matrix is symmetric. When true, the matrix entries in the
+    constrained rows are zeroed and the corresponding column entries are cleared symmetrically
+    with their known contributions moved to the RHS, so that symmetry is preserved without
+    changing the matrix structure. This does not symmetrize a matrix that is not symmetric; the
+    flag must be set consistently with the equation and the linear solver. The default is
+    \texttt{False}.
+    \sifitem{Linear System Dirichlet Scaling}{Logical}
+    Takes the diagonal entry of a Dirichlet row from the linear system scaling instead of using
+    unity. When \texttt{False}, a unit diagonal is used. The default is the value of
+    \texttt{Linear System Scaling}, which is \texttt{True}. See Chapter~\ref{ch:linsys}.
+    \sifitem{Dirichlet BC Order}{Integer}
+    Gives the order in which the boundary conditions are set when
+    \texttt{Set Dirichlet BCs by BC Numbering} is \texttt{True}. The array must have one entry
+    for each boundary condition. Without this keyword the conditions are set in the order of
+    their BC numbers.
+    \sifitem{Extruded Child BC Zero}{Logical}
+    Sets the boundary conditions created at the start and end of an extrusion to zero. The
+    child BCs are taken from the \texttt{Extruded Child BCs} keyword of the \texttt{Body} section.
+    \sifitem{Constant Condition Global Dofs}{Logical [False]}
+    Uses an extra global unknown for the \texttt{Varname Constant} and \texttt{Varname Profile}
+    conditions also in serial. In parallel this is always done. The global-dof form requires
+    the primary nodal field in the default (non-coupled, non-DG) Dirichlet path; coupled and
+    block systems and discontinuous Galerkin fields stop with a fatal error if it is requested.
+    \sifitem{Before Linsolve}{String}
+    Name of an external procedure that is called just before the linear solver. The module
+    \texttt{EliminateDirichlet} is an example: it creates a reduced system by eliminating the
+    rows and columns with Dirichlet conditions. The procedure must be available as a shared
+    library solver module.
   \sifend
 \sifend
 
 
-\section{Soft limiters}
+\section{Soft limiters}\label{sec:softlimiters}
 
 \index{limiter}\index{upper limit}\index{lower limit}
 The user may set soft lower and upper limits to the values of the field variable. 
@@ -156,16 +265,50 @@ is negative (or positive). The limiters may be applied to both boundary conditio
 \sifbegin
   \sifitemnt{Solver}{solver id}
   \sifbegin
-      \sifitem{Apply Limiter}{Logical True}
+      \sifitem{Apply Limiter}{Logical [False]}
       Activates the search for limiters and also activates the computation of nodal loads.
-      \sifitem{Limiter Value Tolerance}{Real}
+      The loads are written to the variable \texttt{Varname Contact Load}.
+      \sifitem{Limiter Value Tolerance}{Real [1.0e-8]}
       Defines the tolerance of the field value by which a node is added to the contact set.
-     \sifitem{Limiter Load Tolerance}{Real}
+     \sifitem{Limiter Load Tolerance}{Real [1.0e-8]}
       Defines the tolerance of the nodal load to determine whether a node is removed from the contact set.
-     \sifitem{Limiter Load Sign Negative}{Logical}
+     \sifitem{Limiter Relative Tolerance}{Logical [False]}
+     When true, the value and load tolerances are scaled by the maximum absolute values of the
+     field and the load, respectively.
+     \sifitem{Limiter Load Sign Negative}{Logical [False]}
      The default sign used for determining the contact set is derived from the default discretization of 
      the Poisson equation. If the equation would be multiplied by $-1$, the load would also change its sign. With that in mind,
      a possibility to influence the rules is given with this keyword. 
+    \sifitem{Apply Limiter Loads After}{Logical [False]}
+    Computes the nodal loads after the limiter has been applied instead of before it.
+    \sifitem{Apply Limiter Conservative Add After Iterations}{Integer}
+    From the nonlinear iteration after the given value onwards, adds degrees of freedom to the
+    contact set conservatively, i.e.\ only at the interface of the active and inactive sets.
+    Without this keyword the nodes are added whenever the value exceeds the limit.
+    \sifitem{Apply Limiter Conservative Remove After Iterations}{Integer}
+    From the nonlinear iteration after the given value onwards, removes degrees of freedom from
+    the contact set conservatively, i.e.\ only at the interface of the active and inactive sets.
+    \sifitem{Apply Limiter Remove Downstream}{Logical [False]}
+    Removes contact degrees of freedom only downstream of the contact region, in the
+    conservative removal mode. The direction is given with
+    \texttt{Apply Limiter Downstream Direction}; the default is 1.
+    \sifitem{Apply Limiter Downstream Direction}{Integer [1]}
+    The coordinate direction used by \texttt{Apply Limiter Remove Downstream}; a negative value
+    reverses the direction.
+    \sifitem{Limiter Passive First Timestep}{Logical [False]}
+    Keeps the contact set frozen during the first timestep after its initial determination
+    (the automatic freezing at the beginning of later timesteps happens regardless).
+    \sifitem{Limiter Global Active Condition}{Real}
+    When positive, all degrees of freedom are put in the contact set.
+    \sifitem{Limiter Global Passive Condition}{Real}
+    When positive, the contact set is emptied. It cannot be active together with
+    \texttt{Limiter Global Active Condition}.
+    \sifitem{Save Limiter}{Logical [False]}
+    Saves the active contact set as the field \texttt{Varname Contact Active}, with the value
+    $-1$ for a lower limit and $+1$ for an upper limit.
+    \sifitem{Linear System Limiter}{Logical [False]}
+    Uses the limiter values provided by the linear solver instead of determining them from the
+    field values. This is intended for linear solvers that implement their own limiting.
     \sifend
 
   \sifitemnt{Boundary Condition}{bc id}
@@ -174,6 +317,20 @@ is negative (or positive). The limiters may be applied to both boundary conditio
      The lower limit of field variable.
      \sifitem{Varname Upper Limit}{Real}
      The upper limit of field variable.
+     \sifitem{Varname Lower Initial}{Real}
+     An initial value for the lower limit, used when the contact set is first determined.
+     \sifitem{Varname Upper Initial}{Real}
+     An initial value for the upper limit.
+     \sifitem{Varname Lower Active}{Real}
+     A nodal mask for the lower limit. Where the mask is positive the degree of freedom is put in
+     the contact set; elsewhere the normal value and load tests apply.
+     \sifitem{Varname Upper Active}{Real}
+     A nodal mask for the upper limit. Where the mask is positive the degree of freedom is put in
+     the contact set; elsewhere the normal value and load tests apply.
+     \sifitem{Varname Lower Active Initial}{Real}
+     Initial values for the lower active mask, used when the contact set is first determined.
+     \sifitem{Varname Upper Active Initial}{Real}
+     Initial values for the upper active mask, used when the contact set is first determined.
    \sifend
 
    \sifitemnt{Body Force}{body force id}
@@ -182,8 +339,19 @@ is negative (or positive). The limiters may be applied to both boundary conditio
      The lower limit of field variable.
      \sifitem{Varname Upper Limit}{Real}
      The upper limit of field variable.
+     \sifitem{Varname Lower Initial}{Real}
+     An initial value for the lower limit.
+     \sifitem{Varname Upper Initial}{Real}
+     An initial value for the upper limit.
+     \sifitem{Varname Lower Active}{Real}
+     A nodal mask for the lower limit; a positive value puts the degree of freedom in the
+     contact set and elsewhere the normal tests apply.
+     \sifitem{Varname Upper Active}{Real}
+     A nodal mask for the upper limit; a positive value puts the degree of freedom in the
+     contact set and elsewhere the normal tests apply.
+     \sifitem{Varname Lower Active Initial}{Real}
+     Initial values for the lower active mask.
+     \sifitem{Varname Upper Active Initial}{Real}
+     Initial values for the upper active mask.
    \sifend
 \sifend
-
-
-
