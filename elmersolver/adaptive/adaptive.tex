@@ -134,11 +134,17 @@ can then be applied to extrapolate a new nearly optimal mesh density for the
 subsequent calculations. 
 
 The mesh refinements can be performed either by splitting the existing
-elements into smaller using the so-called RGB-refinement strategy described
-in [], or by performing a complete remeshing of the computational domain using
-the built-in unstructured mesh generators that produce high quality Delaunay
-triangulations. In the latter alternative not only mesh refinement is
-possible, but also local adaptive coarsening.
+elements into smaller ones using the built-in refinement strategy, or by
+performing a complete remeshing of the computational domain using external
+unstructured mesh generators (or MMG, when available) that produce high
+quality Delaunay triangulations. In the latter alternative not only mesh
+refinement is possible, but also local adaptive coarsening. The built-in
+adaptive splitter supports only first-order triangles (303); it stops with a
+fatal error for any other element type. This is a different feature from the
+mesh multiplication utility, which copies first-order points (101) unchanged
+and splits first-order lines (202), triangles (303), quadrilaterals (404),
+tetrahedra (504), wedges (706) and hexahedra (808); it does not support
+pyramids.
 
 \section{Keywords related to the adaptive solution}
 \end{versiona}
@@ -150,34 +156,155 @@ following keywords in the Solver block of the solver-input-file.
 
 \sifitem{Adaptive Mesh Refinement}{Logical} If set to true, then after
 the solution of the linear system the program computes residual error
-indicators for all active elements, estimates the global error, 
-computes a new mesh density and refines the mesh accordingly.
+indicators for all active elements, estimates the global error,
+computes a new mesh density and refines the mesh accordingly. The default is
+false. The keyword is read by the individual solver, so not every solver
+supports it.
 
 \sifitem{Adaptive Remesh}{Logical} If set to true, then a complete
-remeshing is performed after error estimation using the Mesh2D or
-Mesh3D generators. The new mesh density is written in file ``bgmesh''. 
-If set to false, then the RGB-splitting strategy for triangles is
-applied to perform the refinements.
+remeshing is performed after error estimation using an external mesh generator,
+or the MMG library when \texttt{Adaptive Remesh Use MMG} is set.
+For the external generator the new mesh density is written in file
+``bgmesh.nodes'' (or in a Gmsh background mesh if
+\texttt{Adaptive Remesh Use Gmsh} is set). If set to false, the built-in
+splitting strategy is applied to perform the refinements. The default is false.
+
+\sifitem{Adaptive Remesh Use MMG}{Logical} If set to true, remeshing is done
+with the MMG library instead of an external program. This requires that Elmer
+was compiled with MMG support; otherwise the run stops with an error.
+In parallel, 2D MMG remeshing is not available and stops with a fatal error.
+
+\sifitem{Adaptive Remesh Use Gmsh}{Logical} If set to true, write the
+background mesh in Gmsh format instead of the point-cloud \texttt{bgmesh.nodes}
+file. A \texttt{Mesh Command} must then be given.
+
+\sifitem{Adaptive Remesh Gmsh Use Pos Format}{Logical} If set to true, write
+the Gmsh background mesh in \texttt{.pos} format; otherwise a \texttt{.msh}
+file is written.
+
+\sifitem{Adaptive Remesh Serial}{Logical [False]} Used only by the parallel 3D
+MMG remeshing path. If set to true, the mesh is gathered on one process,
+remeshed serially with MMG3D, and partitioned and redistributed afterwards.
+
+\sifitem{Adaptive Remesh Owner}{Integer [0]} Used together with
+\texttt{Adaptive Remesh Serial}; the zero-based index of the process that
+performs the serial MMG3D remesh.
+
+\sifitem{Adaptive Scale Coordinates for MMG}{Logical [False]} Used in the
+parallel distributed 3D MMG remeshing path (when \texttt{Adaptive Remesh
+Serial} is false). If set to true, the mesh coordinates and the metric are
+scaled together before remeshing so that the anisotropic metric is consistent,
+and scaled back afterwards.
+
+\sifitem{Adaptive Rebalance}{Logical [True]} Used after parallel distributed 3D
+MMG remeshing (when \texttt{Adaptive Remesh Serial} is false). If set to true,
+the remeshed mesh is rebalanced with Zoltan before being redistributed.
+
+\sifitem{Mesh Command}{String} The command used to run the external mesh
+generator. If this is not given, the legacy \texttt{Mesh2D} or \texttt{Mesh3D}
+command is constructed from \texttt{Mesh Input File}.
+
+\sifitem{Mesh Input File}{String} The geometry input file passed to the
+external mesh generator. It is read from the solver section and, as a fallback,
+from the Simulation section.
+
+\sifitem{Mesh Conversion Command}{String} An optional command run after the
+mesh generator, for example to convert the generated mesh into Elmer format.
+The output directory is appended with \texttt{-out}.
 
 \sifitem{Adaptive Save Mesh}{Logical} If set to true, the subsequent
-meshes are stored in directories {\tt RefinedMeshN}, where $\tt N$
-is the number of the adaptive iterate.
+meshes are stored in directories {\tt RefinedMeshN} (or the name given by
+\texttt{Adaptive Mesh Name}), where $\tt N$
+is the number of the adaptive iterate. The default is false.
+
+\sifitem{Adaptive Mesh Name}{String} Base name for the saved and remeshed
+meshes. The default is \texttt{RefinedMesh}.
+
+\sifitem{Adaptive Mesh Numbering}{Logical [True]} If set to true, append the
+adaptive depth to the mesh name.
 
 \sifitem{Adaptive Error Limit}{Real} Error tolerance for the adaptive
-solution.
+solution. The default is 0.5.
 
 \sifitem{Adaptive Min H}{Real} Imposes a restriction on the mesh size.
-Default is zero.
+Default is zero, i.e. no lower limit.
 
 \sifitem{Adaptive Max H}{Real} Imposes a restriction on the mesh size.
-Default is infinite.
+A non-positive value means no upper limit; the default is zero.
 
 \sifitem{Adaptive Max Change}{Real} Controls the change in local
-mesh density between two subsequent adaptive iterates. Using this 
+mesh density between two subsequent adaptive iterates. Using this
 keyword the user can restrict the refinement/coarsening to stabilize
-the adaptive solution process. 
+the adaptive solution process. The default is 3.0.
+
+\sifitem{Adaptive Coarsening}{Logical [True]} If set to false, the adaptive
+mesh is only refined and never coarsened.
+
+\sifitem{Adaptive Min Depth}{Integer} The convergence test is applied only
+when the current adaptive depth exceeds this value. The default is zero, so
+the coarsest mesh is always refined at least once.
+
+\sifitem{Adaptive Max Depth}{Integer} Maximum adaptive depth. When the
+current depth exceeds this value, the mesh is marked finished and no further
+refinement is done. If the keyword is not given, no maximum depth is imposed.
+
+\sifitem{Adaptive Interpolate}{Logical [True]} If set to true, the solution
+is interpolated from the old mesh to the new mesh. Interpolation is relatively
+expensive in parallel, but disabling it may lose the solution history.
+
+\sifitem{Adaptive Output}{Logical [False]} If set to true, the adaptive
+fields \texttt{Hvalue}, \texttt{hConvergence}, \texttt{<VarName>.perror},
+\texttt{<VarName>.eRef} and \texttt{hRef} are marked for output, where
+\texttt{<VarName>} is the name of the solver variable. The field
+\texttt{<VarName>.error} is created regardless and is output by default.
+
+\sifitem{Adaptive Error Histogram}{Logical} If set to true, print a histogram
+of the elementwise error indicators.
+
+\sifitem{Flux Recovery}{Logical} If set to true, use flux recovery instead of
+the residual-based estimator. This requires an \texttt{RTFlux} variable
+created by a flux solver; the section of that solver must define
+\texttt{Material Parameter Name} and \texttt{Body Force Name}.
+
+\sifitem{Adaptive Max Error Scale}{Real [1.0]} Scale factor for the maximum
+element error in the convergence test.
+
+\sifitem{Adaptive Average Error Scale}{Real [1.0]} Scale factor for the
+global error estimate in the convergence test.
+
+\sifitem{Adaptive Max Outlier Fraction}{Real} Maximum allowed fraction of
+elements exceeding the error limit. If this is not given, no outlier
+filtering is applied.
+
+\sifitem{Adaptive Use Nodal Error As Limit}{Logical [False]} If set to true,
+use the maximum nodal error instead of the maximum element error in the
+convergence test. In the current implementation the nodal maximum is computed
+only in parallel runs; in serial this keyword should not be used because the
+value is not assigned.
+
+\sifitem{Adaptive Final Refinement}{Real} If given, perform one final
+refinement with the error limit multiplied by this value after convergence.
+
+\sifitem{Adaptive H Limit Scale}{Real [1.0]} Scale factor applied to the
+element size limit used when computing the desired mesh density. Used only by
+the MMG remeshing path.
+
+\sifitem{Adaptive Element Count}{Real} Desired total number of elements,
+given as a function of the adaptive iteration count. If positive, the mesh
+density is scaled to approach this count. Used only by the MMG remeshing path.
+
+\noindent
+\texttt{Adaptive H Limit Scale} and \texttt{Adaptive Element Count} are read
+only when \texttt{Adaptive Remesh} and \texttt{Adaptive Remesh Use MMG} are
+both true; they are ignored by the built-in splitter and by the
+external-command remeshing path.
 
 \sifend
+
+\noindent
+Adaptive refinement is not available for a discontinuous mesh; the run stops
+with a fatal error. The built-in splitter handles only first-order triangles,
+so any other bulk element also causes a fatal error.
 
 \begin{versiona}
 
@@ -197,38 +324,53 @@ SUBROUTINE MySolver( Model,Solver,Timestep,TransientSimulation )
   USE Adaptive
 
   INTERFACE
-    FUNCTION InsideResidual( Model, Element, Mesh, & 
-        Quant, Perm, Fnorm ) RESULT( Indicator )
+    SUBROUTINE InsideResidual( Model, Element, Mesh, &
+        Quant, Perm, Fnorm, Indicator )
       USE Types
-      TYPE(Element_t), POINTER :: Element
+      TYPE(Element_t) :: Element
       TYPE(Model_t) :: Model
-      TYPE(Mesh_t), POINTER :: Mesh
-      REAL(KIND=dp) :: Quant(:), Indicator, Fnorm
+      TYPE(Mesh_t) :: Mesh
+      REAL(KIND=dp) :: Quant(:), Indicator(2), Fnorm
       INTEGER :: Perm(:)
-    END FUNCTION InsideResidual
+    END SUBROUTINE InsideResidual
 
-    FUNCTION EdgeResidual( Model, Edge, Mesh, &
-        Quant, Perm ) RESULT( Indicator )
+    SUBROUTINE EdgeResidual( Model, Edge, Mesh, &
+        Quant, Perm, Indicator )
       USE Types
-      TYPE(Element_t), POINTER :: Edge
+      TYPE(Element_t) :: Edge
       TYPE(Model_t) :: Model
-      TYPE(Mesh_t), POINTER :: Mesh
-      REAL(KIND=dp) :: Quant(:), Indicator
+      TYPE(Mesh_t) :: Mesh
+      REAL(KIND=dp) :: Quant(:), Indicator(2)
       INTEGER :: Perm(:)
-    END FUNCTION EdgeResidual
+    END SUBROUTINE EdgeResidual
 
-    FUNCTION BoundaryResidual( Model, Edge, Mesh, &
-        Quant, Perm, Gnorm ) RESULT( Indicator )
+    SUBROUTINE BoundaryResidual( Model, Edge, Mesh, &
+        Quant, Perm, Gnorm, Indicator )
       USE Types
-      TYPE(Element_t), POINTER :: Edge
+      TYPE(Element_t) :: Edge
       TYPE(Model_t) :: Model
-      TYPE(Mesh_t), POINTER :: Mesh
-      REAL(KIND=dp) :: Quant(:), Indicator, Gnorm
+      TYPE(Mesh_t) :: Mesh
+      REAL(KIND=dp) :: Quant(:), Indicator(2), Gnorm
       INTEGER :: Perm(:)
-    END FUNCTION BoundaryResidual
+    END SUBROUTINE BoundaryResidual
   END INTERFACE
 
 \ttend
+
+\noindent
+ElmerSolver has an optional library-adaptivity path that can pick up the
+residual procedures from the solver binary. It is compiled only when the
+non-default preprocessor macro \texttt{LIBRARY\_ADAPTIVITY} is defined; the
+normal repository build does not define it. The path is requested with
+\texttt{Library Adaptivity = Logical True} in the solver section. If the
+keyword is absent, no automatic path is used. If the keyword is true but the
+code was built without \texttt{LIBRARY\_ADAPTIVITY}, the run stops with a fatal
+error. When both conditions hold, ElmerSolver looks for the symbols
+\texttt{MySolver\_inside\_residual}, \texttt{MySolver\_edge\_residual} and
+\texttt{MySolver\_boundary\_residual} and calls them after the solve when
+\texttt{Adaptive Mesh Refinement} is active. All three symbols must be present.
+If any of them is missing, no automatic refinement is performed and the manual
+call below is required.
 
 After these fixed declarations we may proceed normally by defining the local
 variables, allocate memory for local tables, integrate the stiffness matrix,
@@ -239,64 +381,71 @@ which should appear in the code right after the function {\tt DefaultSolve}.
 \ttbegin
   Norm = DefaultSolve()
 
-  IF ( ListGetLogical( Solver % Values, 'Adaptive Mesh Refinement' ) ) &
-      CALL RefineMesh( Model, Solver, Potential, Permutation, &
-              InsideResidual, EdgeResidual, BoundaryResidual )
+  IF ( ListGetLogical( Solver % Values, 'Adaptive Mesh Refinement', Found ) ) &
+      CALL RefineMesh( Model, Solver, Solver % Variable % Values, &
+              Solver % Variable % Perm, InsideResidual, EdgeResidual, &
+              BoundaryResidual )
 \ttend
 
-The functions {\tt InsideResidual}, {\tt EdgeResidual} and {\tt
-BoundaryResidual} defined in the interface block should finally
-be contained in {\tt MySolve}, and return the values of the error
-indicators described in the previous section.
+The residual subroutines defined in the interface block should finally
+be contained in {\tt MySolver}, and return the values of the error
+indicators described in the previous section. The two entries of
+\texttt{Indicator} are the two terms that are combined by the estimator; a
+scalar assignment sets both entries to the same value. The value of
+\texttt{Fnorm} is used to scale the final indicator.
 
 As an example, suppose that we are using linear triangles or tetrahedra
 for solving the Poisson equation. In this case it holds $\nabla \cdot
 q_h=0$ on each element $E$, and the contribution of the first term
-in (7.1) is simply
+in (\ref{estimator}) is simply
 \begin{equation}
 {\tt InsideResidual} = h_E\sqrt{ \int_E |f|^2 \ d\Omega}
 \end{equation}
-The function that computes the value of the inside residual could 
+The subroutine that computes the value of the inside residual could
 be written as follows.
 
 \ttbegin
-FUNCTION InsideResidual( Model, Element, Mesh, &
-        Quant, Perm, Fnorm ) RESULT( Indicator )
+SUBROUTINE InsideResidual( Model, Element, Mesh, &
+        Quant, Perm, Fnorm, Indicator )
+  USE DefUtils
   IMPLICIT NONE
   TYPE(Model_t) :: Model
   INTEGER :: Perm(:)
-  REAL(KIND=dp) :: Quant(:), Indicator, Fnorm
-  TYPE( Mesh_t ), POINTER    :: Mesh
-  TYPE( Element_t ), POINTER :: Element
+  REAL(KIND=dp) :: Quant(:), Indicator(2), Fnorm
+  TYPE(Mesh_t) :: Mesh
+  TYPE(Element_t) :: Element
 
-  TYPE(GaussIntegrationPoints_t), TARGET :: IP
+  TYPE(Nodes_t) :: Nodes
+  TYPE(GaussIntegrationPoints_t) :: IP
   TYPE(ValueList_t), POINTER :: BodyForce
-  REAL(KIND=dp) :: f, hK, detJ, Basis(MAX_NODES), &
-    dBasisdx(MAX_NODES,3), ddBasisddx(MAX_NODES,3,3), &
-    Source(MAX_NODES)
-  LOGICAL :: stat
+  REAL(KIND=dp) :: f, hK, detJ, Basis(MAX_ELEMENT_NODES), &
+    dBasisdx(MAX_ELEMENT_NODES,3), ddBasisddx(MAX_ELEMENT_NODES,3,3), &
+    Source(MAX_ELEMENT_NODES)
+  LOGICAL :: stat, Found
   INTEGER :: n
 
   Indicator = 0.0d0
   Fnorm = 0.0d0
-  hK = element % hK
+  hK = Element % hK
 
+  CALL GetElementNodes( Nodes, Element )
   BodyForce => GetBodyForce( Element )
-  Source = GetReal( Element, 'Source' )
+  Source = GetReal( BodyForce, 'Source', Found )
+  IF ( .NOT. Found ) Source = 0.0d0
 
   IP = GaussPoints( Element )
   DO n = 1, IP % n
     stat = ElementInfo( Element, Nodes, IP % u(n), IP % v(n), &
         IP % w(n), detJ, Basis, dBasisdx, ddBasisddx, .FALSE. )
     f = SUM( Source * Basis )
-    Fnorm = Fnorm + f**2 * detJ % IP % s(n)
+    Fnorm = Fnorm + f**2 * detJ * IP % s(n)
     Indicator = Indicator + f**2 * detJ * IP % s(n)
   END DO
 
   Fnorm = SQRT( Fnorm )
   Indicator = hK * SQRT( Indicator )
 
-END FUNCTION Inside Residual
+END SUBROUTINE InsideResidual
 
 \ttend
 For the boundary and edge residuals refer to the example {\tt
