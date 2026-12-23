@@ -69,43 +69,82 @@ it much easier to solve with standard linear solvers.
 
 \end{versiona}
 
-The following keywords should be put in the solver section of the solver in question. 
+The following keywords are given in the \texttt{Solver} section of the solver in question.
+They are read by the generic constraint routines in \texttt{ProjectorUtils.F90},
+\texttt{SolverBasics.F90} and \texttt{SolveCore.F90}.
+
 \sifbegin
-\sifitem{Apply Mortar BCs}{Logical}
-This flag introduces mortar BCs that results in linear constraints. More information on mortar BCs are provided 
+\sifitem{Apply Mortar BCs}{Logical [False]}
+This flag introduces mortar BCs that results in linear constraints. More information on mortar BCs are provided
 in Section~\ref{Mortar_Conditions_Section}.
-\sifitem{Apply Contact BCs}{Logical}
-This flag introduces contact BCs that results in linear constraints. 
-%\sifitem{No Explicit Constrained Matrix}{}
-\sifitem{Export Lagrange Multiplier}{Logical}
-If linear constraints are involved, this defines whether the related Lagrange multipliers should be saved as a field. 
-Often this field has a useful physical interpretation.
+\sifitem{Apply Contact BCs}{Logical [False]}
+This flag introduces contact BCs that results in linear constraints.
+\sifitem{Mortar BCs Additive}{Logical [False]}
+Combines overlapping constraint equations from several mortar conditions into shared rows
+instead of creating a separate constraint row for every projector row. This avoids redundant
+or conflicting rows when different conditions constrain the same degrees of freedom. It is
+enabled automatically when more than one mortar matrix is present and
+\texttt{Eliminate Linear Constraints} is active. It is also enabled automatically when
+\texttt{Apply Conforming BCs} is active, even when only one mortar matrix is present.
+\sifitem{Apply Integral BCs}{Logical [False]}
+Introduces integral constraints. An integral constraint on a boundary or body is selected with
+the logical keyword \texttt{Integral BC} and its prescribed value is given for each variable
+component with \texttt{Integral BC Varname} (for example
+\texttt{Integral BC Velocity 1} for a component of a vector field). The value is the integral
+of the variable over the boundary (or body), not its mean value; the mesh metric is included
+in the integration. A Robin-type flux integral constraint is selected with the logical keyword
+\texttt{Flux Integral BC}; it automatically enables Lagrange multiplier export. For an
+axisymmetric or cylindrical coordinate system, \texttt{Flux Integral BC Axi Correction}
+activates the metric-corrected flux constraint. The keywords \texttt{Integral BC} and
+\texttt{Flux Integral BC} may also be given in a \texttt{Body Force} section for an integral
+over the bodies using that body force.
+\sifitem{Export Lagrange Multiplier}{Logical [False]}
+If linear constraints are involved, this defines whether the related Lagrange multipliers should be saved as a field.
+Often this field has a useful physical interpretation. It is enabled automatically for flux
+integral constraints.
 \sifitem{Lagrange Multiplier Name}{String}
-Name of the Lagrange multiplier to be exported. 
-%'Enforce Exact Dirichlet BCs
-\sifitem{Use Transpose values}{Logical}
-Should we use the constraint matrix in a transposed form. 
-\sifitem{Nonlinear System Convergence Without Constraints}{Logical}
-Taking into account the linear constraints (i.e.\ the Lagrange multipliers) in the nonlinear system norm may have 
-a large impact on the value. Often it is preferable just to study the norm of the solution and neglect the 
-additional dofs associated with the constraints. This is enforced by setting this keyword to \texttt{True}.
-The same effect is obtained also by setting \texttt{NonLinear System Consistent Norm} to \texttt{True}. 
-
-\sifitem{Eliminate Linear Constraints}{Logical}
-This specifies whether the Lagrange multipliers are eliminated. A sufficient condition for the elimination is that the 
-slave part of the constraint matrix is diagonal. This may be obtained by either using a biorthogonal basis 
-with the accurate integration or in conjunction with a discontinuous boundary. 
-
-\sifitem{Eliminate Slave}{Logical}
+Name of the Lagrange multiplier to be exported. The default is
+\texttt{Lagrange Multiplier <equation>}, where \texttt{<equation>} is the value of the
+\texttt{Equation} keyword of the solver.
+\sifitem{Use Transpose Values}{Logical [False]}
+Should we use the constraint matrix in a transposed form.
+This is set automatically when a biorthogonal basis is used and
+\texttt{Biorthogonal Dual Lagrange Coefficients} is \texttt{False} (it is set to
+\texttt{False} when that keyword is \texttt{True}). It is rarely necessary to set it by
+hand.
+\sifitem{Eliminate Linear Constraints}{Logical [False]}
+This specifies whether the Lagrange multipliers are eliminated. A sufficient condition for the elimination is that the
+slave part of the constraint matrix is diagonal. This may be obtained by either using a biorthogonal basis
+with the accurate integration or in conjunction with a discontinuous boundary.
+When active, Elmer also enforces \texttt{Use Biorthogonal Basis} on the mortar boundaries
+where it is not explicitly given.
+\sifitem{Eliminate Slave}{Logical [False]}
 This enforces also the elimination of slave degrees of freedom using the constraint equations.
-This is not possible if the constraint matrix is not diagonal (for example  
-when using \texttt{Biorthogonal Dual LCoeff = True}), or there are diagonal entries in the 
-constraint equation rows. 
-
-\sifitem{Eliminate From Master}{Logical}
-Instead of eliminating the Lagrange multiplier using the slave part use the master part. 
+This is not possible if the constraint matrix is not diagonal (for example
+when using \texttt{Biorthogonal Dual Lagrange Coefficients = True}), or there are diagonal entries in the
+constraint equation rows.
+\sifitem{Eliminate From Master}{Logical [False]}
+Instead of eliminating the Lagrange multiplier using the slave part use the master part.
 This could be applicable if we use the keywords \texttt{Discontinuous Boundary} and \texttt{Mortar BC Diag}
-and the constraint equation involves the diagonal. In this way both the Lagrange multiplier and the slave dofs 
+and the constraint equation involves the diagonal. In this way both the Lagrange multiplier and the slave dofs
 can be eliminated.
-
+\sifitem{No Explicit Constrained Matrix}{Logical [False]}
+Avoids adding the constraint equations as explicit rows of the collection matrix. Instead the
+collection matrix keeps a pointer to \texttt{StiffMatrix \% ConstraintMatrix}, and the
+iterative solvers that support an attached constraint matrix (for example BiCGStab(L) and GCR)
+solve for the multipliers together with the field equations. Because the constraint matrix is
+not placed in the collection matrix, the generic elimination branch in
+\texttt{SolveWithLinearRestriction} is bypassed when this flag is active.
+\sifitem{Nonlinear System Convergence Without Constraints}{Logical [False]}
+Taking into account the linear constraints (i.e.\ the Lagrange multipliers) in the nonlinear system norm may have
+a large impact on the value. Often it is preferable just to study the norm of the solution and neglect the
+additional dofs associated with the constraints. This is enforced by setting this keyword to \texttt{True}.
+The same effect is obtained also by setting \texttt{Nonlinear System Consistent Norm} to \texttt{True}.
 \sifend
+
+\noindent
+The Lagrange multipliers are appended to the linear system after the primary degrees of freedom.
+The constraint matrix is stored in the \texttt{ConstraintMatrix} of the matrix and the multipliers
+are exported as a variable only on request (or automatically for flux integral constraints). If
+the constraint matrix is not diagonal, the monolithic saddle-point system must be solved with a
+method that can handle an indefinite matrix, as discussed above.
