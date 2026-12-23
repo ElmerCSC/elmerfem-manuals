@@ -81,8 +81,10 @@ The header section may also contain a few optional commands:
 \begin{itemize}
 \item \texttt{Include Path "dir1;dir2"} gives the directories that are searched
 by the \texttt{Include} command (see Section~\ref{TextOutsideSections}).
-\item \texttt{Results Directory "dir"} sets the directory into which result
-files are written.
+\item \texttt{Results Directory "dir"} sets the directory into which
+post-processing result files are written. It does not affect the restart files
+written with the \texttt{Output File} keyword, which are always written relative
+to the mesh directory.
 \item \texttt{Numbering Off} allows sections to be given without an index; the
 indices are then assigned in the order of appearance. The default is
 \texttt{Numbering On}.
@@ -92,13 +94,28 @@ The header section may further contain the commands
 \item \texttt{\Idx{Check Keywords} "warn"} controls the checking of keywords against
 the file of known keywords {\tt \Idx{SOLVER.KEYWORDS}}. The possible values are
 \texttt{ignore}, \texttt{warn}, \texttt{silent} and \texttt{abort}; the default
-is \texttt{warn}. If new keywords are introduced, misleading warning messages
+is \texttt{warn}. With \texttt{ignore} keyword checking is disabled. With
+\texttt{warn} an unlisted keyword is reported and parsing continues; with
+\texttt{silent} the unlisted-keyword message is suppressed but the keyword is
+still checked; with \texttt{abort} an unlisted keyword is fatal. A keyword whose
+explicit type disagrees with the type listed in {\tt SOLVER.KEYWORDS} is fatal
+whenever checking is active (\texttt{warn}, \texttt{silent} or
+\texttt{abort}). If new keywords are introduced, misleading warning messages
 can be avoided by adding the new keywords to {\tt SOLVER.KEYWORDS}, located in
-the directory of the shared library files of ElmerSolver.
+the directory \texttt{share/elmersolver/lib} below the Elmer installation prefix
+(or in the directory named by \texttt{ELMER\_LIB}). A local
+\texttt{SOLVER.KEYWORDS} file in the working directory is also read and extends
+the installed keyword database.
 \item \texttt{Echo On} and \texttt{Echo Off} control the echoing of the parsed
 input. This is mainly intended for debugging purposes; the default is
-\texttt{off}.
+\texttt{off}. \texttt{Echo On Master} echoes only on the first MPI task,
+during the initial scan pass.
 \end{itemize}
+An unrecognized field in the header section is a fatal input error. The header
+also accepts \texttt{Simulation ID} and section-count declarations such as
+\texttt{Bodies $n$}, \texttt{Boundaries $n$}, \texttt{Solvers $n$} and
+\texttt{Materials $n$} (and the corresponding names); these are currently parsed
+but have no effect.
 
 \subsubsection*{Simulation section}
 The simulation section is used for giving general information that is not specific
@@ -123,11 +140,33 @@ End
 \ttend
 Currently the preferred method for visualization is to use VTU output and compatible
 visualization tool, such as ParaView. Hence the suffix \texttt{.vtu} 
-is used in the value of the \texttt{Post File}.
-Historically ElmerPost with suffix \texttt{.ep} was used but this tool is obsolete. 
-The keyword \texttt{Simulation Type} may take the values \texttt{Steady State},
-\texttt{Transient} or \texttt{Scanning}. The last option performs a sequence of
-steady-state solves for different parameter values.
+is used in the value of the \texttt{Post File}. When \texttt{Post File} contains
+the substring \texttt{.vtu} (this is a substring test, not a suffix test), ElmerSolver automatically adds an internal \texttt{ResultOutputSolver}
+instance that writes the result files; an explicit output solver can also be used
+instead. Historically ElmerPost with suffix \texttt{.ep} was used but this tool is
+obsolete. The keyword \texttt{Simulation Type} should be given one of the three
+documented spellings \texttt{Steady State}, \texttt{Transient} or
+\texttt{Scanning}. The main driver only tests \texttt{transient} and
+\texttt{scanning} explicitly and otherwise follows the stationary path, but
+individual solver modules may test the string themselves and arbitrary values
+are not validated, so other spellings should not be used.
+The last option performs a sequence of steady-state solves for different parameter
+values. In a transient or scanning simulation the time levels are defined by the
+integer array \texttt{Timestep Intervals} (which is mandatory) and the real array
+\texttt{Timestep Sizes}. A scalar \texttt{Timestep Size} may be used instead of
+\texttt{Timestep Sizes}; in a scanning simulation it may also be omitted, in
+which case the step size defaults to 1. The number of coupled iterations is given
+by \texttt{Steady State Max Iterations} (default 1) and \texttt{Steady State Min
+Iterations} (default 1). \texttt{Output Intervals} gives the number of time steps
+between saves (one entry per timestep interval, or a single value); the default
+is 1 and a value of zero disables saving for that interval.
+
+The keyword \texttt{Output File} in the \texttt{Simulation} section names the file
+used to save the solution for a later restart. It is not a post-processing result
+file, and the name should not contain a directory. Post-processing output is
+controlled by \texttt{Post File} (or by an explicit output solver). The keyword
+\texttt{Max Output Level} in the \texttt{Simulation} section limits the diagnostic
+output written by the solver; its default is 10.
 
 
 
@@ -270,7 +309,12 @@ End
 \ttend
 
 This section was added much later than the other sections and it is still relatively
-little used.  
+little used. In addition to giving the body numbers directly with
+\texttt{Master Bodies}, the bodies may be selected by name with
+\texttt{Master Bodies Name = "name"}; the corresponding array \texttt{Master
+Bodies} is then generated internally. The analogous keywords
+\texttt{Master Boundaries} and \texttt{Master Boundaries Name} select boundary
+entities.
 
 
 \subsubsection*{Text outside sections}\label{TextOutsideSections}
@@ -405,6 +449,21 @@ My Parameter = Variable Time, Displ 1
 The values of the scalar fields {\tt Time} and {\tt Displ 1} 
 can then be referred in the associated MATC expression by the names {\tt tx(0)} and {\tt tx(1)}, respectively.
 
+A MATC expression is introduced by the symbol \texttt{\$}. It ends at the next
+\texttt{\$}, or at the end of the line if there is no second \texttt{\$}. For
+example, the one-line form
+\ttbegin
+\$tol = 1.0e-6
+\ttend
+evaluates and removes the whole line, while
+\ttbegin
+Linear System Convergence Tolerance = \$tol\$
+\ttend
+replaces only the text between the two dollar signs. If Elmer has been built
+with Lua support (\texttt{WITH\_LUA}), an expression delimited by \texttt{\#}\ldots
+\texttt{\#} is evaluated by the Lua interpreter in the same way; without Lua
+support such an expression is a fatal error.
+
 In addition to using MATC functions, Fortran 90 functions may also be used to create parameter 
 definitions, etc. In the same manner as MATC functions are used, we may define
 \ttbegin
@@ -479,7 +538,10 @@ Therefore the following are exactly the same
 \ttend 
 This feature is useful when giving vectors and matrices in ElmerGUI since
 there the keyword body is fixed and cannot include any size declaration. Note that in the above the 
-semicolon is used as an alternative character for newline. 
+semicolon is used as an alternative character for newline. If the number of
+entries is not known in advance, \texttt{Size *} may be used; the values are then
+read until the end of the statement. The current reader accepts at most 100
+entries in this form.
 
 Another convention is to use two colons to make in-lined definitions in the sif files. The following two expressions are
 equal
@@ -492,6 +554,36 @@ and
 \ttbegin
 Body Force 1 :: Heat Source = 1.0
 \ttend
+
+\subsubsection{Keyword grouping blocks}
+\label{KeywordGroupingBlocks}
+
+A group of keywords may be written inside brackets, which is convenient when
+keywords sharing a common prefix are set together. The bracket opens a lexical
+block and the text before the bracket is prepended to every keyword inside it.
+The closing bracket must begin a statement. For example,
+\ttbegin
+Solver 1
+  Linear System [
+    Solver = Iterative
+    Convergence Tolerance = 1.0e-8
+    Preconditioning = ILU1
+  ]
+End
+\ttend
+is equivalent to
+\ttbegin
+Solver 1
+  Linear System Solver = Iterative
+  Linear System Convergence Tolerance = 1.0e-8
+  Linear System Preconditioning = ILU1
+End
+\ttend
+Blocks may be nested up to 32 levels deep, and several blocks may be opened on
+one line. Because the grouping is purely lexical, existing input files are
+unaffected and the solver sees the same flat keyword names as before. The
+closing bracket must be written on its own statement (or after a semicolon); it
+cannot be appended to a keyword value.
 
 \begin{versiona}
 \section{Running several sequences}
