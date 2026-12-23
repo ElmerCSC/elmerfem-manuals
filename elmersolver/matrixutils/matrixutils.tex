@@ -16,20 +16,44 @@ There is also a large number of auxiliary solvers that are needed, for example,
 only when results are saved or inspected. 
 In the \texttt{Solver} section one may give the following keywords.
 \sifbegin
-  \sifitem{Exec Solver}{String}
-  The value options are here \texttt{never, always, before all, before timestep, after timestep, before saving, after saving, after all}. 
-  If nothing else is specified, the solver is called every time in its order of appearance. The saving instance 
-  refers to the one defined by \texttt{Output Intervals} which controls the saving of the results. 
+  \sifitem{Exec Solver}{String [always]}
+  The accepted values are \texttt{never}, \texttt{always}, \texttt{before all} (or
+  \texttt{before simulation}), \texttt{after all} (or \texttt{after simulation}),
+  \texttt{before timestep}, \texttt{after timestep}, \texttt{before saving},
+  \texttt{after saving}, \texttt{predictor-corrector}, \texttt{when created} and
+  \texttt{after control}. An unknown string is a fatal error.
+  If nothing else is specified, the solver is called every time in its order of appearance.
+  The saving instance refers to the one defined by \texttt{Output Intervals} which controls
+  the saving of the results. When \texttt{Exec Solver} is not present, the execution stage can
+  also be selected with a logical keyword, for example
+  \texttt{Before Timestep = Logical True} (the corresponding keywords are
+  \texttt{Before All}/\texttt{Before Simulation}, \texttt{After All}/\texttt{After Simulation},
+  \texttt{Before Timestep}, \texttt{After Timestep}, \texttt{Before Saving},
+  \texttt{After Saving}, \texttt{Predictor-Corrector}, \texttt{When Created} and
+  \texttt{After Control}).
   \sifitem{Exec Intervals}{Integer}
-  This keyword gives an interval at which the solver is active. At other intervals the solver is not 
-  used. This should have the same length as \texttt{Timestep Intervals} in the \texttt{Simulation} section.
-  \sifitem{Start Time}{Real}
-  The start time after which the execution of the solver is started.
-  \sifitem{Stop Time}{Real}
-  The stop time after which the execution of the solver is halted. 
+  This keyword gives an interval at which the solver is active. For the
+  \texttt{Timestep Interval} index $i$, the value $n_i$ gives the solver interval
+  and the solver is active when
+  $\mathrm{MOD}(\texttt{Timestep}-1-o_i,n_i)=0$, where $o_i$ is the
+  corresponding offset. A zero interval value disables the solver for the whole
+  timestep interval. The array should have the same length as
+  \texttt{Timestep Intervals} in the \texttt{Simulation} section.
+  The singular form \texttt{Exec Interval} is accepted as an alias.
+  \sifitem{Exec Intervals Offset}{Integer}
+  An offset for each entry of \texttt{Exec Intervals}, so that the interval is counted from a
+  given timestep. The default offset is zero. If given as an array, it should have the
+  same length as \texttt{Timestep Intervals}.
   \sifitem{Exec Condition}{Real}
-  Given this keyword, activate the solver only upon a positive value for the keyword. 
+  Given this keyword, the solver is skipped when the value is negative. A zero or positive
+  value activates the solver.
 \sifend
+
+\noindent
+The older solver-level keywords \texttt{Start Time} and \texttt{Stop Time} have been removed.
+Giving either of them in a \texttt{Solver} section is a fatal error; use
+\texttt{Exec Condition} with an appropriate expression instead. The
+\texttt{Simulation} section still has a \texttt{Start Time} keyword for the initial time.
 
 
 \section{\Idx{Solver execution by a master solver}}\label{execution_by_master_solver}
@@ -68,8 +92,8 @@ the master solver (the execution of the non-master solvers is triggered by the s
 
 \sifitem{Slave Solvers}{Integer}
 This keyword can be considered to offer an alternate for the keyword {\tt Pre Solvers}.
-If both {\tt Slave Solvers} and {\tt Pre Solvers} are given, the non-master solvers
-specified with {\tt Slave Solvers} are executed first.
+It is executed at the start of {\tt DefaultInitialize}, i.e.\ after {\tt Pre Solvers}
+(which runs in {\tt DefaultStart}) but before {\tt Nonlinear Pre Solvers}.
 
 \sifitem{Nonlinear Pre Solvers}{Integer}
 This keyword is intended to provide a way to trigger the execution of the non-master solvers
@@ -196,49 +220,90 @@ the exported variables.
   \sifbegin
    \sifitem{Exported Variable i}{-vartype Varname}
    A name for an additional variable created by the solver, i=$1,2,3,\ldots$. The \texttt{-vartype} may be
-   any of \texttt{nodal, global, dg, elem, ip}. 
-   
-   \sifitem{Exported Variable i Mask}{Section: Maskname}
-   An optional mask for defining the exported variable in a reduced domain.
+   any of \texttt{nodal, global, dg, elem, ip}. The options \texttt{-nooutput} and
+   \texttt{-dofs n} may also be used, as for the primary variable. The component names and
+   their number of dofs may be given in brackets, for example
+   \texttt{-dofs 3 Flow[Vx:1 Vy:1 Vz:1]}.
 
-   \sifitem{Update Exported Variables}{Logical}
+   \sifitem{Exported Variable i DOFs}{Integer [1]}
+   Number of degrees of freedom of the exported variable when it is not given with the
+   \texttt{-dofs} option.
+
+   \sifitem{Exported Variable i Mask}{Section: Maskname}
+   An optional mask for defining the exported variable in a reduced domain. The value is
+   \texttt{section: keyword}. If no section is given, the default is path-dependent: the
+   generic inherited-type path uses \texttt{body force} for bulk elements and
+   \texttt{boundary condition} for boundary elements, the explicitly \texttt{-nodal}
+   path searches both \texttt{body force} and \texttt{boundary condition}, and
+   \texttt{-ip}, \texttt{-elem} and \texttt{-dg} use \texttt{body force}. For those
+   three types, give the section explicitly if the mask is in another section.
+   Mask support depends on the variable type:
+   \begin{itemize}
+   \item For a variable that inherits the primary type, the generic masked permutation uses
+     \texttt{ListGetSection}, which accepts \texttt{body}, \texttt{body force},
+     \texttt{material}, \texttt{initial condition}, \texttt{equation} and
+     \texttt{boundary condition}.
+   \item The \texttt{-ip}, \texttt{-elem} and \texttt{-dg} types resolve the section with the
+     same helper.
+   \item An explicitly \texttt{-nodal} variable uses \texttt{MakePermUsingMask}, which searches
+     only \texttt{body force} and \texttt{boundary condition} sections.
+   \end{itemize}
+   For the generic and element/integration-point types, a logical mask uses its value, a real
+   mask is active where it is greater than zero, and any other keyword type is active by
+   presence. The explicitly nodal path tests mere presence of the keyword.
+
+   \sifitem{Initialize Exported Variables}{Logical [False]}
+   Updates the exported variables once after the initial conditions have been set.
+
+   \sifitem{Update Exported Variables}{Logical [False]}
    Update the exported variable values of the current solver
    after leaving the iterative solution for the next solver, i.e. in the steady-state 
    iteration level.
 
-   \sifitem{Nonlinear Update Exported Variables}{Logical}
+   \sifitem{Nonlinear Update Exported Variables}{Logical [False]}
    Update the exported variables within the nonlinear solution to get the current iterate. 
 
 
-   \sifitem{Calculate Velocity}{Logical}
+   \sifitem{Calculate Velocity}{Logical [False]}
    Calculate the simple first order time differential for the primary variable. Only applicable to time-dependent simulations.
-   Calculation is performed after each steady-state iteration.
-   
-   \sifitem{Nonlinear Calculate Velocity}{Logical}
-   As the previous keyword except calculation of the velocity is performed after each nonlinear iteration.
+   The derivative is updated after each steady-state iteration.
 
-   \sifitem{Calculate Acceleration}{Logical}
-   Calculate the simple second order time differential for the primary variable. Only applicable to second order equation in time.
-   Calculation is performed after each steady-state iteration.
-   
-   \sifitem{Nonlinear Calculate Acceleration}{Logical}
-   As the previous keyword except calculation of the acceleration is performed after each nonlinear iteration.
- 
-   \sifitem{VarName Calculate Acceleration}{Logical}
-   Calculate the simple second order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Acceleration}.
-    Also enforces the field to be transient automatically. 
+   \sifitem{Nonlinear Calculate Velocity}{Logical [False]}
+   As \texttt{Calculate Velocity}, but the derivative is updated after each nonlinear iteration.
+   It is read only for the primary variable; exported variables use the
+   \texttt{VarName Calculate Velocity} form below.
 
-   \sifitem{VarName Transient}{Logical}
+   \sifitem{Calculate Acceleration}{Logical [False]}
+   Calculate the simple second order time differential for the primary variable. Only applicable to a
+   second-order equation in time. There is no \texttt{Nonlinear Calculate Acceleration} keyword: the
+   acceleration variable is created from this keyword only.
+
+   \sifitem{VarName Calculate Velocity}{Logical [False]}
+   Calculate the simple first order time differential of exported variable \texttt{VarName}
+   creating the new variable \texttt{VarName Velocity}. It also makes the field transient automatically.
+   \texttt{VarName} is the base name of the exported variable, without the bracketed component
+   definition.
+
+   \sifitem{VarName Calculate Acceleration}{Logical [False]}
+   Calculate the simple second order time differential of exported variable \texttt{VarName}
+   creating the new variable \texttt{VarName Acceleration}. It also makes the field transient
+   automatically. There is no nonlinear counterpart for acceleration.
+
+   \sifitem{VarName Transient}{Logical [False]}
    Make the exported variable \texttt{VarName} transient such that space is allocated for field values at previous timesteps.
 
-   \sifitem{VarName Calculate Velocity}{Logical}
-   Calculate the simple first order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Velocity}.
-    Also enforces the field to be transient automatically. 
+   \sifitem{VarName Transient Restart}{Logical [False]}
+   Makes the exported variable available as a transient restart field. The previous values are
+   stored as secondary variables with the \texttt{PrevValues<i>} suffix. It requires previous
+   values, which are allocated by \texttt{VarName Transient} or by one of the derivative
+   keywords. If they are absent, the code only warns and the restart fields are not created.
 
-   \sifitem{VarName Calculate Acceleration}{Logical}
-   Calculate the simple second order time differential of exported variable \texttt{VarName} creating new variable \texttt{VarName Acceleration}.
-    Also enforces the field to be transient automatically. 
-      
+   \sifitem{Calculate Velocity Skip First Timestep}{Logical [False]}
+   Skips the update of the primary-variable velocity computed by
+   \texttt{Calculate Velocity}/\texttt{Nonlinear Calculate Velocity} on the first
+   timestep, where the previous values are not yet available. It does not affect
+   the exported-variable derivatives.
+
   \sifend
 \sifend
 
@@ -262,16 +327,35 @@ temperature may be passive and the displacements active at the same
 element. The passive property of elements is defined in the \texttt{Body Force} section
 using a real valued parameter with the name constructed from the name of the variable
 followed by \texttt{Passive}.
-When the parameter obtains a value greater than zero, the element is
-passive. 
+The value of the parameter is nodal. An element is passive when the parameter is
+positive for all of its nodes. When only some nodes are positive, the element can still be
+made passive with the following criteria: if \texttt{Passive Element Min Nodes} is given, at
+least that many nodes must be positive; otherwise, if \texttt{Active Element Min Nodes} is
+given, the element remains active only when at least that many of its nodes are non-passive;
+otherwise the majority of the nodes must be positive. If both keywords are given,
+\texttt{Passive Element Min Nodes} takes precedence.
 
   \sifbegin
+   \sifitemnt{Solver}{solver id}
+   \sifbegin
+    \sifitem{Passive Element Min Nodes}{Integer}
+     Minimum number of nodes with a positive passive flag for a partially passive element
+     to be treated as passive. If not given here, the value is read from the body force.
+    \sifitem{Active Element Min Nodes}{Integer}
+     Minimum number of non-passive nodes that a partially passive element must have in order
+     to remain active. If not given here, the value is read from the body force.
+   \sifend
    \sifitemnt{Body Force}{body force id}
    \sifbegin
     \sifitem{Varname Passive}{Real}
-     If this variable obtains a positive value, the element is set passive.
+     If this variable obtains a positive value at a node, the node is passive. The element
+     becomes passive according to the rule above.
      Note that it is not possible to control components of vector-valued
-     variables separately. 
+     variables separately.
+    \sifitem{Passive Element Min Nodes}{Integer}
+     As the solver-level keyword, but for this body force.
+    \sifitem{Active Element Min Nodes}{Integer}
+     As the solver-level keyword, but for this body force.
   \sifend
   \sifend
 
@@ -283,15 +367,15 @@ For that purpose there are some keywords for activating timers for the solvers.
 \sifbegin
   \sifitemnt{Solver}{solver id}
   \sifbegin
-    \sifitem{Linear System Timing}{Logical True}
+    \sifitem{Linear System Timing}{Logical [False]}
 This keyword activates the timing for the linear system.
-    \sifitem{Linear System Timing Cumulative}{Logical True}
+    \sifitem{Linear System Timing Cumulative}{Logical [False]}
 This keyword sums up the cumulative time used in solving the linear systems. 
-    \sifitem{Solver Timing}{Logical True}
+    \sifitem{Solver Timing}{Logical [False]}
 This keyword activates the timing for the whole solver including iteration over nonlinear and linear systems etc.
 The time used for assembly may roughly be estimated as the difference between the linear solution time and
 the total time used in the solver. 
-    \sifitem{Solver Timing Cumulative}{Logical True}
+    \sifitem{Solver Timing Cumulative}{Logical [False]}
 As the previous one but sums up the cumulative time used in the solver.
   \sifend
 \sifend
@@ -306,17 +390,27 @@ norm are compared. If they are the same with a given tolerance the test
 is assumed to be passed. 
 
 The result of a test is outputted on the screen. Additionally a file named
-\texttt{TEST.PASSED} is saved in the working directory. If all the tests
+\texttt{TEST.PASSED} is saved in the working directory. In a parallel run the file is
+named \texttt{TEST.PASSED\_<number of partitions>}. If all the tests
 of the case are passed then the number 1 is written to the file in ascii format.
-If any of the tests fails then the number 0 is written to the file, correspondingly. 
+If any of the tests fails then the number 0 is written to the file, correspondingly. The
+reference solution comparison is not implemented in parallel.
 
 \sifbegin
 \sifitem{Reference Norm}{Real}
 The target norm for the solver. The computed norm is tested against this one.
-\sifitem{Reference Norm Tolerance}{Real}
-The tolerance for testing. The default is 1.0e-6. A sloppier tolerance
-could be used if the case is known to be sensitive against numerical 
-fluctuations. 
+\sifitem{Reference Norm Tolerance}{Real [1.0e-5]}
+The relative tolerance for testing. The error is divided by the reference norm unless
+\texttt{Reference Norm Absolute} is set or the reference norm is too small. A sloppier
+tolerance could be used if the case is known to be sensitive against numerical
+fluctuations.
+\sifitem{Reference Norm Absolute}{Logical [False]}
+Uses the absolute instead of the relative error in the norm test.
+\sifitem{Reference Solution}{Real}
+A reference nodal solution (or \texttt{Reference Solution i} for each component) against
+which the computed field is compared.
+\sifitem{Reference Solution Tolerance}{Real [1.0e-5]}
+The absolute tolerance for the RMS error of the reference solution comparison.
 \sifend
 
 \end{versiona}
