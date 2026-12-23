@@ -130,30 +130,49 @@ It should be noted that certain keywords such as those controlling the number of
 time-step sizes etc., may only be given in the Simulation section.
 
 \sifbegin
-\sifitem{Timestepping Method}{String}
+\sifitem{Timestepping Method}{String [Implicit Euler]}
 \index{Timestepping Method}
 This keyword is used to declare the time discretization strategy for the 
-first order equations. The value of this keyword may be set to be either {\tt ''BDF''}
-or {\tt ''Crank-Nicolson''} and may be given in 
-either Simulation section or Solver section of the solver input file. For
-the second order equations the only option is {\tt ''Bossak''}.
+first order equations. The accepted values are {\tt bdf}, {\tt crank-nicolson},
+{\tt implicit euler}, {\tt explicit euler}, {\tt runge-kutta}, {\tt fs},
+{\tt adams-bashforth}, {\tt adams-moulton}, {\tt newmark}, {\tt generalized-alpha},
+{\tt bossak} and {\tt none}. It may be given in either Simulation section or Solver section
+of the solver input file. If it is not given, the framework inserts {\tt implicit euler} for
+transient solvers; the standard second-order solvers set {\tt bossak} in their own
+initialization. For the second order equations the usual options are {\tt bossak},
+{\tt generalized-alpha} and {\tt newmark}.
 
-\sifitem{BDF Order}{Integer}
+\sifitem{BDF Order}{Integer [2]}
 This keyword is used to define the order of the BDF method and may take 
 values 1,...,5. This keyword may be given in either Simulation section or 
-Solver section of the solver input file.
+Solver section of the solver input file. The default is 2.
+
+\sifitem{Runge-Kutta Order}{Integer [2]}
+Order of the Runge-Kutta method when {\tt Timestepping Method = runge-kutta}; accepted values
+are 2, 3 and 4. It is read from the Simulation section.
 
 \sifitem{Time Derivative Order}{Integer}
 If a second order equation is discretized,
 this keyword must be given the value 2 in the Solver section of the solver input
-file. It should be noted that the second order time derivatives are always discretized 
-using the Bossak method.
+file. It should be noted that the second order time derivatives are discretized
+using the Bossak, generalized-alpha or Newmark method.
 
 \sifitem{Bossak Alpha}{Real [-0.05]}
 This keyword is used to define the value for $\alpha$ in the Bossak method used
 in the time discretization of second order equations.
 This keyword may be given in either Simulation section or Solver section
 of the solver input file.
+
+\sifitem{Generalized-alpha rinf}{Real [0.75]}
+The asymptotic spectral radius $\rho_\infty$ of the generalized-alpha method. It is read
+from the Solver section first and then from the Simulation section.
+
+\sifitem{Newmark Beta}{Real}
+The $\beta$ parameter of the Newmark method, between 0 and 1. It may be given in the Solver
+or Simulation section and is read in that order. The range is validated only in the
+\texttt{Timestepping Method = newmark} branch, where a value outside $[0,1]$ issues a warning.
+In the fallback path where it is read without a \texttt{Timestepping Method}, the value is
+not range-checked.
 
 \sifitem{Timestep Intervals}{Integer array}
 This keyword is used to define the number of time steps. 
@@ -187,7 +206,8 @@ sets the time-step length for the first 50 time steps to be 0.1 and for the rema
 Instead of using the {\tt Timestep Sizes} keyword the length of time step
 may be defined by using this keyword (mind the singular). The value of this keyword is evaluated
 at the beginning of each time step. A variable time-step length may conveniently be 
-defined using a MATC or Fortran function. This replaces the old keyword {\tt Timestep Function}.
+defined using a MATC or Fortran function. This replaces the old keyword {\tt Timestep Function},
+which is still read first for backward compatibility but is deprecated.
 
 \sifitem{Output Intervals}{Integer array}
 This keyword is used to define the time-step interval for writing the results on disk.
@@ -211,17 +231,29 @@ M'_{ii} = M_{ii}\frac{\sum_i\sum_j M_{ij}}{\sum_i M_{ii}}.
 The keywords related to the adaptive time-stepping may only be given in the Simulation section
 of the solver input file. When the adaptive time-stepping strategy is used, a set of trial 
 time steps is defined using the keywords introduced above. 
-The adaptive procedure is executed for each of these trial steps. Note that
-the adaptive time-stepping is possible only in the case of the first order BDF scheme.
+The adaptive procedure is executed for each of these trial steps. It is available for
+transient runs in general; the default predictor error estimator uses BDF solution history
+and falls back to step doubling when the history is not long enough or for other methods.
 
 \sifbegin
 \sifitem{Adaptive Timestepping}{Logical [false]}
 The value of this keyword must be set to be {\tt True} if 
-the adaptive time integration is to be used.
+the adaptive time integration is to be used. \texttt{Adaptive Time Error} is then mandatory.
 
 \sifitem{Adaptive Time Error}{Real}
 This keyword is used to define the threshold value for the criterion for
-determining whether the use of the current time step is accepted.
+determining whether the use of the current time step is accepted. It is required when
+adaptive time stepping is active.
+
+\sifitem{Adaptive Time Error Absolute}{Real [0]}
+An absolute lower bound added to the relative error criterion, so that fields that are
+identically zero at the start do not force the step to zero.
+
+\sifitem{Adaptive Error Type}{String [predictor]}
+Selects the error estimator: {\tt predictor} (local truncation error estimated from the
+solution history, one solve per try; step doubling is used until enough BDF history is
+available and for non-BDF methods), {\tt weighted} (weighted RMS difference of the full
+step and two half steps) or {\tt norm} (relative change of the solution norms).
 
 \sifitem{Adaptive Error Measure}{Real}
 Using this keyword one may define one's own measure for evaluating the difference
@@ -239,18 +271,78 @@ is compared to the threshold value given by the {\tt Adaptive Time Error} keywor
 to determine whether the use of the current time step is 
 accepted. If several systems of field equations are solved, all the solutions must
 satisfy the similar criterion.
-If this keyword is not used, the default criterion is based on comparing 
-the norms of the solution fields. 
+This keyword is the primary measure for the {\tt norm} error type; if it is not used there,
+the default criterion is based on comparing the norms of the solution fields. With the
+{\tt weighted} and {\tt predictor} error types the measure is combined with the distributed
+error estimate as an additional (maximum) criterion.
 
-\sifitem{Adaptive Min Timestep}{Real}
+\sifitem{Adaptive Initial Timestep}{Real}
+Initial substep size for the weighted and predictor error types. It is clamped to the range
+between {\tt Adaptive Min Timestep} and {\tt Adaptive Max Timestep}. If it is not given, a
+small probe step may be used to determine the initial size (see {\tt Adaptive Initial Probe}).
+
+\sifitem{Adaptive Initial Probe}{Logical [True]}
+When the weighted or predictor error type starts without an initial step size, use a short
+probe step to estimate a starting step that meets {\tt Adaptive Time Error}. Setting it to
+{\tt False} starts directly from {\tt Adaptive Max Timestep}.
+
+\sifitem{Adaptive Min Timestep}{Real [1.0e-8 $\times$ max]}
 Using this keyword one can limit the subsequent division of the trial time steps 
-by giving the minimum time-step length which is allowed.
+by giving the minimum time-step length which is allowed. The default is
+$10^{-8}$ times the maximum allowed step.
 
-\sifitem{Adaptive Keep Smallest}{Integer [1]}
-By default the adaptive scheme tries to double the length of the time step 
-after the acceptable time step is found. If a value $n>1$ is given for this keyword,
-the adaptive scheme tries to increase the step length after taking n steps which are at 
-most as long as the step length accepted.
+\sifitem{Adaptive Max Timestep}{Real}
+Cap for the time step. It is read inside the per-timestep loop: if given, the cap used for
+that step is the smaller of this value and the current step size; if omitted, the cap is the
+current step size. It is therefore not a fixed initial-step value.
+
+\sifitem{Adaptive Timestep Request}{Real}
+Normally set by a solver during a substep to request a smaller timestep (for example from a
+UMAT; ElasticSolve uses this interface). The adaptive controller rejects the trial if the
+request is below the tried step (or its half step with step doubling) and limits the next
+step to the request.
+
+\sifitem{Adaptive Keep Smallest}{Integer [0]}
+Number of consecutive accepted steps at the reduced size after a rejection before the step
+length is allowed to grow again. With the default 0 growth is allowed immediately; with
+$n>1$ the scheme keeps the step at most at the accepted size for $n$ steps.
+
+\sifitem{Adaptive Increase Coefficient}{Real [2.0]}
+Upper bound for the error-based step increase ({\tt weighted} and {\tt predictor} error
+types) and the fixed factor by which an accepted step is increased with the {\tt norm}
+error type.
+
+\sifitem{Adaptive Decrease Coefficient}{Real [0.5]}
+Lower bound for the error-based step reduction ({\tt weighted} and {\tt predictor} error
+types) and the fixed factor by which a rejected step is decreased with the {\tt norm}
+error type.
+
+\sifitem{Adaptive Safety Factor}{Real [0.9]}
+Safety factor applied to the error-based step prediction of the {\tt weighted} and
+{\tt predictor} error types.
+
+\sifitem{Adaptive Timestep Stretch}{Real [0.1]}
+Relative stretch allowed in the end-of-interval look-ahead of the {\tt weighted} and
+{\tt predictor} error types: if the remaining interval is at most
+$(1+\texttt{Adaptive Timestep Stretch})$ times the wanted step, within the solver's stretch
+limit and not immediately after a rejected step, the step is lengthened to land exactly on
+the interval end instead of leaving a sliver. It is not a general error-based growth limit,
+and it is disabled when {\tt Adaptive Smart Timestep} or {\tt Adaptive Rough Timestep} is given.
+
+\sifitem{Adaptive Rough Timestep}{Logical [False]}
+Allow the last substep to overshoot the end of the timestep interval instead of splitting it
+to reach the interval end. The time written for the solution is the actual one, and the
+overshoot is subtracted from the next nominal step so that the nominal times are kept on
+average. The error-based step size control itself is unchanged.
+
+\sifitem{Adaptive Smart Timestep}{Logical [False]}
+Select the older end-of-interval handling: disable the look-ahead that stretches or halves a
+step to hit the interval end, and split the remaining interval into two equal substeps when
+one step would not reach the end.
+
+\sifitem{Adaptive Reject Not Converged}{Logical [False]}
+Reject a step whose nonlinear iteration did not converge and retry it with a smaller step.
+A step marked diverged (\texttt{NonlinConverged = 2}) is rejected also without this keyword.
 \sifend
 
 \begin{versiona}
