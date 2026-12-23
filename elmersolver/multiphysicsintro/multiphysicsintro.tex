@@ -151,6 +151,37 @@ obviously, the time integration loop is not needed in the case of a stationary p
 On the other hand,  in the case of stationary simulation it is possible to replace the time integration loop
 by a pseudo-version of time stepping to enable performing multiple solutions for a range of model parameter values.
 
+\subsection{Controlling the coupled iteration}
+
+The pseudo-code above maps directly onto keywords of the solver input file. The outer
+loop is controlled by the \texttt{Simulation Type} keyword in the \texttt{Simulation}
+section: the values \texttt{Steady State}, \texttt{Transient} and \texttt{Scanning}
+select a stationary (pseudo-time) iteration, time stepping, or a sequence of
+steady-state solves, respectively. For a transient or scanning simulation the
+\texttt{Timestep Intervals} and \texttt{Timestep Sizes} arrays define the time levels.
+For a steady-state simulation the value of \texttt{Steady State Max Iterations}
+gives the maximum number of stationary iterations; the loop may terminate earlier
+when the steady-state convergence criterion is met. In that case
+\texttt{Steady State Min Iterations} (default 1) gives the minimum number of
+stationary iterations before a converged state may stop the loop.
+
+The nonlinear Gauss--Seidel loop is the coupled iteration of the solvers. In a
+transient or scanning simulation its maximum and minimum numbers of rounds per
+time step are set in the \texttt{Simulation} section by \texttt{Steady State Max
+Iterations} (default 1) and \texttt{Steady State Min Iterations} (default 1). In a
+steady-state simulation the driver instead forces the coupled maximum to one round
+per stationary iteration, so there \texttt{Steady State Max Iterations} controls
+the number of outer iterations rather than the number of coupled rounds. Within
+one round the solvers are executed in their order of appearance, unless the
+\texttt{Exec Solver} keyword of a solver section changes this.
+The convergence of an individual solver is controlled by keywords in its own solver
+section, for example \texttt{Steady State Convergence Tolerance} for the coupled
+iteration and \texttt{Nonlinear System Max Iterations},
+\texttt{Nonlinear System Convergence Tolerance} and
+\texttt{Nonlinear System Relaxation Factor} for the nonlinear iteration. The relaxation
+parameter $\lambda^{(m)}$ introduced in Section~\ref{SinglePhysics} is thus the
+\texttt{Nonlinear System Relaxation Factor}, whose default value is one.
+
 \section{The key abilities}
 
 In the following, we give some additional information on the key abilities of the solver of Elmer 
