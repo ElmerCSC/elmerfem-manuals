@@ -248,7 +248,9 @@ The regression tests cover analytic solutions for a normal conductor,
 Robin cooling, an electric flux boundary, a transient heat-equation
 Fourier series, a uniform transition, a mass heat source and a
 volumetric heat source, a resistivity-interpolation transition and
-quartic substrate radiation, plus a spatially resolved transition case.
+quartic substrate radiation, a 2D ohmic-heating case with vector
+assembly, and a spatially resolved transition case. The 2D case also
+runs with two MPI ranks.
 
 \begin{center}
   \begin{tabular}{lll}
@@ -256,6 +258,7 @@ quartic substrate radiation, plus a spatially resolved transition case.
     Case & Analytic reference & Reference norm \\
     \hline
     Ohmic heating & $V=x$, $T=\frac{1}{2}x(1-x)$ & 0.41427698 \\
+    2D ohmic heating & $V=x$, $T=\frac{1}{2}x(1-x)$ & 0.41809277 \\
     Robin and flux & $T=-x^2/2+\frac{6}{11}x$ & 0.41694902 \\
     Transient & heat-equation Fourier series at $t=0.01$ & 0.40931481 \\
     Uniform transition & uniform temperature root $T=1.1098415$ & 0.88508424 \\
@@ -287,8 +290,9 @@ conductivity law shifts the Joule midpoint above $T_c$.
 Substrate cooling may be linear, quartic or their sum; measured
 interfacial conductances refer to the film-substrate area, whereas
 $h_v$ and $\beta$ here are volumetric. The regression tests use 1D
-Cartesian meshes; 2D, 3D and axisymmetric support are implemented but
-not covered by the regression suite. A separate QPDK notebook compares
+Cartesian meshes and one 2D Cartesian case that also runs with two MPI
+ranks; 3D and axisymmetric support are implemented but not covered by
+the regression suite. A separate QPDK notebook compares
 the fixed-current linearized threshold with the measured dc
 self-heating hotspot currents of \cite{Dane2022}. That comparison uses
 linearized substrate cooling and representative thermal parameters and
