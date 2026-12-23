@@ -1,0 +1,1191 @@
+\Chapter{Optimization and Run Control}%\index{optimization}
+\label{optimization}
+\noindent
+
+Elmer is primarily a forward solver: for a given geometry, mesh and set of
+material parameters it computes the resulting fields.  Many practical problems
+are however stated the other way round.  One may ask which values of a few
+input parameters make the computed fields match a given target, or which
+distribution of material inside a domain gives the stiffest structure.  Such
+problems can be solved by running the forward problem repeatedly and by using
+the computed result to choose the next parameter set.  This chapter describes
+the three mechanisms that Elmer provides for this purpose:
+
+\begin{itemize}
+\item the \Idx{Run Control} section, which adds an optimization or parametric
+  study loop on top of an ordinary simulation;
+\item the legacy \texttt{FindOptimum} solver, which performs a similar loop
+  from inside the solver hierarchy; and
+\item the \texttt{TopoOpt} solver, which performs density-based topology
+  optimization using the SIMP method.
+\end{itemize}
+
+The \texttt{Run Control} section is the recommended mechanism for parameter
+optimization and parametric sweeps.  It is handled directly by
+\texttt{ElmerSolver} and is available without writing a solver of your own.
+The \texttt{FindOptimum} solver is retained for old input files but its
+functionality has been moved into the library, and it is deprecated.
+
+%--------------------------------------------------------------------------------
+\section{The \texttt{Run Control} section}
+\label{optimization:runcontrol}
+
+A \texttt{Run Control} section is optional.  When present, it must appear
+\emph{before} the \texttt{Simulation} section.  \texttt{ElmerSolver} first
+reads only this section in order to find out how many times the simulation
+should be executed and which parameter values should be used on the first
+pass.  Only after that is the rest of the input file read.  If a
+\texttt{Run Control} section is found after \texttt{Simulation}, the run is
+terminated with the error
+\begin{quote}
+\texttt{"Run Control" should precede "Simulation" section!}
+\end{quote}
+The reason for this order is that the control parameters must be available to
+the MATC interpreter already when the rest of the input file is evaluated.
+Only one \texttt{Run Control} section should be used.
+
+The section is activated simply by its presence.  Without any parameters it
+performs a plain simulation, possibly repeated \texttt{Run Control Iterations}
+times.  The most important contents are the number of parameters, their
+initial values, the method used to generate new values, and the definition of
+the cost function that is being minimized.
+
+\subsection{Basic control keywords}
+
+\sifbegin
+
+\sifitem{Run Control Iterations}{Integer [1]}
+Number of times the simulation is executed.  For the internal optimization
+methods this is the number of parameter sets that are evaluated; for the
+external methods it is the maximum number of function evaluations.  If the
+keyword is not given, the internal control loop makes one pass.  The external
+optimizers read the keyword directly from the section, so it should always be
+given when they are used.
+
+\sifitem{Parameter Count}{Integer [0]}
+Number of parameters that are varied.  If it is zero (or missing), no
+parameters are set and the control loop has nothing to do.  The synonym
+\texttt{Number of Parameters} is also accepted.
+
+\sifitem{Max Output Level}{Integer [10]}
+Output level used while only the \texttt{Run Control} section is read, for
+example to debug the reading of the control parameters.  Once the complete
+input file has been loaded, the level is initialized from the
+\texttt{Simulation} section's \texttt{Max Output Level} (default 10), which
+controls the later control loop and the print level derived by the external
+optimizers.
+
+\sifend
+
+For example, a run with four parameters and one hundred evaluations starts as
+\ttbegin
+Run Control
+  Run Control Iterations = Integer 100
+  Parameter Count = Integer 4
+  ...
+End
+\ttend
+
+\subsection{Defining the parameters}
+
+The parameters are numbered from one.  For each parameter $i$ the following
+keywords may be given.
+
+\sifbegin
+
+\sifitem{Initial Parameter $i$}{Real}
+Initial value of parameter $i$.  If it is not given, the value is chosen from
+the bounds: the average of \texttt{Min Parameter $i$} and
+\texttt{Max Parameter $i$} when both are present, the minimum when only the
+minimum is present, the maximum when only the maximum is present, and zero
+when no bounds are given.  For a fixed parameter the initial value is used
+directly.
+
+\sifitem{Min Parameter $i$}{Real [no bound]}
+Lower bound for parameter $i$.  If it is not given, the methods see no lower
+bound.
+
+\sifitem{Max Parameter $i$}{Real [no bound]}
+Upper bound for parameter $i$.  If it is not given, the methods see no upper
+bound.
+
+\sifitem{Fixed Parameter $i$}{Logical [False]}
+If true, parameter $i$ is not varied.  It keeps its initial value (or zero if
+no initial value was given) throughout the study.
+
+\sifitem{Scale Parameter $i$}{Real [1.0]}
+Relative scale of parameter $i$.  It is used by the simplex method when the
+initial simplex is constructed.
+
+\sifend
+
+The parameter values are not read from a solver field; they are ordinary
+scalar values that are made available to the input file.  There are two ways
+to use them in the model:
+
+\begin{enumerate}
+\item as MATC variables \texttt{rpar(0)}, \texttt{rpar(1)}, \ldots, where the
+  index is zero based.  For example
+\ttbegin
+  Heat Source = \$rpar(0)
+\ttend
+  The MATC expression is re-evaluated every time the input file is re-read for
+  a new parameter set.
+\item as a tagged coefficient using the \texttt{-rpar} qualifier in the input
+  file.  The syntax is
+\ttbegin
+  Heat Source = -rpar 1 1.0
+\ttend
+  which ties the coefficient to parameter 1 while using 1.0 as its nominal
+  value.  This form is convenient when the parameter is a material or boundary
+  condition coefficient that is set after the input file has been read.
+\end{enumerate}
+
+Both mechanisms are used in the test cases shipped with Elmer.  For example,
+the following directories under \texttt{fem/tests} use them:
+\begin{itemize}
+\item \texttt{OptimizeSimplexFourHeatersInt}, and
+\item \texttt{MinpackControlFourHeaters}.
+\end{itemize}
+
+\subsection{Parametric studies without an optimizer}
+
+If \texttt{Optimization Method} is not given, the control loop performs a
+tabulated parametric study.  The parameter values are then read from an array
+or from an ASCII file instead of being generated by an optimizer.
+
+\sifbegin
+
+\sifitem{Parameter Array}{Real array}
+A two-dimensional constant array.  Row $i$ contains the parameter values for
+iteration $i$; the number of columns must be at least \texttt{Parameter
+Count}.  The run stops early when the rows are exhausted.
+
+\sifitem{Parameter File}{File}
+Name of an ASCII file containing one parameter set per line.
+
+\sifitem{Parameter Filetype}{String [table]}
+Format of \texttt{Parameter File}.  The value \texttt{table} means plain
+space-separated columns; \texttt{dakota} means a Dakota tabular file, in which
+the parameter lines are located after the line containing \texttt{RUN NO.}.
+
+\sifitem{Parameter Row Offset}{Integer [0]}
+Number of header lines to skip in a table file before the first parameter row.
+
+\sifitem{Parameter Column Offset}{Integer [0]}
+Number of leading columns to skip on each line of a table file.
+
+\sifend
+
+For a table file the parameters are taken from the columns following
+\texttt{Parameter Column Offset}, up to the number of parameters given by
+\texttt{Parameter Count}.  For a Dakota file the number of variables declared
+in the file is checked against \texttt{Parameter Count}.  If a parameter file
+runs out of lines, the control loop finishes early with a warning.
+
+\subsection{The cost function}
+
+The quantity to be minimized is defined in the \texttt{Run Control} section.
+It is evaluated after each simulation.
+
+\sifbegin
+
+\sifitem{Cost Function}{Real}
+The value of the cost function.  It may be a constant, a MATC expression, or a
+procedure call of the form
+\ttbegin
+  Cost Function = Variable Time
+    Real Procedure "mycost" "CostFunction"
+\ttend
+where the procedure returns a scalar cost.  The procedure interface used by
+the test cases is
+\ttbegin
+FUNCTION CostFunction( Model, n, x ) RESULT( s )
+  USE DefUtils
+  TYPE(Model_t) :: Model
+  INTEGER :: n
+  REAL(KIND=dp) :: x, s
+  ...
+END FUNCTION CostFunction
+\ttend
+
+\sifitem{Cost Function Target}{Real [0.0]}
+Subtracted from the cost before it is used.  This turns the problem into a
+search for a specified target value: the optimizer then minimizes the
+deviation from the target rather than the raw cost.
+
+\sifitem{Cost Function Absolute}{Logical [False]}
+If true, the absolute value of the (target-adjusted) cost is minimized.
+
+\sifitem{Cost Function Maximize}{Logical [False]}
+If true, the sign of the cost is changed so that a maximization problem can be
+solved by the minimization methods.  If both this and \texttt{Cost Function
+Absolute} are true, the absolute value takes precedence.
+
+\sifend
+
+The transformations are applied in the order target subtraction, absolute
+value or sign change.  Thus
+\ttbegin
+  Cost Function Target = Real 20.0
+  Cost Function Absolute = Logical True
+\ttend
+minimizes the absolute deviation from 20.
+
+\texttt{Cost Function Name} may be used to name a variable that holds the
+cost.  In the current implementation this keyword is honoured by the legacy
+\texttt{FindOptimum} solver and by its input files, but the \texttt{Run
+Control} implementation cannot evaluate it.  In a \texttt{Run Control}
+section, give \texttt{Cost Function} directly.
+
+\subsection{Best result, restart and history}
+
+Because a single simulation may be expensive, the best parameter set found so
+far can be saved and the optimization can later be continued from it.
+
+\sifbegin
+
+\sifitem{Parameter Best File}{File}
+File into which the best parameter set is written whenever a new minimum is
+found.  The file starts with the number of parameters, followed by the
+parameter values.  When written by the internal loop it also contains the
+transformed cost and the iteration counters; the external methods write only
+the number of parameters and the values.  If the keyword is absent, the best
+set is still kept in memory but no file is written.
+
+\sifitem{Optimal Restart}{Logical [False]}
+If true, the initial parameter values are read from \texttt{Parameter Restart
+File} instead of from \texttt{Initial Parameter $i$}.
+
+\sifitem{Parameter Restart File}{File [optimize-best.dat]}
+File from which the initial parameter values are read.  Giving this keyword
+also enables the restart when \texttt{Optimal Restart} is absent; explicitly
+setting \texttt{Optimal Restart = False} disables it.  The file may be a file
+previously written as \texttt{Parameter Best File}.  If the keyword is not
+given, the name defaults to \texttt{optimize-best.dat} for both the internal
+and the external methods.
+
+\sifitem{Optimal Finish}{Logical [False]}
+If true, the last control iteration is performed with the best parameter set
+found so far.  This is useful when the final fields should correspond to the
+optimum rather than to the last trial point.  It should only be enabled when a
+cost function is defined.  It applies to the internal methods and to tabulated
+studies; the external methods terminate inside their own optimizer and do not
+perform this extra step.
+
+\sifitem{Parameter History File}{File}
+File into which one line is written per control iteration: the iteration
+number, the cost (if available), and the parameter values.  It is written by
+the internal control loop, including tabulated studies; all external methods
+bypass the loop and do not write it.
+
+\sifitem{Parameter History Append}{Logical [False]}
+If true, an existing history file is appended to.  Otherwise the file is
+truncated on the first iteration.
+
+\sifitem{Internal History}{Logical [False]}
+Keep the previous parameter sets and costs in memory.  It is needed by the
+bisection method and is forced on automatically for that method.  It is not
+needed by the other internal methods.
+
+\sifend
+
+The restart keywords are consulted only when \texttt{Optimization Method} is
+set.  A tabulated study using \texttt{Parameter Array} or \texttt{Parameter
+File} always starts from its first row or line and ignores the restart file.
+
+\subsection{Resetting the model between iterations}
+
+\sifbegin
+
+\sifitem{Reset Mesh Coordinates}{Logical [False]}
+If true, the mesh coordinates are saved on the first iteration and restored
+before every later iteration.  This is needed when the simulation moves the
+mesh, for example in fluid--structure interaction.
+
+\sifitem{Reset Adaptive Mesh}{Logical [False]}
+If true, the adaptive mesh is reset to its original state before a new control
+iteration.
+
+\sifitem{Reset Initial Conditions}{Logical [False]}
+If true, the initial conditions are reapplied before a new control iteration.
+
+\sifend
+
+%--------------------------------------------------------------------------------
+\section{Internal optimization methods}
+\label{optimization:internal}
+
+Internal methods generate the next parameter set inside \texttt{ElmerSolver}.
+They are selected with
+\ttbegin
+  Optimization Method = String "simplex"
+\ttend
+in the \texttt{Run Control} section.  The method name must be given in lower
+case.  All internal methods minimize the cost function.  The available methods
+are listed in Table~\ref{tab:optimization:internal}.
+
+\begin{table}[H]
+\begin{center}
+\begin{tabular}{p{0.16\textwidth}p{0.76\textwidth}}
+\textbf{Method} & \textbf{Description} \\
+\hline
+\texttt{random} & Draws independent uniformly distributed values between
+  \texttt{Min Parameter $i$} and \texttt{Max Parameter $i$}.  Both bounds must
+  be given, since the default is effectively unbounded. \\
+\texttt{scanning} & Scans one free parameter linearly from its minimum to its
+  maximum, including both end points.  Exactly one parameter must be free. \\
+\texttt{secant} & Secant search for one free parameter when the target cost is
+  known.  Uses \texttt{Optimization Tolerance}, \texttt{Initial Stepsize},
+  \texttt{Max StepSize} and \texttt{StepSize Relaxation Factor}. \\
+\texttt{genetic} & A simple genetic algorithm with a finite population.  Uses
+  \texttt{Population Size}, \texttt{Population Coefficient} and
+  \texttt{Population Crossover}.  Both bounds are needed. \\
+\texttt{bisect} & One-dimensional bisection search for one free parameter.
+  Uses \texttt{Initial Stepsize} and the internal history. \\
+\texttt{simplex} & Nelder--Mead downhill simplex.  Uses \texttt{Simplex
+  Relative Length Scale}, \texttt{Simplex Restart Interval} and
+  \texttt{Simplex Restart Convergence Ratio}.  The bounds are used only when
+  the initial simplex is constructed. \\
+\end{tabular}
+\caption{\label{tab:optimization:internal}Internal optimization methods.}
+\end{center}
+\end{table}
+
+In addition to the keywords mentioned in the table, the following keywords
+control the internal methods.
+
+\sifbegin
+
+\sifitem{Optimization Tolerance}{Real [0.0]}
+Convergence tolerance for the secant method, which stops when the absolute
+transformed cost falls below this value.  The default is 0, so without the
+keyword the tolerance test is effectively disabled; set it explicitly for a
+secant search.  The external \texttt{hybrd} method has its own default, see
+Section~\ref{optimization:external}.
+
+\sifitem{Initial Stepsize}{Real}
+Step used by the bisection and secant methods.  For bisection, if it is not
+given half of the remaining range from the initial value to the maximum is
+used, and the step is always limited to that half range.  For secant, if it is
+not given $10^{-3}$ times the parameter range is used.  The keyword is also
+required by the external \texttt{newuoa} and \texttt{bobyqa} methods, see
+Section~\ref{optimization:external}.
+
+\sifitem{Max StepSize}{Real [0.0]}
+Limit on the secant update computed from the two previous points; the two
+initial secant steps are not capped.  The default is zero, which makes every
+later update zero, so a positive value must be given for a secant search.
+
+\sifitem{StepSize Relaxation Factor}{Real [1.0]}
+Relaxation factor applied to the secant step.
+
+\sifitem{Simplex Relative Length Scale}{Real [0.01]}
+Length scale of the initial simplex edges.  The edge for parameter $i$ is
+this value times \texttt{Scale Parameter $i$}.  Since the scale defaults to
+1.0, the default edge is 0.01 in the parameter's own units, not a fraction of
+its allowed range.  If \texttt{Scale Parameter $i$} is zero, the code falls
+back to a length derived from the parameter bounds.
+
+\sifitem{Simplex Restart Interval}{Integer [0]}
+Number of simplex iterations after which a restart is considered.  Zero
+disables restarts.  When the interval is exceeded and the convergence ratio is
+worse than \texttt{Simplex Restart Convergence Ratio}, the simplex is shrunk
+by a factor of ten and restarted.
+
+\sifitem{Simplex Restart Convergence Ratio}{Real [1.0]}
+Convergence ratio that triggers a simplex restart.
+
+\sifitem{Population Size}{Integer [$5\times$ Parameter Count]}
+Number of individuals in the genetic algorithm.
+
+\sifitem{Population Coefficient}{Real [0.7]}
+Recombination coefficient of the genetic algorithm.
+
+\sifitem{Population Crossover}{Real [0.1]}
+Crossover probability of the genetic algorithm.
+
+\sifend
+
+Note that the simplex method applies the parameter bounds only when the
+initial simplex is created.  Later trial points are not clipped to the box.
+If hard bounds are essential, use a method that enforces them or add a penalty
+to the cost function.
+
+%--------------------------------------------------------------------------------
+\section{External optimization methods}
+\label{optimization:external}
+
+Elmer can also hand the whole optimization over to an external library.  In
+this case the normal control loop is bypassed: the library calls
+\texttt{ElmerSolver} as a function, and each call re-reads the input file with
+new parameter values, performs one simulation, and returns either a scalar
+cost or a vector of control values.  The methods are selected with
+\ttbegin
+  Optimization Method = String "bobyqa"
+\ttend
+and require that Elmer was compiled with the \texttt{WITH\_EXTOPTIM} CMake
+option.  Without it the run stops with
+\texttt{Compile WITH\_EXTOPTIM to activate method}.
+
+\begin{table}[H]
+\begin{center}
+\begin{tabular}{p{0.13\textwidth}p{0.79\textwidth}}
+\textbf{Method} & \textbf{Description} \\
+\hline
+\texttt{hybrd} & MINPACK hybrid method.  Solves a square system in which the
+  control values (minus their targets) are driven to zero.  It does not use a
+  scalar cost function; see the control keywords below. \\
+\texttt{newuoa} & Powell's NEWUOA derivative-free minimizer without
+  constraints.  Minimizes the scalar \texttt{Cost Function}. \\
+\texttt{bobyqa} & Powell's BOBYQA derivative-free minimizer with bound
+  constraints.  Minimizes the scalar \texttt{Cost Function} and requires
+  \texttt{Min Parameter $i$} and \texttt{Max Parameter $i$} for every
+  parameter. \\
+\end{tabular}
+\caption{\label{tab:optimization:external}External optimization methods
+available with \texttt{WITH\_EXTOPTIM}.}
+\end{center}
+\end{table}
+
+\sifbegin
+
+\sifitem{Run Control Iterations}{Integer}
+Maximum number of function evaluations passed to the external optimizer.
+
+\sifitem{Initial Stepsize}{Real}
+Initial trust-region or finite-difference step.  Required by \texttt{newuoa}
+and \texttt{bobyqa}.
+
+\sifitem{Min Stepsize}{Real}
+Final step size of \texttt{newuoa} and \texttt{bobyqa}.  Required by both.
+
+\sifitem{Optimization Tolerance}{Real [1.0e-6]}
+Tolerance for \texttt{hybrd}.  This is the only external method that uses it;
+the current implementation reads the keyword for \texttt{newuoa} and
+\texttt{bobyqa} but does not pass it on, so their convergence is controlled by
+\texttt{Initial Stepsize} and \texttt{Min Stepsize}.
+
+\sifitem{Run Control Variation}{Real [0.01]}
+Finite-difference step used by \texttt{hybrd} when estimating the Jacobian.
+
+\sifitem{Powell Interpolation Conditions}{Integer [Parameter Count+2]}
+Number of interpolation conditions for \texttt{newuoa}.  The value is clipped
+to the interval from $n+2$ to $(n+1)(n+2)/2$.
+
+\sifitem{Optimization Interpolation Conditions}{Integer [Parameter Count+2]}
+Number of interpolation conditions for \texttt{bobyqa}, with the same clipping
+as above.
+
+\sifend
+
+For \texttt{hybrd} the quantity that is driven to zero is defined by control
+keywords rather than by \texttt{Cost Function}:
+
+\sifbegin
+
+\sifitem{Control Variable}{String}
+Name of the field variable whose values are controlled.  The unindexed form
+applies to all controls; the indexed form \texttt{Control Variable $i$} is
+used only when the unindexed keyword is absent, so it can name a different
+variable for each control.
+
+\sifitem{Control Node Index $i$}{Integer}
+Node index at which control $i$ is evaluated.  For control 1 the unindexed
+form \texttt{Control Node Index} is accepted as a fallback.  If neither form is
+given, the node is searched from \texttt{Control Node Coordinates}.
+
+\sifitem{Control Node Coordinates}{Real array}
+Coordinates of the control nodes, one row per control.  For a two-dimensional
+problem the array may be given as \texttt{Control Node Coordinates(4,2)}.  The
+indexed form \texttt{Control Node Coordinates $i$} gives the coordinates of a
+single control instead.
+
+\sifitem{Control Target Value $i$}{Real}
+Target value of control $i$.  The unindexed form
+\texttt{Control Target Value} applies to all controls and takes precedence
+when it is present.  The residual returned to \texttt{hybrd} is the computed
+value minus the target.
+
+\sifitem{Control Target Component}{Integer}
+Component of a vector-valued control variable to be used.  Required when the
+control variable has more than one degree of freedom.
+
+\sifend
+
+The number of controls should equal \texttt{Parameter Count}, since
+\texttt{hybrd} solves a square system.  The input file of
+\texttt{fem/tests/MinpackControlFourHeaters} is a complete example.  Note that
+the keywords \texttt{External Optimization} and \texttt{Run Control Tolerance}
+that appear in that old test file are not read by the current code; use
+\texttt{Optimization Method} and \texttt{Optimization Tolerance} instead.
+
+Both \texttt{newuoa} and \texttt{bobyqa} write the final parameter set to
+\texttt{Parameter Best File} when that keyword is given, and both can start
+from \texttt{Parameter Restart File}.  The \texttt{bobyqa} bounds are hard
+constraints.  \texttt{newuoa} is unconstrained: it consults
+\texttt{Min Parameter $i$} and \texttt{Max Parameter $i$} only when
+\texttt{Initial Parameter $i$} is absent, using their midpoint.  If an initial
+value is given, the bounds are ignored.  In the current implementation the
+initial values for \texttt{bobyqa} are all read from the last
+\texttt{Initial Parameter} keyword when no restart file is used; if that
+keyword is absent, each parameter instead falls back to the midpoint of its
+own bounds.  To start from distinct given values, give all parameters the same
+initial value or supply a restart file.
+
+%--------------------------------------------------------------------------------
+\section{Execution of the control loop}
+\label{optimization:loop}
+
+The control loop is implemented in \texttt{ElmerSolver}.  Its main steps are:
+
+\begin{enumerate}
+\item The \texttt{Run Control} section is read on its own.  \texttt{Run Control
+  Iterations} is stored and the first parameter set is installed, so that MATC
+  expressions such as \texttt{rpar(0)} are valid when the rest of the input
+  file is read.
+\item The full input file and the mesh are read as usual.
+\item If the optimization method is one of the external methods, control is
+  transferred to the external optimizer, which repeatedly re-reads the input
+  file and calls the simulation.  The loop below is not used in that case.
+\item Otherwise, for each control iteration $j=1,\ldots,N$:
+  \begin{enumerate}
+  \item the optional mesh-coordinate reset is performed;
+  \item for $j>1$ a new parameter set is generated, the input file is re-read,
+    and the time intervals are re-initialized;
+  \item the parameter tags of the form \texttt{-rpar} are applied to the model
+    coefficients;
+  \item the optional adaptive-mesh and initial-condition resets are performed;
+  \item the simulation is executed with the normal solver sequence;
+  \item the cost function is evaluated, a new best parameter set is registered
+    and, if requested, written to the best and history files.
+  \end{enumerate}
+\item After the loop, solvers with \texttt{Exec Solver = After Control} are
+  executed.
+\end{enumerate}
+
+The parameter values used by the simulation are also updated in the MATC
+interpreter before each re-read of the input file.  This is why a parameter
+may be used directly in any MATC expression, and why the input file is read
+again for every iteration.
+
+The built-in control loop can be replaced entirely by a user-defined
+procedure.  Giving
+\ttbegin
+Simulation
+  Control Procedure = String "MyControl"
+End
+\ttend
+causes \texttt{ElmerSolver} to call the named procedure with the model
+structure instead of executing the loop described above.  This hook is
+intended for advanced coupling and is not needed for ordinary optimization
+runs.
+
+If constraint modes are available in a solver, the control loop can be used to
+run one pass per mode.  This is activated either with
+\texttt{Run Control Constraint Modes = Logical True} in the solver section or
+with \texttt{Constraint Modes Analysis = Logical True} in the
+\texttt{Run Control} section.  If \texttt{Run Control Iterations} is not given,
+it is set to the number of constraint modes; if it is given and disagrees, a
+warning is issued.
+
+%--------------------------------------------------------------------------------
+\section{The \texttt{FindOptimum} solver}
+\label{optimization:findoptimum}
+
+Before the \texttt{Run Control} section was introduced, optimization was
+performed by a separate solver called \texttt{FindOptimum}.  The solver still
+works but prints a warning that its functionality has moved into the library
+and that it will be removed.  New input files should use \texttt{Run Control}.
+
+The legacy solver is used as an ordinary solver that runs before the time
+step:
+\ttbegin
+Solver 1
+  Equation = String Optimize
+  Procedure = File "FindOptimum" "FindOptimum"
+  Variable = -global Param
+  Variable Dofs = 4
+  Exec Solver = before timestep
+
+  Cost Function = Variable Time
+    Real Procedure "CostFunction" "CostFunction"
+
+  Optimization Method = String "simplex"
+  Simplex Relative Length Scale = Real 1.0
+  Best File = File "optimize-best.dat"
+  History File = File "optimize.dat"
+  Optimal Finish = Logical True
+End
+\ttend
+The number of parameters is the number of degrees of freedom of the
+\texttt{Param} variable; \texttt{Parameter Count} is not used.  The keyword
+names differ in a few places from those of the \texttt{Run Control} section:
+
+\sifbegin
+
+\sifitem{Initial Parameter $i$}{Real}
+Initial value, as in \texttt{Run Control}.
+
+\sifitem{Min Parameter $i$}{Real}
+Lower bound, as in \texttt{Run Control}.
+
+\sifitem{Max Parameter $i$}{Real}
+Upper bound, as in \texttt{Run Control}.
+
+\sifitem{Fixed Parameter $i$}{Logical [False]}
+Fixed parameter flag, as in \texttt{Run Control}.
+
+\sifitem{Scale Parameter $i$}{Real [1.0]}
+Scale of parameter $i$, as in \texttt{Run Control}.
+
+\sifitem{Optimization Method}{String}
+One of \texttt{random}, \texttt{scanning}, \texttt{secant}, \texttt{genetic},
+\texttt{bisect} or \texttt{simplex}.  The external methods \texttt{hybrd},
+\texttt{newuoa} and \texttt{bobyqa} are not available through this solver.
+
+\sifitem{Cost Function}{Real}
+The cost to be minimized.  It may be given in the solver section, in the
+\texttt{Simulation} section, or as a procedure entry like the one shown above.
+
+\sifitem{Cost Function Name}{String}
+Name of a \texttt{Simulation} variable that holds the cost.  The value is read
+from the \texttt{Simulation} section.
+
+\sifitem{Cost Function Target}{Real [0.0]}
+Target value subtracted from the cost, as in \texttt{Run Control}.
+
+\sifitem{Cost Function Absolute}{Logical [False]}
+Minimize the absolute value of the cost.
+
+\sifitem{Cost Function Maximize}{Logical [False]}
+Change the sign of the cost to turn maximization into minimization.
+
+\sifitem{Optimal Finish}{Logical [False]}
+Perform the last time step with the best parameter set.
+
+\sifitem{Optimal Restart}{Logical [False]}
+Read the initial parameter set from \texttt{Guess File}.
+
+\sifitem{Guess File}{File [best.dat]}
+File used by \texttt{Optimal Restart}.
+
+\sifitem{Best File}{File}
+File into which a new best parameter set is written.
+
+\sifitem{History File}{File}
+File into which the parameter and cost history is written.
+
+\sifitem{Optimization Tolerance}{Real [0.0]}
+Tolerance used by the secant method; the default 0 effectively disables the
+tolerance test.
+
+\sifitem{Internal History}{Logical [False]}
+Keep the previous parameter sets in memory; forced on for \texttt{bisect}.
+
+\sifitem{Step Size}{Real}
+Step used by the bisection and secant methods.  For bisection, if it is not
+given half of the remaining range from the initial value to the maximum is
+used, and the step is always limited to that half range.  For secant, if it is
+not given $10^{-3}$ times the parameter range is used.
+
+\sifitem{Max Step Size}{Real [0.0]}
+Limit on the secant update computed from the two previous points; the two
+initial secant steps are not capped.  The default is zero, which makes every
+later update zero, so a positive value must be given for a secant search.
+
+\sifitem{Relaxation Factor}{Real [1.0]}
+Relaxation factor of the secant step.
+
+\sifitem{Simplex Relative Length Scale}{Real [0.01]}
+Initial simplex edge is this value times \texttt{Scale Parameter $i$}, as in
+\texttt{Run Control}.  With the default scale 1.0 the edge is 0.01.
+
+\sifitem{Simplex Restart Interval}{Integer [0]}
+Restart interval of the simplex method.
+
+\sifitem{Simplex Restart Convergence Ratio}{Real [1.0]}
+Restart criterion of the simplex method.
+
+\sifitem{Population Size}{Integer [$5\times$ DOFs]}
+Population size of the genetic method.
+
+\sifitem{Population Coefficient}{Real [0.7]}
+Recombination coefficient of the genetic method.
+
+\sifitem{Population Crossover}{Real [0.1]}
+Crossover probability of the genetic method.
+
+\sifend
+
+The number of iterations is taken from \texttt{Timestep Intervals} in the
+\texttt{Simulation} section.  The cost function may be given in the
+\texttt{Simulation} section, in the solver section, or through
+\texttt{Cost Function Name}.  The complete legacy example is
+\texttt{fem/tests/OptimizeSimplexFourHeaters}.
+
+%--------------------------------------------------------------------------------
+\section{Topology optimization with \texttt{TopoOpt}}
+\label{optimization:topoopt}
+
+Topology optimization does not vary a handful of scalar parameters.  It
+distributes material inside a fixed domain so that an objective, typically the
+compliance of a structure, is minimized subject to a volume constraint.  The
+\texttt{TopoOpt} solver implements the density-based SIMP method, following
+the ideas of a compact 2D/3D educational code by Niels Aage and Villads Egede
+Johansen.
+
+The density field is stored as the elemental variable \texttt{topo rho},
+taking values between zero and one.  The physical solver sees an elemental
+stiffness (or conductivity) multiplier
+\begin{equation}
+  E(\rho) = E_{\min} + (1-E_{\min})\,\rho^{p},
+\end{equation}
+where $p$ is the penalty exponent and $E_{\min}$ is the minimum relative
+density.  The multiplier is stored in the elemental variable \texttt{topo
+mult} and is applied by the primary solver through the keyword
+\texttt{Matrix Multiplier Name}.
+
+\subsection{Setting up a topology optimization case}
+
+A \texttt{TopoOpt} case consists of two solvers that are active in the same
+equation:
+
+\begin{enumerate}
+\item the physical solver, for example \texttt{StressSolver} or
+  \texttt{HeatSolver}, which must have
+\ttbegin
+  Local Matrix Storage = Logical True
+  Matrix Multiplier Name = String "topo mult"
+\ttend
+  so that \texttt{TopoOpt} can read the local matrices and so that the
+  density multiplier is applied during assembly;
+\item the topology optimizer itself,
+\ttbegin
+Solver 2
+  Equation = TopoOpt
+  Procedure = "TopoOpt" "TopoOpt"
+  ...
+End
+\ttend
+  which is listed after the physical solver in the equation.
+\end{enumerate}
+
+The density must be initialized in an initial condition:
+\ttbegin
+Initial Condition 1
+  topo rho = Real 0.5
+  topo mult = Real 0.125
+End
+\ttend
+The multiplier should correspond to the initial density, for example
+$0.5^3=0.125$ for $p=3$.  The fields \texttt{topo ce} (elemental energy) and
+\texttt{topo dc} (sensitivity) are created automatically.  Optionally
+\texttt{topo bw} (black-and-white topology) and \texttt{topo levelset} are
+created when requested.
+
+The optimization proceeds inside the ordinary steady-state iteration loop:
+the physical solver computes the fields with the current multiplier, then
+\texttt{TopoOpt} computes the sensitivities, updates the densities and
+rewrites the multiplier.  The number of iterations is set with
+\texttt{Steady State Max Iterations} in the \texttt{Simulation} section.
+The convergence tolerance \texttt{Steady State Convergence Tolerance} is read
+from the value list of each individual solver, so it must be given separately
+in the physical solver block and in the \texttt{TopoOpt} solver block, as the
+test cases do.  When the solver variable holds a single value, the objective
+value is stored in it, so the steady-state convergence test can monitor the
+objective.  With the PDE filter the solver variable is instead the nodal
+filter field, and the convergence test monitors that field.
+
+\subsection{Filtering}
+
+Without filtering, topology optimization tends to produce mesh-dependent
+checkerboard patterns.  \texttt{TopoOpt} supports three filters, selected with
+the mandatory keyword \texttt{Filter Type}:
+
+\begin{itemize}
+\item \texttt{simple}: averages over element faces in 3D or element edges in
+  2D.  The filter is applied \texttt{Simple Filter Iterations} times (default
+  1).
+\item \texttt{distance}: takes a weighted average over elements whose centres
+  are within \texttt{Distance Filter Radius}, using the linear weight
+  $r-\text{distance}$ and normalized rows.  This is the usual density filter.
+\item \texttt{pde}: solves a diffusion--reaction equation for a nodal field.
+  It is the only filter that works in parallel, and the only one that can
+  produce a level-set field.  It requires a field variable, normally
+  \texttt{Variable = xNodal}, an associated linear system in the solver, and
+  the diffusion coefficient \texttt{PDE Filter Diffusion Constant}.
+\end{itemize}
+
+The mandatory keyword \texttt{Filter Method} selects what is filtered:
+\texttt{sensitivity} filters the sensitivities, \texttt{density} filters the
+sensitivities and the design variable so that the filtered design variable
+becomes the physical density, and \texttt{none} applies no filtering.
+\texttt{Sensitivity Filter Threshold} avoids division by very small weights.
+
+\subsection{Adjoint sensitivities}
+
+For an objective that is not self-adjoint, the adjoint field is produced by the
+ordinary Elmer adjoint machinery in the physical solver, not by
+\texttt{TopoOpt}.  Set on the physical solver
+\ttbegin
+  Solve Adjoint Equation = Logical True
+  Adjoint Source Name = String "my adjoint source"
+\ttend
+which creates the field \texttt{<primary variable> adjoint}, and then set
+\ttbegin
+  Use Adjoint Solution = Logical True
+\ttend
+in the \texttt{TopoOpt} solver so that its sensitivity calculation uses that
+field.
+
+The older \texttt{TopoOpt} keyword \texttt{Solve Adjoint Problem} is a
+nonfunctional stub: it only exports an unused variable named \texttt{Adjoint},
+and the routine that would solve the adjoint problem is disabled in the
+source.  It should not be used.
+
+\subsection{Keywords}
+
+The following keywords are read in the \texttt{Solver} section of
+\texttt{TopoOpt}.
+
+\sifbegin
+
+\sifitem{Primary Solver Index}{Integer [1]}
+Index of the physical solver whose local matrices and solution are used.
+
+\sifitem{Filter Type}{String}
+Mandatory.  One of \texttt{simple}, \texttt{distance} or \texttt{pde}.
+
+\sifitem{Filter Method}{String}
+Mandatory.  One of \texttt{sensitivity}, \texttt{density} or \texttt{none}.
+
+\sifitem{Distance Filter Radius}{Real}
+Radius of the distance filter.  Mandatory when \texttt{Filter Type} is
+\texttt{distance}.
+
+\sifitem{Simple Filter Iterations}{Integer [1]}
+Number of times the simple filter is applied.
+
+\sifitem{PDE Filter Diffusion Constant}{Real or Real array}
+Diffusion coefficient of the PDE filter.  A scalar, or a vector with one
+entry per mesh dimension given as either a row or a column, may be used.
+Mandatory when \texttt{Filter Type} is \texttt{pde}.
+
+\sifitem{PDE Filter skip Interface}{Logical [False]}
+If true, nodes shared by fewer than four bulk elements are treated as
+interface nodes and the diffusion term is omitted for those nodes.
+
+\sifitem{Sensitivity Filter Threshold}{Real [1.0e-3]}
+Lower limit of the sensitivity weights.
+
+\sifitem{Penalty Exponent}{Real}
+Mandatory.  SIMP penalty exponent $p$, typically 3.
+
+\sifitem{Volume Fraction}{Real}
+Mandatory.  Target volume fraction of solid material.
+
+\sifitem{Minimum Relative Density}{Real}
+Mandatory.  Minimum relative density $E_{\min}$, typically $10^{-3}$ or
+smaller.
+
+\sifitem{Bisection Search Max Change}{Real [0.2]}
+Largest change of an elemental density in one update.
+
+\sifitem{Bisection Search Tolerance}{Real [1.0e-6]}
+Tolerance of the bisection search for the volume multiplier.
+
+\sifitem{Bisection Search Damping Exponent}{Real [0.5]}
+Damping exponent of the density update.
+
+\sifitem{Create BW Topology}{Logical [False]}
+Export a black-and-white topology in the elemental field \texttt{topo bw}.
+
+\sifitem{Create Zero Levelset}{Logical [False]}
+Export a zero level-set field \texttt{topo levelset}.  Only available with
+\texttt{Filter Type = pde}; otherwise a warning is issued.
+
+\sifitem{Levelset Integration Relative Order}{Integer [1]}
+Relative integration order used when the level-set field is constructed.
+
+\sifitem{Levelset Symmmetric}{Logical [False]}
+Use a symmetric mapping of the density to the level-set field.  Note the
+spelling of the keyword in the current implementation: it is
+\texttt{Symmmetric}, with three letters~m.
+
+\sifitem{Save Density Histogram}{Logical [False]}
+Write the density histogram and its cumulative sum to
+\texttt{dens\_hist.dat} on the first process.
+
+\sifitem{Solve Adjoint Problem}{Logical [False]}
+Legacy, nonfunctional stub.  The keyword adds an exported variable named
+\texttt{Adjoint} that is not used in the sensitivity computation, and the
+routine that would solve the adjoint problem is disabled in the source.  Use
+\texttt{Solve Adjoint Equation} and \texttt{Adjoint Source Name} on the
+physical solver, as described above.
+
+\sifitem{Use Adjoint Solution}{Logical [False]}
+Use the adjoint field \texttt{<primary variable> adjoint} when computing the
+sensitivities.  The field is produced by the physical solver.  Enable
+\texttt{Solve Adjoint Equation} and give \texttt{Adjoint Source Name} there.
+
+\sifitem{Sign A}{Integer [1]}
+Sign multiplier for the positive segment of the periodic summation map in
+adjoint sensitivity computations.
+
+\sifitem{Sign B}{Integer [1]}
+Sign multiplier for the negative segment of the periodic summation map.
+
+\sifitem{No Modes}{Integer}
+Number of constraint modes to include.  Defaults to the number of constraint
+modes of the physical solver.
+
+\sifitem{Periodic PhysSolver}{Integer [0]}
+Number of periodic sectors of the physical problem.  Values greater than one
+activate rotational periodicity handling.
+
+\sifitem{Periodic PhysSolver Symmetric}{Logical [False]}
+Assume a symmetric periodic sector.
+
+\sifend
+
+One keyword is read in the \texttt{Simulation} section:
+
+\sifbegin
+
+\sifitem{Periodic Timesteps}{Integer [0]}
+Number of steps in the periodic cycle used to break symmetry in periodic
+problems.  With a positive value, the step at the start of a cycle resets the
+accumulated objective and sensitivities and the following intermediate steps
+accumulate them without updating the density; the density update is done when
+the step counter is again a multiple of the cycle length.  The very first
+call, at step counter zero, performs a normal update.
+
+\sifend
+
+\subsection{An example}
+
+The following is the essential part of
+\texttt{fem/tests/TopoOptElast2DCompMin}, a two-dimensional compliance
+minimization with a distance filter:
+\ttbegin
+Header
+  Mesh DB "." "rect"
+End
+
+Simulation
+  Coordinate System = Cartesian
+  Simulation Type = Steady state
+  Steady State Max Iterations = 5
+  Output Intervals = 0
+End
+
+Initial Condition 1
+  topo rho = Real 0.5
+  topo mult = Real 0.125
+End
+
+Solver 1
+  Equation = LinearElasticity
+  Procedure = "StressSolve" "StressSolver"
+  Variable = -dofs 2 Displacement
+  Nonlinear System Max Iterations = 1
+  Linear System Solver = Direct
+  Linear System Direct Method = umfpack
+  Local Matrix Storage = Logical True
+  Matrix Multiplier Name = String "topo mult"
+  Steady State Convergence Tolerance = 1.0e-4
+End
+
+Solver 2
+  Equation = TopoOpt
+  Procedure = "TopoOpt" "TopoOpt"
+  Filter Method = String "density"
+  Filter Type = String "distance"
+  Distance Filter Radius = Real 2.4
+  Penalty Exponent = Real 3.0
+  Minimum Relative Density = Real 1.0e-7
+  Volume Fraction = Real 0.5
+  Steady State Convergence Tolerance = 1.0e-5
+  Bisection Search Tolerance = Real 1.0e-3
+  Create BW Topology = Logical True
+End
+
+Equation 1
+  Name = "Elast"
+  Active Solvers(2) = 1 2
+  Plane Stress = True
+End
+\ttend
+The boundary conditions, the material and the load are omitted here; the
+complete input file is in the test directory.  The test runs five steady-state
+iterations and checks the norms of the displacement and of the \texttt{TopoOpt}
+variable.
+
+%--------------------------------------------------------------------------------
+\section{A complete \texttt{Run Control} example}
+\label{optimization:example}
+
+The following example is taken from
+\texttt{fem/tests/OptimizeBobyqaFourHeaters}.  Four heaters are placed in a
+square plate, and the cost function measures how far the temperature at the
+centre of each heater is from the desired values 20, 30, 40 and 50 degrees.
+The control parameters are the four heat source strengths.
+
+The essential contents of the \texttt{Run Control} section are (the test file
+also contains a \texttt{Max Output Level} line and an ignored
+\texttt{Parameter Optimal Finish} line):
+\ttbegin
+Run Control
+  Run Control Iterations = Integer 200
+  Parameter Count = Integer 4
+  Optimization Method = String "bobyqa"
+
+  Cost Function = Variable Time
+    Real Procedure "CostFunction" "CostFunction"
+
+  Min Parameter 1 = Real 1.0e-2
+  Min Parameter 2 = Real 1.0e-2
+  Min Parameter 3 = Real 1.0e-2
+  Min Parameter 4 = Real 1.0e-2
+
+  Max Parameter 1 = Real 1.0e2
+  Max Parameter 2 = Real 1.0e2
+  Max Parameter 3 = Real 1.0e2
+  Max Parameter 4 = Real 1.0e2
+
+  Initial Parameter 1 = Real 10.0
+  Initial Parameter 2 = Real 10.0
+  Initial Parameter 3 = Real 10.0
+  Initial Parameter 4 = Real 10.0
+
+  Initial Stepsize = Real 0.1
+  Min Stepsize = Real 1.0e-2
+
+  Parameter Best File = File "optimize-best.dat"
+End
+\ttend
+The parameter values are used in the body forces:
+\ttbegin
+Body Force 1
+  Heat Source = \$rpar(0)
+End
+
+Body Force 2
+  Heat Source = \$rpar(1)
+End
+\ttend
+and the cost function is a dynamically loaded procedure:
+\ttbegin
+FUNCTION CostFunction( Model, n, x ) RESULT( s )
+  USE DefUtils
+  IMPLICIT NONE
+  TYPE(Model_t) :: Model
+  INTEGER :: n
+  REAL(KIND=dp) :: x, s
+
+  TYPE(Variable_t), POINTER :: Var
+  REAL(KIND=dp), POINTER :: Temp(:)
+  INTEGER, POINTER :: TempPerm(:)
+  REAL(KIND=dp) :: x0(4), y0(4), xx, yy, Cost
+  INTEGER :: i0(4), i
+  LOGICAL :: Visited = .FALSE.
+
+  SAVE i0, Visited
+
+  Var => VariableGet( Model % Variables, 'Temperature', .TRUE. )
+  Temp => Var % Values
+  TempPerm => Var % Perm
+
+  IF(.NOT. Visited) THEN
+    x0 = Model % Nodes % x(1)
+    y0 = Model % Nodes % y(1)
+    i0 = 1
+    DO i=1,Model % NumberOfNodes
+      xx = Model % Nodes % x(i)
+      yy = Model % Nodes % y(i)
+      IF((xx-2.0)**2 + (yy-2.0)**2 < &
+         (x0(1)-2.0)**2 + (y0(1)-2.0)**2) THEN
+        x0(1) = xx; y0(1) = yy; i0(1) = i
+      END IF
+      IF((xx-6.0)**2 + (yy-2.0)**2 < &
+         (x0(2)-6.0)**2 + (y0(2)-2.0)**2) THEN
+        x0(2) = xx; y0(2) = yy; i0(2) = i
+      END IF
+      IF((xx-2.0)**2 + (yy-6.0)**2 < &
+         (x0(3)-2.0)**2 + (y0(3)-6.0)**2) THEN
+        x0(3) = xx; y0(3) = yy; i0(3) = i
+      END IF
+      IF((xx-6.0)**2 + (yy-6.0)**2 < &
+         (x0(4)-6.0)**2 + (y0(4)-6.0)**2) THEN
+        x0(4) = xx; y0(4) = yy; i0(4) = i
+      END IF
+    END DO
+    Visited = .TRUE.
+  END IF
+
+  Cost = ABS(Temp(TempPerm(i0(1)))-20.0) + &
+         ABS(Temp(TempPerm(i0(2)))-30.0) + &
+         ABS(Temp(TempPerm(i0(3)))-40.0) + &
+         ABS(Temp(TempPerm(i0(4)))-50.0)
+  s = Cost
+END FUNCTION CostFunction
+\ttend
+The remaining part of the input file is an ordinary steady-state heat
+conduction problem with a mesh called \texttt{spots}; it is not repeated here.
+The same case can be run with \texttt{Optimization Method = String "newuoa"}.
+Because \texttt{newuoa} uses the bounds only when no \texttt{Initial Parameter
+$i$} is given, the bounds may be kept or removed here; the supplied initial
+values take precedence.
+
+%--------------------------------------------------------------------------------
+\section{Current implementation notes}
+\label{optimization:notes}
+
+The following details are consequences of the current implementation and are
+worth checking when an input file behaves unexpectedly.
+
+\begin{itemize}
+\item \texttt{Cost Function Name} is honoured by \texttt{FindOptimum} but not
+  by the \texttt{Run Control} loop.  Use \texttt{Cost Function} in
+  \texttt{Run Control}.
+\item \texttt{Optimization Tolerance} is not passed to \texttt{newuoa} or
+  \texttt{bobyqa}; use \texttt{Initial Stepsize} and \texttt{Min Stepsize}.
+\item With \texttt{bobyqa}, all initial values are read from the last
+  \texttt{Initial Parameter} keyword when no restart file is present.  Give
+  all parameters the same initial value or supply a restart file.
+\item \texttt{Parameter Optimal Finish}, which appears in some old test files,
+  is not read.  The implemented keyword is \texttt{Optimal Finish}.
+  The keywords \texttt{External Optimization} and
+  \texttt{Run Control Tolerance} are likewise ignored.
+\item \texttt{Cost Function Maximize} makes the internal methods minimize the
+  negated cost, but the best-set tracking compares absolute values.  With a
+  negative cost, neither \texttt{Parameter Best File} nor
+  \texttt{Optimal Finish} may keep the true maximum.  Inspect the history
+  written by \texttt{Parameter History File}, or use the legacy solver, if this
+  matters.
+\item The simplex method does not enforce the parameter bounds after the
+  initial simplex.
+\item The non-PDE filters of \texttt{TopoOpt} are serial only.  Parallel runs
+  require \texttt{Filter Type = pde}.
+\item \texttt{Solve Adjoint Problem} in \texttt{TopoOpt} is a nonfunctional
+  stub.  On the physical solver enable \texttt{Solve Adjoint Equation} and
+  give \texttt{Adjoint Source Name}; in \texttt{TopoOpt} set
+  \texttt{Use Adjoint Solution}.
+\item \texttt{Create Zero Levelset} requires the PDE filter.
+\item The keyword \texttt{Levelset Symmmetric} is spelled with three letters
+  \texttt{m} in the implementation.
+\item The obsolete \texttt{Filter Diffusion Constant} keyword is not read by
+  \texttt{TopoOpt}; use \texttt{PDE Filter Diffusion Constant}.
+\item Several keywords read by \texttt{TopoOpt} and by the external
+  optimizers are not yet listed in the keyword file
+  \texttt{SOLVER.KEYWORDS}.  With \texttt{Check Keywords warn} they produce
+  harmless warnings; with \texttt{Check Keywords abort} they must be added to
+  that file first.
+\item \texttt{Parameter History File} is only written by the internal control
+  loop; the external methods \texttt{hybrd}, \texttt{newuoa} and
+  \texttt{bobyqa} bypass it.
+\item \texttt{Optimal Finish} should only be used together with a
+  \texttt{Cost Function}; otherwise no best set has been registered before the
+  final iteration.
+\end{itemize}
