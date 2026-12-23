@@ -6,10 +6,15 @@ In this appendix the format of \Idx{ElmerSolver mesh file}s is described.
 The mesh data are arranged into four separate files: {\tt mesh.header},
 {\tt mesh.nodes}, {\tt mesh.elements}, and {\tt mesh.boundary}. 
 
-In parallel computations the names of the files are changed so that 
-\texttt{mesh} is replaced by string \texttt{part.n} where \texttt{n} 
-refers to the number of the partition. 
-Additionally in parallel there is the {\tt part.n.shared} file. 
+In parallel computations a partitioned mesh is stored in a subdirectory named
+\texttt{partitioning.N}, where \texttt{N} is the number of partitions. The
+files of partition \texttt{n} are named \texttt{part.n.header},
+\texttt{part.n.nodes}, \texttt{part.n.elements}, \texttt{part.n.boundary} and
+\texttt{part.n.shared}. When an existing mesh is partitioned in place, the
+unpartitioned \texttt{mesh.*} files remain in the input mesh directory. When a mesh
+is generated directly from a geometry with partitioning enabled, only the
+\texttt{partitioning.N} directory is written and no \texttt{mesh.*} files are
+created.
 
 In the mesh files numeric codes are used for distinguishing  
 different element types. For the element type codes and the node numbering order 
@@ -29,9 +34,18 @@ type-code nof_elements
 \end{verbatim}
 In the first line the numbers of nodes, elements, and
 boundary elements are given, while the count in the second line is
-the number of different element types used in the mesh. 
+the number of different element types used in the mesh.
 The lines which follow give the numbers of elements 
 as sorted into different element types.
+The type count includes both bulk and boundary element types.
+In a partitioned header file one additional line follows the type list:
+\begin{verbatim}
+37 0
+\end{verbatim}
+The first integer is the number of nodes shared with other partitions; the
+second value is a historical placeholder and is written as zero. The line
+contains only these two integers, with no literal label. The reader uses only
+the first value. Header files are always ASCII, also for binary meshes.
 
 For example, the following header file
 \begin{verbatim}
@@ -62,10 +76,11 @@ The first integer is the identification number for the node.
 The second integer is a partition index for parallel execution and is 
 not usually referenced by the solver in the case of sequential runs. If 
 the partition index is not of particular use, it may be set to be
--1 (or 1). The real numbers are the spatial coordinates of the
+-1 (or 1). ElmerGrid writes \texttt{-1} here. The real numbers are the spatial coordinates of the
 node. Three coordinates should always be given, even if
 the simulation was done in 1D or 2D. It 
-is also noted that the nodes may be listed in any order.
+is also noted that the nodes may be listed in any order; the first integer is
+used to build the node permutation.
 
 \section{The format of element file}
 %\tlpindtt{mesh.elements}
@@ -89,6 +104,14 @@ For example, the element file might start with the following lines:
 4 1 404 4 5 35 34
 ...
 \end{verbatim}
+In a partitioned \texttt{part.n.elements} file an element may be a halo
+element copied from another partition. Such lines have the form
+\begin{verbatim}
+e1/part body type n1 ... nn
+\end{verbatim}
+where \texttt{part} is the one-based index of the partition that actually owns
+the element. The reader detects the slash and reads the partition index after
+it; non-halo lines have no slash and are owned by the current partition.
 
 \section{The format of boundary element file}
 %\tlpindtt{mesh.boundary}
@@ -109,7 +132,12 @@ the two parent element numbers {\tt p1} and {\tt p2}.
 If the boundary element is located on an outer boundary of the body, it has  
 only one parent element and either of these two integers may be set to be zero.
 It is also possible that both parent element numbers are zeros. 
-Finally the element type code and element nodes are listed. 
+Finally the element type code and element nodes are listed.
+In a partitioned mesh a halo boundary element is written as
+\begin{verbatim}
+e1/part bndry p1 p2 type n1 ... nn
+\end{verbatim}
+in the same way as for bulk halo elements.
 
 \section{The format of shared nodes file}
 
@@ -125,7 +153,36 @@ Here the first index on the row refers to a node that is shared by different par
 partition under study being one of the owners. Integer \texttt{np} gives the number of 
 partitions sharing the node and this is followed by the number of the sharing partitions. 
 By convention the owner partition is the first one of the partitions. Most shared nodes are shared
-just by two partitions but there can be also more owners on some nodes. 
+just by two partitions but there can be also more owners on some nodes.
+The owner is listed immediately after \texttt{np}; the remaining \texttt{np-1}
+partition indices follow. The total number of shared nodes is also recorded in
+the partitioned header file.
+
+\section{Binary mesh files}
+
+For the node, element and boundary files the mesh reader first tries to open
+the ASCII file. If that fails, it looks for a binary file with the same base
+name and a \texttt{.bin} suffix, for example \texttt{mesh.nodes.bin}. For nodes,
+a single-precision variant with suffix \texttt{.sbin} is also tried if the
+double-precision file is not found. Header files remain ASCII.
+
+Binary node, element and boundary files are unformatted streams without record
+markers. A binary node file stores records consisting of an integer node tag
+followed by three coordinates (double precision for \texttt{.bin}, single
+precision for \texttt{.sbin}); the partition index used in the ASCII node file
+is not stored. A binary element file stores an integer tag, partition index,
+body index, element type code and the element node indices. A binary boundary
+file stores an integer tag, partition index, boundary constraint index, the two
+parent element indices, element type code and the boundary element node
+indices.
+
+The partitioned \texttt{part.n.nodes}, \texttt{part.n.elements} and
+\texttt{part.n.boundary} files can likewise be binary; the reader appends
+\texttt{.bin} (and \texttt{.sbin} for nodes) to the same base name. ElmerGrid
+writes ASCII by default. Its \texttt{-bin} option writes double-precision
+binary node files along with binary element and boundary files, and
+\texttt{-sbin} writes single-precision binary nodes instead. ElmerGrid can
+also read binary Elmer meshes back in.
 
 \section{Exceptions on parallel mesh format}
 
@@ -134,5 +191,5 @@ Assume that you have a boundary condition for which you need to assign Dirichlet
 If it would happen to be so that some partition shares such boundary node without being the 
 owner of the boundary element itself, the boundary nodes must still somehow be available for
 setting boundary conditions. In practice this is done so that new single-node elements of type 101 are
-added to the \texttt{mesh.n.boundary} list. These must be given the same \texttt{bndry} index as 
+added to the \texttt{part.n.boundary} list. These must be given the same \texttt{bndry} index as 
 the initial boundary that it was deduced from.
