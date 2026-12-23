@@ -75,6 +75,26 @@ The solver section may for example contain the command\\
 \noindent
 so that the spatial discretization is based on polynomials of degree 4. Basically the same command may also be used in the equation
 section if the intention is to apply the same basis functions for all active solvers.
+The definition string may also contain other flags and target specific element
+families. The flags are \texttt{n:} (number of nodal degrees of freedom),
+\texttt{e:} (edge degrees of freedom), \texttt{f:} (face degrees of freedom),
+\texttt{b:} (bubble degrees of freedom), \texttt{p:} (polynomial degree) and
+\texttt{d:} (discontinuous Galerkin degrees of freedom). A family name such as
+\texttt{point}, \texttt{line}, \texttt{tri}, \texttt{quad}, \texttt{tetra},
+\texttt{pyramid}, \texttt{prism}, \texttt{brick}, \texttt{tri\_face} or
+\texttt{quad\_face} restricts the definition to that family; a further
+family-specific part is introduced by a hyphen. For example,
+\texttt{Element = "p:3 b:1 -tri\_face b:2"} selects a cubic $p$-element with
+one element bubble and two face bubbles on each triangular face.
+When an equation section serves several solvers, the definitions can be given
+solver-wise with \texttt{Element\{1\}}, \texttt{Element\{2\}} and so on; a
+body-section form \texttt{Solver 1: Element = "p:2"} is also accepted. The
+lookup order is: a body-specific \texttt{Solver N: Element} is applied first,
+then an equation \texttt{Element\{N\}} may override the solver-section
+definition, and finally a plain equation \texttt{Element} is used only when the
+solver section did not define one. Thus \texttt{Solver N: Element} and
+\texttt{Element\{N\}} override the solver-section definition for the flags they
+name; a plain solver-section \texttt{Element} acts as the default.
 %A more advanced \Idx{element definition command} is needed if the user wants to specify the approximation degree solver-wise. One may define for example\\
 %
 %\noindent
@@ -162,28 +182,44 @@ Wedge & $6$ & $9(p-1)$ & - & $\frac{(p-2)(p-3)(p-4)}{6}$ \\
 (quad. face) & - & - & $\frac{3(p-2)(p-3)}{2}$ & - \\
 (triang. face) & - & - & $(p-1)(p-2)$ & - \\
 \hline
-Pyramid & $5$ & $8(p-1)$ & -  &  $\frac{(p-1)(p-2)(p-3)}{6}$ \\
-(quad. face) & - & - & $\frac{(p-2)(p-3)}{2}$ & - \\
+Pyramid & $5$ & $8(p-1)$ & -  &  $\frac{p(p-1)(p-2)}{6}$ \\
+(quad. face) & - & - & $(p-1)^2$ & - \\
 (triang. face) & - & - & $2(p-1)(p-2)$ & - \\
 \hline
 \end{tabular}
 \end{table} 
 
+The bubble and face counts in the table are the default serendipity counts. If
+\texttt{Serendipity P Elements} is set to \texttt{False} in the
+\texttt{Simulation} section, the quadrilateral, brick and wedge interior counts
+become $(p-1)^2$, $(p-1)^3$ and $(p-1)^2(p-2)/2$, respectively. The face counts
+also change for the non-serendipity scheme: each quadrilateral face of a brick
+or wedge then carries $(p-1)^2$ DOFs, so the totals become $6(p-1)^2$ for a
+brick and $3(p-1)^2$ for the quadrilateral faces of a wedge (the triangular
+face counts are unchanged). Note that the pyramid $p$-element is implemented
+only for the full scheme; \texttt{ElementInfo} stops with a fatal error if a
+pyramidal $p$-element is used while \texttt{Serendipity P Elements} is true.
 
-
-A $p$-element passed to the Elmer Gaussian point generator \texttt{GaussPoints} contained in the module \texttt{Integration} returns enough integration points to integrate the worst-case product of two element basis functions. Here the worst case is the integration for two basis functions of degree $p_m=\max\{p_e,p_f,p_b\}$. As the Gaussian quadrature is accurate up to the degree $p=2n-1$, where $n$ is the number of points used, the number of points for each element is calculated from 
-
+A $p$-element passed to the Elmer Gaussian point generator \texttt{GaussPoints} contained in the module \texttt{Integration} returns enough integration points to integrate the worst-case product of two element basis functions. Here the worst case is the integration for two basis functions of degree $p_m=\max\{1,p_e,p_f,p_b\}$, where $p_e$, $p_f$ and $p_b$ are the maximum degrees associated with the element edges, faces and interior. As the Gaussian quadrature is accurate up to the degree $p=2n-1$, where $n$ is the number of points used per direction, the code forms
 \begin{equation}
-n=\frac{2p_m+1}{2}
-\end{equation} 
-
-\noindent and rounded up to the nearest integer. To get the final number of points for multiple integrals, $n$ is raised to the power of element dimension. If integral includes a non-constant factor, i.e $\int_K \alpha \phi_i\phi_jdK$ where $\alpha$ is a function of degree $k$, the default quadrature is not accurate and the number of integration points needs to be set manually. Now the minimum number of gaussian points to integrate accurately becomes
-
-\begin{equation}
-n=\frac{\min{\{2p_m+k,3p_m\}}+1}{2}
+n=p_m+1
 \end{equation}
+and raises $n$ to the power of the element dimension to get the total number of integration points. Thus a polynomial of degree $2p_m$ is integrated exactly. For the default serendipity quadrilateral elements, \texttt{PDefs \% GaussPoints} is instead one of the economic counts 8, 12, 20, 36, 45 or 60 when $2\le p_m\le 7$. The nominal 12-point rule is never actually used by \texttt{GaussPoints}; it is replaced by the 16-point rule, so the effective counts are 8, 16, 20, 36, 45 and 60. These economic rules are not used for a serendipity quadrilateral with $p<4$ and an explicit bubble augmentation (\texttt{BDOFs} $>0$).
 
-\noindent which may again be rounded up to the nearest integer and raised to the power of element dimension to get the actual number of integration points. 
+If the integrand includes a non-constant factor, i.e.\ $\int_K \alpha\,\phi_i\phi_j\,dK$ where $\alpha$ is a function of degree $k$, the default quadrature may not be accurate enough. In solvers that use the standard adaptive integration helper, the number of integration points can then be increased from the solver section with the keywords
+\begin{itemize}
+\item \texttt{Number of Integration Points}, an integer giving an explicit point count;
+\item \texttt{Relative Integration Order}, an integer offset added to the per-direction count for a $p$-element; for a non-$p$ element only $-1$, $0$ and $+1$ select the tabulated rules, and other values are fatal;
+\item \texttt{Bulk Relative Integration Order} and \texttt{Boundary Relative Integration Order}, which set the offset separately for bulk and boundary elements;
+\item \texttt{Element Integration Points} and \texttt{Element Relative Integration Order}, string-valued rules that give a separate count or offset for each element family.
+\end{itemize}
+The last two use the syntax of the \texttt{Element} definitions, for example
+\texttt{Element Integration Points = "-tri 7 -quad 9"}. The adaptive variants
+\texttt{Adaptive Integration Variable}, \texttt{Adaptive Integration Points},
+\texttt{Adaptive Integration Order}, \texttt{Adaptive Integration Lower Limit},
+\texttt{Adaptive Integration Upper Limit}, \texttt{Adaptive Integration Split}
+and \texttt{Adaptive Integration Split Limit}
+can select the rule elementwise from a nodal variable.
 
 \subsection{Boundary conditions}
 
@@ -217,7 +253,7 @@ Generally using $p$-elements yields a better approximation than using normal lin
 %However, it is much more expensive computationally to use high polynomial degree than use many elements of low degree. 
 Therefore, if possible, the mesh should be designed such that near nodal singularities small low-degree ($p=1$) elements were used. In other parts of the solution domain, where the solution is smoother, large elements with high polynomial degree are advised. As Elmer is not $hp$-adaptive so that the element degree is not modified by the solver, mesh design issues must be taken into account for computational efficiency. 
 
-It is well known that it is possible to reduce the size of the linear system by the elimination of bubble functions. This procedure is often called the static condensation. In Elmer the static condensation for the local stiffness matrix may be done (and is advised to be done) when the bubble part need not be retrieved afterwards (for example time stepping algorithms need to know the complete solution). Whether the bubble degrees of freedom are assembled into the global system is controlled by the keyword {\tt Bubbles in Global System}.
+It is well known that it is possible to reduce the size of the linear system by the elimination of bubble functions. This procedure is often called the static condensation. In Elmer the static condensation for the local stiffness matrix may be done (and is advised to be done) when the bubble part need not be retrieved afterwards (for example time stepping algorithms need to know the complete solution). Whether the bubble degrees of freedom are assembled into the global system is controlled by the keyword {\tt Bubbles in Global System}. If the keyword is not given, the bubbles are assembled globally when the solver's \texttt{Element} definition, or the corresponding equation or body definition, contains \texttt{p:} or \texttt{b:}; otherwise they are condensed. Setting the keyword explicitly to \texttt{False} forces static condensation.
 
 %Condensation is done by routine \texttt{CondensateP} located in module \texttt{SolverUtils}. More precisely routine is expressed as
 
@@ -233,45 +269,57 @@ This section describes some of the services related to $p$-elements, which are i
 
 \subsection{Properties of $p$-elements}
 
-There are several utilities for determining $p$-element properties. First of all, it is possible to check if some element is a $p$-element by checking the \texttt{isPElement} flag of the element. If the flag is set to be true, element is a $p$-element. Functions 
-
+There are several utilities for determining $p$-element properties. Whether an
+element carries any $p$-element information is tested with the function
 \ttbegin
-isPTriangle( Element )
-isPTetra( Element )
-isPPyramid( Element )
-isPWedge( Element )
+isPElement( Element )
+isActivePElement( Element, USolver )
 \ttend
-
-\noindent check if the given element is a $p$-type triangle, tetrahedron, pyramid or wedge. They are implemented because the reference $p$-element for triangles, tetrahedra, pyramids and wedges are different from those defined for the Lagrange elements. The routines 
-
+\noindent
+The first returns \texttt{.TRUE.} when the element has an associated
+\texttt{PDefs} structure. The second additionally checks whether the current
+solver (or the optional \texttt{USolver}) has activated $p$-degrees of freedom
+for that element family. The reference $p$-elements for triangles,
+tetrahedra, pyramids and wedges differ from the Lagrange elements; the
+element code and the degree stored in \texttt{PDefs \% P} identify them, and
+there are no separate \texttt{isPTriangle}-style predicates. The routines
 \ttbegin
 getEdgeP( Element, Mesh )
 getFaceP( Element, Mesh )
 \ttend 
-
-\noindent return the maximum polynomial degrees associated with the element edges or faces when \texttt{Element} and finite element mesh \texttt{Mesh} are given.
+\noindent return the maximum polynomial degrees associated with the element edges or faces when \texttt{Element} and finite element mesh \texttt{Mesh} are given. They return zero when the element has no edge or face degrees of freedom.
 
 \subsection{Fields related to $p$-elements}
 
-In the module \texttt{Types}, the type \texttt{Element\_t} has the following $p$-element related fields
-
+In the module \texttt{Types}, the type \texttt{Element\_t} refers to the
+$p$-element data through the pointer \texttt{PDefs}. The type
+\texttt{PElementDefs\_t} has the fields
 \ttbegin
+INTEGER :: P
 INTEGER :: TetraType
-LOGICAL :: isPElement
 LOGICAL :: isEdge
+INTEGER :: GaussPoints
+LOGICAL :: Serendipity
 INTEGER :: localNumber
-INTEGER :: GaussPoints 
+TYPE(Element_t), POINTER :: localParent
 \ttend
 
-\texttt{Tetratype} defines the type of the tetrahedral $p$-element: for non-tetrahedral elements \texttt{Tetratype=0}, for tetrahedral elements \texttt{Tetratype=}$\{1,2\}$. 
+\texttt{P} is the polynomial degree of the element. \texttt{TetraType} defines the type of the tetrahedral $p$-element: for non-tetrahedral elements \texttt{TetraType=0}, for tetrahedral elements \texttt{TetraType=}$\{1,2\}$. 
 
-\texttt{isPElement} defines if an element is of higher order: \texttt{isPElement=.TRUE.} for $p$-elements, otherwise \texttt{.FALSE.}.
+Whether an element is of higher order is tested with the function
+\texttt{isPElement(Element)}, which is true when \texttt{Element \% PDefs} is
+associated; \texttt{isPElement} is not a field of \texttt{Element\_t}.
 
 \texttt{isEdge} defines if the element is an edge for some higher entity, i.e. an edge or a face of a 2d or 3d element. If \texttt{isEdge=.TRUE.}, the element is an edge, \texttt{.FALSE.} otherwise.
 
-For boundary elements \texttt{localNumber} defines which local edge or face number the boundary element has with respect to its parent element. 
+For boundary elements \texttt{localNumber} defines which local edge or face number the boundary element has with respect to its parent element; \texttt{localParent} points to that parent.
 
-\texttt{GaussPoints} defines the number $n$ of the Gauss points for the element. The value is calculated from $n=(\frac{2p_m+1}{2})^d$, where $d$ is the element dimension and $p_m$ the maximum polynomial degree. $n$ is rounded up to the nearest integer. The value \texttt{GaussPoints} corresponds to the requirement that a polynomial of degree $2p_m$ is integrated accurately. 
+\texttt{GaussPoints} stores the number $n$ of the Gauss points for the element. Normally $n=(p_m+1)^d$, where $d$ is the element dimension and $p_m$ the maximum polynomial degree, corresponding to exact integration of a polynomial of degree $2p_m$. For serendipity quadrilateral $p$-elements with $2\le p_m\le 7$ it is instead one of the economic counts 8, 12, 20, 36, 45 or 60; when the quadrature is actually generated the nominal 12 is replaced by 16. For a boundary element whose copied count is zero, \texttt{GaussPoints} falls back to the rule of the element type, so the stored count is not always used directly.
+
+\texttt{Serendipity} selects the serendipity variant of the $p$-basis. It is
+\texttt{.TRUE.} by default and can be changed for the whole simulation with the
+keyword \texttt{Serendipity P Elements} in the \texttt{Simulation} section; the
+non-serendipity interior counts are given below the degree table above.
 
 When modifying a solver to support higher-order elements, the maximum number of degrees of freedom associated with an element may be obtained from the mesh variable \texttt{MaxElementDOFs}. This variable is set by the read-in process of the mesh.
 
