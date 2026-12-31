@@ -246,6 +246,15 @@ should be located in different \texttt{Component} sections.
 \sifitem{Desired Coil Current}{Real}
 The desired current $J_0$ in the coil.
 The default is 1.
+\sifitem{Desired Coil Voltage}{Real}
+The desired voltage $V_0$ over the coil. The potential is first computed with a unit
+potential difference. For an open coil it is then multiplied by $V_0$.
+For a closed coil the two potential fields are first scaled to carry the same current.
+The voltage is then measured as the jump between the two fields, averaged over the
+elements at the cuts, and both fields are scaled so that the jump becomes $V_0$.
+As the jump is an element average, the voltage of a closed coil is approximate.
+If given, this takes precedence over \texttt{Desired Coil Current}.
+The resulting current depends on the geometry and conductivity of the coil.
 \sifitem{Desired Current Density}{Real}
 The desired intensity $j_0$ of the current density in the coil.
 The default is 1. 
@@ -266,11 +275,6 @@ momentum for the coil. The tangent directions are deduced from the coil normal.
 A parameter related to the width of the fictitious interface used to set 
 the potentials in an automated way. This is relative to the total width.
 Default is 20\% of the width of the coil. 
-\sifitem{Narrow Interface}{Logical}
-This flag enforces the use of narrow strategy for the setting of
-Dirichlet conditions and computation of the resulting nodal charges.
-It is a better strategy than the wider coil bandwidth strategy
-particularly for thick coils. Makes the above keyword obsolete.
 \sifend
 
 
