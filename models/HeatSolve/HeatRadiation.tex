@@ -1,0 +1,718 @@
+\Chapter{Heat Radiation}\label{ch:radiation}
+
+\modinfo{Module name}{HeatSolve}
+\modinfo{Module subroutines}{HeatSolver}
+\modinfo{Module authors}{Juha Ruokolainen and Peter R{\aa}back}
+\modinfo{Document authors}{Juha Ruokolainen and Peter R{\aa}back}
+
+\begin{versiona}
+
+\section{Introduction}
+
+The heat equation may include heat radiation on boundaries in three ways:
+
+\begin{center}
+\begin{tabular}{p{0.34\textwidth}p{0.56\textwidth}}
+\hline
+Boundary condition & Meaning \\
+\hline
+\texttt{Radiation = Idealized} & Radiation to surroundings of known temperature. No view factors are needed. \\
+\texttt{Radiation = Diffuse Gray} & Radiation between surfaces that see each other. Needs \Idx{view factors}. \\
+\texttt{Radiator BC = True} & Radiation from point or line sources of known power. Needs radiator factors. \\
+\hline
+\end{tabular}
+\end{center}
+
+The last two may be used on the same boundary. The factors are computed by \texttt{ElmerSolver} itself
+when needed, so there is normally no reason to run any other program first.
+
+This chapter describes the theory, how to set up such cases, and how to choose the options for large ones.
+The heat equation itself is described in the previous chapter.
+
+
+\section{Theory}
+
+\subsection{Idealized radiation}
+
+When a surface radiates only to surroundings of temperature $T_\mathrm{ext}$, the heat flux out of the body is
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( T^4 - T_\mathrm{ext}^4),
+  \label{e:radidealized}
+\end{equation}
+where $\sigma$ is the \Idx{Stefan-Boltzmann constant} and $\varepsilon$ the \Idx{emissivity} of the surface.
+This is nonlinear and must be linearized. We may write it as
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( T^3 + T^2T_\mathrm{ext} + TT^2_\mathrm{ext} + T_\mathrm{ext}^3 ) ( T - T_\mathrm{ext}) .
+\end{equation}
+If we now take $T = {\cal T}$, the temperature of the previous iteration, in the first
+of the product terms, we have an expression linear in $T$. This is not quite a Newton method, but
+it is less sensitive to the initial guess while still converging much faster than a
+fixed point iteration. The Newton linearization is obtained from the Taylor series around ${\cal T}$,
+\begin{equation}
+  -\kappa \frac{\partial T}{\partial n} = \sigma \varepsilon ( 4 {\cal T}^3 T - 3{\cal T}^4 - T_\mathrm{ext}^4).
+\end{equation}
+It converges faster than the previous one, but is more sensitive to the initial guess. The two are used
+in succession: first a few steps with the former, and then the latter when
+the convergence is on its way.
+
+\subsection{Diffuse gray radiation with Gebhart factors}
+
+A diffuse gray surface radiates with the same intensity to every direction, and its emissivity does not
+depend on the wavelength. Let the radiating surfaces be divided into $N$ parts, the boundary elements.
+The \Idx{view factor} $F_{ij}$ is the part of the radiation leaving the element $i$ that hits the element $j$ directly.
+The \Idx{Gebhart factor} $G_{ij}$ is the part of the radiation emitted by the element $i$ that is finally absorbed by the
+element $j$, all reflections included. They are related by
+\begin{equation}
+  G = F(I-RF)^{-1} A,
+  \label{e:gebhart}
+\end{equation}
+where $A$ and $R$ are the diagonal matrices of absorptivities and reflectivities. If the surface is opaque, and the
+absorptivity is not given separately, $A_{ii} = \varepsilon_i$ and $R_{ii}=1-\varepsilon_i$.
+The heat flux out of the element $k$ is
+\begin{equation}
+  -\kappa_k \frac{\partial T_k}{\partial n_k} = \sigma \left ( \varepsilon_k T^4_k - \frac{1}{A_k} \sum_{i=1}^N G_{ik} \varepsilon_i T^4_i A_i \right ),
+  \label{e:gebhartflux}
+\end{equation}
+where $A_i$ is now the area of the element $i$. Its linearization is similar to that of the idealized radiation. We may use the temperatures
+of the previous iteration to compute an ``external'' temperature
+\begin{equation}
+T_\mathrm{ext}^4 \approx \frac{1}{A_k \varepsilon_k} \sum_{i=1}^N G_{ik} \varepsilon_i {\cal T}^4_i A_i
+\end{equation}
+and use either of the previous linearizations. This converges linearly, and provides an initial
+guess for the full Newton iteration,
+\begin{equation}
+  -\kappa_k \frac{\partial T_k}{\partial n_k} = \sigma \left [ \varepsilon_k (4 {\cal T}_k^3 T_k - 3{\cal T}_k^4)
+   -  \frac{1}{A_k}\sum_{i=1}^N G_{ik} \varepsilon_i ( 4 {\cal T}^3_i T_i - 3{\cal T}_i^4 ) A_i  \right ] .
+\end{equation}
+It couples the temperatures of all the surfaces directly in the matrix of the heat equation.
+
+The Gebhart factors are constant within elements, while the temperatures
+are known at the nodes. The sums above are integrated by a one point rule, which needs the powers of the temperature
+at the element center. To conserve the heat flux, the powers are first computed at the nodes and only then interpolated to the
+center, rather than the other way around.
+
+\subsection{Radiosity}
+\label{s:radiosity}
+
+An alternative is to solve the \Idx{radiosity}, i.e.\ the total radiative power per area leaving each surface, see chapter~5
+in~\cite{baehr98}. The radiosity $J_i$ consists of the emitted and the reflected part,
+\begin{equation}
+  J_i = \varepsilon_i \sigma T_i^4 + r_i \sum_{j=1}^N F_{ij} J_j ,
+\end{equation}
+where $r_i$ is the reflectivity and the sum is the irradiation $E_i$ of the surface. When the temperatures are known, this is a linear system for $J$,
+\begin{equation}
+  (I-RF)J =  \varepsilon \sigma T^4.
+\end{equation}
+The heat flux out of the body is then the difference of the emitted and absorbed parts,
+\begin{equation}
+  -\kappa_i \frac{\partial T_i}{\partial n_i} =  \varepsilon_i \sigma T_i^4 - \alpha_i \sum_{j=1}^N F_{ij} J_j,
+  \label{e:radiosityflux}
+\end{equation}
+where $\alpha_i$ is the absorptivity. For a gray surface with $\alpha_i=\varepsilon_i<1$ this is the same as
+$\varepsilon_i(\sigma T_i^4-J_i)/(1-\varepsilon_i)$.
+
+One linear system is solved for each nonlinear iteration, and the matrix of the heat equation remains sparse.
+When Newton iteration is active, a second system gives the derivative of the radiosity with respect to
+the temperature. The coupling of the surfaces is then included in the linearization by an approximation of rank one,
+\begin{equation}
+  K \approx K_0 - u v^T ,
+\end{equation}
+where $K_0$ is the sparse matrix having just the dependence of each surface on its own temperature. The
+system is solved with the Sherman--Morrison formula, which costs additional linear solves with the matrix $K_0$.
+This typically converges much faster than including the coupling only in the diagonal blocks.
+
+\subsection{Spectral radiation}
+
+If the emissivity and the absorptivity depend on the wavelength, the surfaces are not gray. The wavelengths
+could be treated separately. However, here we assume that the spectrum of the emitted radiation is determined by
+the temperature of its source. The temperature is divided into intervals, $T_k = k \Delta T$, $k=1,2,3,\ldots$,
+and each source is divided between the nearest ones by the weight
+\begin{equation}
+  p_k(T) = \max\left(0,1-\left|T/\Delta T-k\right|\right).
+\end{equation}
+The radiosity is solved for one temperature interval at a time,
+\begin {equation}
+  \left [ I - R(T_k)F \right ] J_k =  p_k(T)\, \varepsilon(T_k)\, \sigma T^4,
+\end{equation}
+and the absorbed heat flux is the sum
+\begin{equation}
+  q_a = \sum_k \alpha(T_k) F J_k .
+\end{equation}
+Here the absorptivity for radiation coming from a source of temperature $T_k$ is
+\begin{equation}
+  \alpha(T_k)
+  = \frac{1}{\sigma T_k^{4}}
+    \int_0^\infty \alpha_\lambda(\lambda)\,
+    E_{b\lambda}(\lambda, T_k)\,\mathrm{d}\lambda ,
+\end{equation}
+where $\alpha_\lambda$ is the absorptivity for the wavelength $\lambda$, and the black body spectrum is given by Planck's law,
+\begin{equation}
+  E_{b\lambda}(\lambda, T)
+  = \frac{2\pi h c^{2}}
+         {\lambda^{5}\left[\exp\left(\dfrac{h c}{\lambda k_B T}\right) - 1\right]} .
+\end{equation}
+This integral is not computed by the solver. The user gives the resulting emissivity as a function of temperature.
+
+\subsection{Radiators}
+
+The radiators are ideal point or line sources of power $P_i$. They increase the heat flux into the surface $j$ by
+\begin{equation}
+  q_j = \frac{\alpha_j}{A_j} \sum_i P_i F_{ij}.
+\end{equation}
+For a point source
+\begin{equation}
+F_{ij} = \frac{1}{4\pi} \int_{A_j} \frac{\cos \phi_j}{r^2} H_{ij}\, dA_j,
+\end{equation}
+where $r$ is the distance from the source, $\phi_j$ the angle between the normal of the surface and the line to the source,
+and $H_{ij}$ is one if there is nothing between them, and zero otherwise. For a thin line source of length $L_i$
+\begin{equation}
+F_{ij} = \frac{1}{\pi^2 L_i} \int_{L_i} \int_{A_j} \frac{\sin \theta_i \cos \phi_j}{r^2} H_{ij}\, dA_j dL_i,
+\end{equation}
+where $\theta_i$ is the angle between the line and the vector joining the integration points.
+In both cases the sum over all directions is one. In a closed enclosure the computed factors of each radiator are normalized accordingly, while in an open
+enclosure they are used as such. Note that older versions gave only the part $\pi/4$ of the power for the line sources in open enclosures.
+
+\subsection{Computation of the view factors}
+
+The view factor between the elements $i$ and $j$ is
+\begin{equation}
+F_{ij} = \frac{1}{A_i} \int_{A_i} \int_{A_j} \frac{\cos \phi_i \cos \phi_j}{\pi r^2} H_{ij}\, dA_j dA_i,
+\label{eq_vfint}
+\end{equation}
+where $\phi_i$ and $\phi_j$ are the
+angles between the normals of the surfaces and the line connecting the points, $r$ is the distance
+between the points, and $H_{ij}$ the visibility as above. As $A_i F_{ij} = A_j F_{ji}$,
+each pair of surfaces needs to be computed only once.
+
+In cartesian cases the integral is computed numerically, combined with an adaptive subdivision.
+The elements are divided into smaller and smaller patches until either the patches
+or the view factor between them is small enough. The former criterion stops the subdivision where the
+integrand is singular, such as in corners. The latter avoids needless work for patches that
+are far away from each other, or oriented so that they hardly see each other.
+
+The visibility is evaluated by sending rays from one patch to the other, and checking whether they hit
+something on the way. The elements are stored in a hierarchy of bounding boxes so that only a few of them need
+to be checked for each ray. When some of the rays are blocked and some are not, the patches are divided further. When the
+subdivision ends, $H_{ij} = 1 - n_b/n$ where $n_b$ of the $n$ rays are blocked. Alternatively, the
+shadows may be computed geometrically by clipping.
+
+\subsection{Normalization of the view factors}
+
+The computed view factors are only approximate. Conservation of energy requires that in a closed enclosure
+\begin{equation}
+  \sum_{j=1}^N F_{ij} = 1.
+\end{equation}
+Therefore the factors are normalized. With the symmetric matrix
+$S_{ij} = (A_i F_{ij} + A_j F_{ji})/2$
+we look for the factors $d_i$ that make the row sums equal to the areas,
+\begin{equation}
+  \sum_{j=1}^N d_i d_j S_{ij} = A_i, \quad i=1,\ldots,N .
+\end{equation}
+This system is quadratic and is solved by Newton iteration. The normalized view factors are
+$F_{ij} = d_i d_j S_{ij} / A_i$. They keep the symmetry. Open enclosures are not normalized.
+
+
+\section{Setting up a case}
+
+\subsection{Minimal setup}
+
+Radiation between surfaces needs the Stefan-Boltzmann constant, the radiation type on the boundary, and an emissivity:
+\ttbegin
+Constants
+  Stefan Boltzmann = 5.67e-8
+End
+
+Solver 1
+  Equation = Heat Equation
+  Procedure = "HeatSolve" "HeatSolver"
+  Variable = Temperature
+
+  Radiosity Model = Logical True
+  Radiation: Linear System Solver = String "Iterative"
+
+  Nonlinear System Max Iterations = 50
+  Nonlinear System Convergence Tolerance = 1.0e-7
+  Nonlinear System Newton After Iterations = 1
+  Nonlinear System Newton After Tolerance = 1.0e-4
+
+  Linear System Solver = Iterative
+  Linear System Iterative Method = BiCGStab
+  Linear System Preconditioning = ILU
+  Linear System Convergence Tolerance = 1.0e-10
+  Linear System Max Iterations = 500
+End
+
+Boundary Condition 1
+  Target Boundaries = 1
+  Radiation = Diffuse Gray
+  Radiation Target Body = -1
+  Emissivity = 0.6
+End
+\ttend
+Radiation is nonlinear, so several nonlinear iterations are needed. Temperatures must be absolute, and the initial
+temperature positive and of a reasonable size.
+
+For idealized radiation this is enough:
+\ttbegin
+Boundary Condition 2
+  Target Boundaries = 2
+  Radiation = Idealized
+  Emissivity = 0.6
+  External Temperature = 300.0
+End
+\ttend
+
+\subsection{Direction and enclosures}
+
+\textbf{Direction.} The view factors depend on which side of the surface radiates. On an outer boundary of the
+mesh the direction is clear. When there are bodies on both sides, give \texttt{Radiation Target Body}, or let the
+solver decide from \texttt{Radiative Body}. A wrong direction shows up as row sums far from one, see
+section~\ref{s:vfcheck}.
+
+\textbf{Several enclosures.} Surfaces that do not see each other can be divided into separate enclosures with
+\texttt{Radiation Boundary}. Each has its own view factors, so this saves both time and memory.
+
+\textbf{Open enclosures.} By default the enclosure is assumed closed, and the view factors are normalized. If the
+surfaces also see out, give \texttt{Radiation Boundary Open = Logical True}. The missing part then comes from
+\texttt{Radiation External Temperature} or, if that is not given, from \texttt{External Temperature}. This is available only with
+Gebhart factors.
+
+\subsection{Gebhart factors or radiosity}
+
+Gebhart factors are the default, and radiosity is activated by \texttt{Radiosity Model = Logical True}.
+
+\begin{center}
+\begin{tabular}{p{0.38\textwidth}p{0.27\textwidth}p{0.25\textwidth}}
+\hline
+ & Gebhart factors & Radiosity \\
+\hline
+Matrix of the heat equation & nearly full on the radiating surfaces & sparse \\
+Emissivity depending on temperature, time or place & updated once for each call of the heat solver & always up to date \\
+Open enclosures & yes & no \\
+Transmissivity & yes & no \\
+Spectral radiation & no & yes \\
+Coarser mesh for radiation & no & yes \\
+View factors distributed over MPI tasks & no & yes, with the iterative solver \\
+\hline
+\end{tabular}
+\end{center}
+
+Suggestions for different cases:
+
+\begin{center}
+\begin{tabular}{p{0.38\textwidth}p{0.54\textwidth}}
+\hline
+Case & Suggestion \\
+\hline
+Radiation only to the surroundings & \texttt{Radiation = Idealized} \\
+Up to a few thousand surfaces, constant emissivity & Gebhart factors with the defaults, or radiosity \\
+More surfaces, or varying emissivity & Radiosity with the iterative solver \\
+Open enclosure & Gebhart factors with \texttt{Radiation Boundary Open} \\
+Very many surfaces & Radiosity with the iterative solver and MPI, \texttt{Viewfactor Binary Output}, and a coarser mesh for radiation \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection{Radiosity}
+
+It is recommended to use the iterative solver,
+\ttbegin
+  Radiosity Model = Logical True
+  Radiation: Linear System Solver = String "Iterative"
+\ttend
+Then the radiosity is solved with conjugate gradients directly from the view factors, without creating any other
+matrix. Without the second line a sparse direct solver is used, which is slow and needs much memory as
+the matrix is nearly full.
+
+If the emissivity depends on the temperature of the source of the radiation, use the spectral model, which also activates the radiosity model:
+\ttbegin
+  Spectral Model = Logical True
+  Spectral dT = Real 10.0
+\ttend
+The cost grows with the number of temperature intervals that are in use.
+
+The cost of radiation grows with the square of the number of surfaces, while radiation often does not need as
+fine a mesh as conduction. With the radiosity model the radiation may be computed on another mesh, in two ways:
+\begin{itemize}
+\item \texttt{Radiation Relative Mesh Level = Integer -1} uses the mesh one level coarser in the hierarchy created by
+\texttt{Mesh Levels}.
+\item \texttt{Radiation Mesh = String "name"} uses an independent mesh. It must have the same boundary numbering, but the elements need not match, and it
+may be a surface mesh.
+\end{itemize}
+
+\subsection{Gebhart factors}
+
+If the emissivity, absorptivity and transmissivity are constants, the Gebhart factors are computed only once. If any of them is not,
+the factors are computed again each time the heat equation is solved, but not at each nonlinear iteration.
+When the emissivity depends on temperature, several steady state iterations are thus needed
+(\texttt{Steady State Max Iterations}), even if the heat equation is the only one. In transient cases the
+emissivity otherwise lags behind by one timestep.
+
+The factors are solved from a dense symmetric system with a right-hand side for each surface. The dense methods
+are much faster than the sparse ones unless most of the view factors are zero: for 4000 surfaces they
+took 2--4 seconds on a desktop computer, while the sparse solvers took over 20 seconds already for 2400 surfaces.
+Each MPI task has all the view factors (12 bytes for each) and the dense matrix (8 bytes for each pair of surfaces). For
+20\,000 surfaces these are about 4.8 and 3.2 gigabytes in \emph{each} task.
+
+\subsection{Radiators}
+
+Radiators are point or line sources with a given power, e.g.\ lamps:
+\ttbegin
+Body Force 1
+  Radiator Coordinates(2,3) = Real 0.15 0.15 0.3  0.85 0.85 0.3
+  Radiator Power 1 = Real 1.0e4
+  Radiator Power 2 = Real 2.0e4
+End
+
+Boundary Condition 3
+  Target Boundaries = 3
+  Radiator BC = Logical True
+End
+\ttend
+With \texttt{Radiator BC} alone, all the radiation that hits the surface is absorbed.
+With also \texttt{Radiation = Diffuse Gray}, the surface absorbs according to its absorptivity, and the reflected part goes on to the other surfaces.
+If the surfaces do not surround the radiators, give \texttt{Radiation Boundary Open = Logical True}. Otherwise all the
+power is assumed to hit the surfaces. Radiators are not available in axisymmetric cases.
+
+
+\section{View factors}
+
+\subsection{When are they computed}
+
+The view factors are saved to the file \texttt{ViewFactors.dat} in the mesh directory, and the radiator factors to
+\texttt{RadiatorFactors.dat}. \textbf{They are read from there on the next run if the file exists.}
+The files tell also how the factors were computed: the values of the keywords that affect them, and numbers identifying the radiation
+surfaces. In the beginning of the run these are compared to the current ones. If there are any differences,
+they are listed in warnings and the factors are computed again:
+\ttbegin
+WARNING:: ViewFactors: The factors in the file are out of date:
+  ./cavity/ViewFactors.dat
+WARNING:: ViewFactors:   Viewfactor Number of Rays:
+  4 in the file, now 5
+WARNING:: RadiationFactors: Computing the view factors again!
+\ttend
+The old file is then overwritten. If its computation took long and you do want to use it, give
+\texttt{Check View Factors = Logical False}.
+
+The following are not checked:
+\begin{itemize}
+\item Files from older versions do not have the information. They are used, with a message.
+\item The mesh, when it is mapped separately for the view factors, either by
+\texttt{Viewfactor Rigid Mesh Mapping} or by \texttt{Viewfactor Mapping Solver}.
+\item The contents of a shadow mesh. Only its name is checked.
+\end{itemize}
+In these cases, after any changes, remove the file or set
+\texttt{Compute View Factors} to \texttt{True}.
+
+\subsection{Checking the view factors}
+\label{s:vfcheck}
+
+In a closed enclosure the view factors of each surface sum up to one. The log tells what the sums were before normalization:
+\ttbegin
+ViewFactors: Viewfactors before manipulation:
+ViewFactors: Minimum row sum:   9.998712E-01
+ViewFactors: Maximum row sum:   1.000094E+00
+\ttend
+Always look at these, since the normalization hides the errors: after it the heat balance is right even when the view
+factors are not.
+\begin{itemize}
+\item Sums somewhat off, often near corners and in narrow gaps: tighten the area tolerance, or use the
+closed form integration.
+\item Sums close to zero, or much less than one: the enclosure is not closed, some boundary is missing, or the
+direction of some surface is wrong.
+\end{itemize}
+Notice that the default area tolerance is an \emph{absolute} area: a mesh in meters with elements of some millimeters is never
+divided with it. Use \texttt{Viewfactor Relative Area Tolerance}, or a value that fits the size of the elements.
+
+\subsection{The programs ViewFactors and Radiators}
+
+The factors may also be computed beforehand, e.g.\ to test the accuracy options:
+\ttbegin
+ViewFactors case.sif
+Radiators case.sif
+\ttend
+They read the same sif file and save the factors where \texttt{ElmerSolver} finds them. \texttt{ViewFactors} runs also in
+parallel, and the mesh need not be partitioned:
+\ttbegin
+OMP_NUM_THREADS=4 mpirun -np 2 --bind-to none ViewFactors case.sif
+\ttend
+
+
+\section{Running in parallel}
+
+The view factors are computed with all the MPI tasks and OpenMP threads of \texttt{ElmerSolver}, each pair of surfaces
+only once. The result does not depend on their number. The exceptions are the radiator factors and the axisymmetric view factors,
+which are computed by one task.
+
+The solver itself often runs best with MPI only. The computation of the view factors can then have its own numbers. For example, in a run with 8 tasks on two
+nodes, 2 tasks with 16 threads would compute the view factors with
+\ttbegin
+  Viewfactor Number of Tasks = Integer 2
+  Viewfactor Number of Threads = Integer 16
+\ttend
+This helps only if a task may use that many cores. MPI often binds each task to one core, in which case
+there is a warning. With Open MPI use e.g.\ \texttt{mpirun -{}-bind-to none}.
+
+With iterative radiosity each task has only its own part of the view factors, unless just some of the tasks
+compute them. In the other cases each task finally has all of them.
+
+The iteration may go a bit differently with different numbers of tasks, but the converged results are the same. To
+compare the norms between runs, use \texttt{Nonlinear System Consistent Norm = Logical True}.
+
+
+\section{Keywords}
+\end{versiona}
+
+\sifbegin
+\sifitemnt{Constants}{}
+\sifbegin
+\sifitem{Stefan Boltzmann}{Real}
+The value of the Stefan-Boltzmann constant. In SI units $5.67\cdot 10^{-8}$.
+\sifend
+
+\sifitemnt{Simulation}{}
+\sifbegin
+\sifitem{View Factors}{File [ViewFactors.dat]}
+Name of the file for the view factors. Likewise \texttt{Radiator Factors} for the radiators.
+\sifitem{Gebhart Factors}{File [GebhartFactors.dat]}
+Name of the file for the Gebhart factors, used if they are saved.
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Radiation}{String}
+The type of the radiation model for this boundary, one of: \texttt{None}, \texttt{Idealized}, \texttt{Diffuse Gray}.
+\sifitem{Emissivity}{Real}
+Emissivity of the surface. May be given also in the \texttt{Material} section. For diffuse gray radiation the value of the boundary condition
+is used, if there is one, otherwise that of the material next to the boundary. For idealized radiation the order is
+the opposite.
+\sifitem{Absorptivity}{Real}
+By default the same as the emissivity. Must be in the same section as the emissivity. Give the type explicitly,
+\texttt{Absorptivity = Real 0.5}, if the keyword is in the boundary condition.
+\sifitem{Transmissivity}{Real [0.0]}
+The part of the radiation that is lost as it passes through the wall. The reflectivity is one minus absorptivity minus transmissivity.
+Must be in the same section as the emissivity. Used only with Gebhart factors.
+\sifitem{External Temperature}{Real}
+Temperature of the surroundings.
+\sifitem{Radiation External Temperature}{Real}
+The same for radiation only, if there is also a convection condition with a different \texttt{External Temperature}.
+\sifitem{Radiation Target Body}{Integer}
+The body on the side to which the surface radiates, $-1$ for the outside of the mesh.
+\sifitem{Radiation Boundary}{Integer [1]}
+Number of the enclosure.
+\sifitem{Radiation Boundary Open}{Logical [False]}
+The enclosure is not closed.
+\sifitem{Radiation Normal Flip}{Logical [False]}
+In a surface mesh the elements have no parents, and the direction of their normal decides the radiating side.
+This keyword turns it.
+\sifitem{Radiator BC}{Logical [False]}
+The boundary receives radiation from the radiators.
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Radiative Body}{Logical}
+Is the body opaque and radiating? By default yes, if its material has an emissivity. May be given also in the \texttt{Body} section.
+\sifitem{Radiator Absorptivity}{Real}
+Absorptivity for the radiation of the radiators in the spectral model. Must be in the same section as the emissivity.
+\sifend
+
+\sifitemnt{Body Force}{bf id}
+\sifbegin
+\sifitem{Radiator Coordinates(n,3)}{Real}
+Coordinates of $n$ point sources. With six values on each row the radiators are lines between two points.
+\sifitem{Radiator Power i}{Real}
+Power of the radiator $i$. It may depend on e.g.\ time. Constant powers may also be given by one array, \texttt{Radiator Power(n)}. In older
+versions the array works only with the radiosity model, and is otherwise ignored.
+\sifitem{Radiator Temperature i}{Real}
+Temperature of the radiator $i$, needed by the spectral model. May also be given by one array.
+\sifend
+
+\sifitem{Solver}{solver id}
+These are for the solver of the heat equation.
+
+General keywords for the radiation model:
+\sifbegin
+\sifitem{Radiosity Model}{Logical [False]}
+Use radiosity instead of Gebhart factors.
+\sifitem{Radiation: Linear System Keyword}{}
+Any linear system keyword may be given for the radiation with this prefix.
+\sifitem{Radiation: Linear System Solver}{String}
+With \texttt{Iterative} the radiosity is solved with conjugate gradients, or the Gebhart factors iteratively one row at a time. The latter
+needs less memory than the direct methods but is much slower.
+\sifitem{Radiation: Linear System Convergence Tolerance}{Real}
+With radiosity, if this is not given, the one without the prefix is used, i.e.\ that of the heat equation. The same applies to
+\texttt{Radiation: Linear System Max Iterations}. The defaults are $10^{-8}$ and 100.
+\sifitem{Radiation: Linear System Direct Method}{String}
+Method for solving the Gebhart factors. By default \texttt{Cholesky}, if more than 10\,\% of the view factors are nonzero, and otherwise \texttt{Umfpack}.
+\texttt{Cholesky} is a dense factorization, and \texttt{Inverse} computes also the inverse matrix, which is the fastest with one or two MPI tasks.
+The sparse direct solvers, e.g.\ \texttt{Umfpack}, solve one row at a time.
+\sifend
+
+Keywords for the radiosity model:
+\sifbegin
+\sifitem{Radiosity Newton Rank One}{Logical [True]}
+Use the rank one approximation of section~\ref{s:radiosity} in Newton iteration. If \texttt{False}, or with discontinuous Galerkin, a simpler lumped one is used.
+\sifitem{Radiosity Newton Relaxation Factor}{Real}
+Relaxation for the linearization of the radiosity. One is pure Newton and zero pure Picard iteration. Has no effect
+unless Newton iteration is active. With the lumped linearization values 0.7--0.8 have often been the best, together with
+\texttt{Nonlinear System Relaxation Factor} 0.3--0.4.
+\sifitem{Calculate Radiosity Fields}{Logical [False]}
+Adds fields on the radiating boundaries: \texttt{Radiation Flux}, \texttt{Absorptivity},
+\texttt{Emissivity} and \texttt{Radiation Temperature}.
+\sifitem{Spectral Model}{Logical [False]}
+Treat radiation from sources of different temperature separately. Activates also the radiosity model.
+\sifitem{Spectral dT}{Real}
+Width of the temperature intervals, required by the spectral model. The emissivity should not change too much within an interval.
+\sifitem{Radiosity Simple Temperature Dependence}{Logical [False]}
+Faster evaluation in the spectral model, if the emissivities depend on nothing but temperature.
+\sifitem{Accurate Spectral Newton}{Logical [False]}
+More accurate linearization of the spectral model, at the cost of more radiosity solutions.
+\sifitem{Radiation Relative Mesh Level}{Integer}
+Compute the radiation on a coarser mesh of the hierarchy, e.g.\ $-1$.
+\sifitem{Radiation Mesh}{String}
+Name of an independent mesh for the radiation.
+\sifitem{Radiation Mesh Mapping Tolerance}{Real [0.5]}
+Tolerance for mapping between the independent meshes. Also \texttt{Radiation Mesh Mapping Normal Tolerance}, with the same default.
+\sifend
+
+Keywords for the Gebhart factors. The older spelling \texttt{Gebhardt} works in all of these:
+\sifbegin
+\sifitem{Update Gebhart Factors}{Logical}
+Compute the factors again each time the heat equation is solved. By default \texttt{True}, if the emissivity is not a constant.
+With \texttt{False} the factors are computed only once, before the temperature is known, and with the emissivity given by the next keyword where the emissivity is not a constant.
+\sifitem{Constant Emissivity}{Real [0.5]}
+See above. May also be given for each boundary by \texttt{Initial Emissivity}, in the same section as the emissivity.
+\sifitem{Gebhart Factors Fixed After Iterations}{Integer}
+Stop updating after this many calls of the solver. If the emissivity depends only on coordinates, the value 1 is enough.
+\sifitem{Gebhart Factors Fixed Tolerance}{Real}
+Stop updating when the steady state change is smaller than this.
+\sifitem{Minimum Gebhart Factor}{Real [1.0e-20]}
+Smaller factors are neglected, which makes the matrix of the heat equation sparser.
+\sifitem{Implicit Gebhart Factor Fraction}{Real}
+Only the largest factors are included in the matrix, up to this fraction of the total. The rest is treated explicitly.
+This makes the matrix sparser but slows down the convergence.
+\sifitem{Neglected Gebhart Factor Fraction}{Real [1.0e-6]}
+With the previous keyword, the fraction of the total that is left out completely.
+\sifitem{Matrix Topology Fixed}{Logical [False]}
+If \texttt{True}, the matrix structure is not recreated when the factors change. Then the factors that do not fit the
+existing structure are omitted.
+\sifitem{Save Gebhart Factors}{Logical [False]}
+Write the factors to a file.
+\sifend
+
+Keywords for when the view factors are computed:
+\sifbegin
+\sifitem{Compute View Factors}{Logical [False]}
+Compute the factors at the start of the run, even if the file exists. For the radiators there is
+\texttt{Compute Radiator Factors}.
+\sifitem{Check View Factors}{Logical [True]}
+Check that the factors in the files were computed with the current keywords and geometry. Applies to the radiator factors too. The number of surfaces is checked in any case.
+\sifitem{Save View Factors}{Logical [True]}
+Write the file. \texttt{False} has an effect only when the file is not needed, i.e.\ in parallel with iterative radiosity.
+\sifitem{Update View Factors}{Logical [False]}
+Compute the factors again when the geometry has changed. Likewise \texttt{Update Radiator Factors}.
+\sifitem{View Factors Geometry Tolerance}{Real [1.0e-8]}
+The smallest relative displacement that counts as a change.
+\sifitem{View Factors Fixed After Iterations}{Integer}
+Stop updating after this many calls of the solver.
+\sifitem{View Factors Fixed Tolerance}{Real}
+Stop updating when the steady state change is smaller than this.
+\sifitem{Viewfactor Binary Output}{Logical [False]}
+Use a binary file. Much faster to write and read, recommended for large cases.
+\sifitem{Viewfactor Single Precision}{Logical [False]}
+Halves the size of the values in a binary file.
+\sifitem{Viewfactor Rigid Mesh Mapping}{Logical [False]}
+The geometry is mapped separately for the view factors. They are then computed by starting the program \texttt{ViewFactors}.
+\sifitem{Viewfactor Mapping Solver}{Logical [False]}
+The same when given in the section of the solver that moves the mesh, e.g.\ \texttt{RigidMeshMapper} or \texttt{MeshSolve}. The same deformation is then made also by \texttt{ViewFactors}.
+\sifend
+
+Keywords for the accuracy of the view factors. In axisymmetric cases only \texttt{Viewfactor Divide} is used, the others
+are for cartesian 2D and 3D. Those related to shadowing are used for the radiators too:
+\sifbegin
+\sifitem{Viewfactor Area Tolerance}{Real [0.1]}
+Patches smaller than this are not divided. This is an absolute area.
+\sifitem{Viewfactor Relative Area Tolerance}{Real}
+Replaces the previous one by the ratio of the patch area to the distance squared. Does not depend on the length unit.
+\sifitem{Viewfactor Max Subdivision Levels}{Integer [8]}
+Limit for the division with the relative tolerance. Each level halves the area.
+\sifitem{Viewfactor Factor Tolerance}{Real [0.01]}
+Pairs of patches with a smaller view factor are not divided.
+\sifitem{Viewfactor Number of Rays}{Integer [1]}
+Number of rays to test the shadowing between two patches.
+\sifitem{Viewfactor Raytrace Tolerance}{Real [1.0e-5]}
+Tolerance for the rays hitting a surface.
+\sifitem{Viewfactor Closed Form Integration}{Logical [False]}
+Integrate over the other surface exactly. More accurate for surfaces close to each other.
+\sifitem{Viewfactor Shadowing}{String [Ray Casting]}
+\texttt{Clipping} computes the shadows geometrically instead of sampling with rays. It uses the closed form integration, unless that is explicitly set \texttt{False}.
+\sifitem{Viewfactor Quad Integration Points}{Integer [4]}
+Number of integration points for quadrilaterals. For triangles and lines there are
+\texttt{Viewfactor Triangle Integration Points} (3) and
+\texttt{Viewfactor Line Integration Points} (2).
+\sifitem{Minimum View Factor}{Real [1.0e-20]}
+Smaller factors are neglected. This saves memory.
+\sifitem{Viewfactor Row Sum Tolerance}{Real [0.025]}
+Give a warning if some row sum of a closed enclosure differs from one by more than this.
+\sifitem{Viewfactor Divide}{Integer [1]}
+The number of divisions of each element in axisymmetric cases.
+\sifend
+
+Keywords for the speed of the view factor computation:
+\sifbegin
+\sifitem{Viewfactor Number of Threads}{Integer}
+OpenMP threads in each task. By default the same as in \texttt{ElmerSolver}.
+\sifitem{Viewfactor Number of Tasks}{Integer}
+MPI tasks that take part, by default all. The others wait without using the processor.
+\sifitem{Viewfactor Combine Elements}{Logical}
+Combine coplanar elements to larger ones for the shadowing. The default is \texttt{True} in 2D and \texttt{False} in 3D, where it is useful for geometries with flat walls.
+\sifitem{Viewfactor Volume Shadow Mesh}{String}
+Name of a coarser mesh of the same geometry used for the shadowing. Also \texttt{Viewfactor Surface Shadow Mesh}, if it is a surface mesh.
+\sifitem{Viewfactor BBox Shadow}{Logical [False]}
+Elements on the outer planes of the geometry cannot shadow anything and are left out. \texttt{True} keeps them.
+\sifend
+
+Keywords for symmetry. If only a part of a symmetric geometry is modelled, the surfaces on the other side of the symmetry planes must be seen as well.
+The surfaces are mirrored only for the computation of the view factors:
+\sifbegin
+\sifitem{Viewfactor Symmetry x min}{Real}
+Position of a symmetry plane. Likewise with \texttt{x max}, \texttt{y min}, \ldots, \texttt{z max}.
+\sifitem{Viewfactor Symmetry x}{Logical}
+The same as the above with the value zero. Likewise with \texttt{y} and \texttt{z}.
+\sifitem{Viewfactor Use Symmetry}{Logical [False]}
+Avoid computing the same factors twice. Works with one symmetry plane only.
+\sifend
+\sifend
+
+\begin{versiona}
+
+\section{Test cases}
+
+The directory \texttt{fem/tests} of the source code has examples of most features:
+
+\begin{center}
+\begin{tabular}{p{0.47\textwidth}p{0.43\textwidth}}
+\hline
+Test & Shows \\
+\hline
+\texttt{radiation}, \texttt{radiation2d}, \texttt{radiation3d} & Gebhart factors in axisymmetric, 2D and 3D cases \\
+\texttt{radiation\_mixed\_black} & Black and gray surfaces \\
+\texttt{radiation\_varying\_emissivity} & Gebhart factors with emissivity depending on coordinates \\
+\texttt{radiation\_box\_in\_box} & Radiosity with a moving geometry and radiators \\
+\texttt{radiation\_box\_in\_box\_twomesh} & Independent mesh for radiation \\
+\texttt{radiation2d\_spectral}, \texttt{radiator3d\_spectral} & Spectral radiation \\
+\texttt{radiator3d\_box}, \texttt{radiator3d\_open} & Radiators, closed and open \\
+\texttt{radiator3d\_symm} & Symmetry planes \\
+\texttt{radiation\_viewfactor\_relative\_area} & Relative area tolerance \\
+\texttt{radiation\_viewfactor\_methods} & Integration and shadowing options \\
+\texttt{radiation\_viewfactor\_distributed} & Distributed view factors \\
+\texttt{radiation\_viewfactor\_tasks} & Number of tasks and threads \\
+\hline
+\end{tabular}
+\end{center}
+
+\bibliographystyle{plain}
+\bibliography{elmerbib}
+
+\end{versiona}
