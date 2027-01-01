@@ -287,6 +287,77 @@ In the case of a user-defined material model
 the equation (\ref{complete-umat-differential}) provides the key ingredient
 for linearization.
 
+\subsection{Tangent of the material model}
+
+The solver must be told which convention the UMAT uses for the tangent {\tt DDSDDE}. This is done by the keyword {\tt UMAT Tangent} in the
+Material section:
+\begin{itemize}
+\item {\tt Material}, the default: the derivative of the Cauchy stress with respect to the
+Green-Lagrange strain. This is the convention assumed above.
+\item {\tt Jaumann}, or {\tt Abaqus}: the Abaqus convention, where $J\,${\tt DDSDDE} relates the Jaumann rate of the Kirchhoff stress
+$\tensor{\tau} = J \tensor{\sigma}$, $J=\det\tensor{F}$, to the rate of deformation $\tensor{d}$,
+\begin{equation}
+  \dot{\tensor{\tau}} = J\,\mathcal{C}[\tensor{d}] + \tensor{w}\tensor{\tau} - \tensor{\tau}\tensor{w},
+\end{equation}
+where $\mathcal{C}$ is the tangent returned by the UMAT, and $\tensor{d}$ and $\tensor{w}$ are the symmetric and skew-symmetric parts of the velocity gradient. The solver adds the spin terms and
+the geometric terms of the stress itself. Use this for UMATs written for Abaqus.
+\end{itemize}
+The stress is the same either way, and only the Newton iteration changes. With the wrong convention it
+converges only linearly, or with large rotations or near the limit load it may not converge at all.
+In a test with a plastic beam stretched to 8\,\% strain with an Abaqus UMAT, {\tt Material} failed after a few steps, while
+{\tt Jaumann} converged in 9--15 iterations on each step. If {\tt Large Deflection} is {\tt False}, the two are the same.
+
+\subsection{Line search}
+
+Near a limit load a full Newton step of a plastic material often overshoots, typically so that some elements are inverted,
+although a solution exists. This may be avoided by a line search,
+\ttbegin
+  Nonlinear System Linesearch = True
+\ttend
+The full step $\delta u$ is tried first. It is judged by the slope
+\begin{equation}
+  s(\alpha) = \delta u \cdot R(u+\alpha\,\delta u),
+\end{equation}
+where $R$ is the residual, i.e.\ by the derivative of the potential energy along the step. The step is shortened, without a new linear solution, if an element is inverted, or if the step went too far beyond the
+minimum of the energy. The state variables always start from the beginning of the timestep, so a rejected trial leaves nothing behind.
+In a quasi-static plasticity case driven through time this allowed about 60 times longer timesteps with the same results.
+
+{\tt Nonlinear System Relaxation Factor} has no effect with a UMAT. Use the line search instead.
+
+The residual of the iteration is relative to the external load or, if there is none, to the reaction forces.
+Near a limit load it stops decreasing at some level, and a {\tt Nonlinear System Convergence Tolerance} below that is never met. In a tensile test
+through necking $10^{-2}$ passed smoothly where $10^{-4}$ and stricter stalled.
+
+\subsection{Locking of linear elements}
+
+Plastic flow and nearly incompressible materials keep their volume. A fully integrated linear element can do that
+only by hardly deforming, which makes the mesh too stiff. Quadratic elements do not have this \Idx{volumetric locking}.
+For the linear quadrilaterals, wedges and bricks the keyword {\tt UMAT Bbar} in the Material section takes the volume change from the whole element. With small
+strains this is the B-bar method, i.e.\ the mean dilatation formulation of Hughes, and with large deflections the F-bar method of de Souza Neto et al.
+Some results with bricks:
+
+\begin{center}
+\begin{tabular}{lrrr}
+\hline
+Case & Without & {\tt UMAT Bbar} & Quadratic elements \\
+\hline
+Displacement of a cantilever tip, $\nu=0.4999$ & $-0.0079$ & $-0.0366$ & $-0.0383$ \\
+Force of a plastic bar at 10\,\% elongation & 461.7 & 449.7 & 450.1 \\
+\hline
+\end{tabular}
+\end{center}
+
+Wedges gain little, as their triangular cross section still locks. Linear triangles and tetrahedra have just one integration point, and
+the keyword has no effect on them. Shear locking in bending is not affected either.
+
+\subsection{Transient and adaptive runs}
+
+The UMAT may be used with adaptive timestepping, which is described in the ElmerSolver Manual. Its state variables are restored
+when a timestep is rejected, and it may ask for a smaller timestep by returning {\tt PNEWDT} smaller than one. Without adaptive
+timestepping this gives only a warning. A timestep is also rejected if the residual is not finite or an element is
+inverted. Without adaptive timestepping this is a fatal error.
+
+
 %We shall now use
 %subscripts to denote the level of load (or time), so that the Cauchy stress $\tensor{\sigma}_n$ is
 %expected to be known while $\tensor{\sigma}_{n+1}^{(k)}$ are the iterates of the stress after the
@@ -344,6 +415,10 @@ The following keywords relate to giving the material parameters for the finite e
   This keyword is used to declare the number of state variables.
   \sifitem{Name}{String}
   This keyword may be used to define the name argument of the UMAT subroutine.
+  \sifitem{UMAT Tangent}{String [Material]}
+  The convention of the tangent returned by the UMAT subroutine, {\tt Material} or {\tt Jaumann}. The latter may also be called {\tt Abaqus}.
+  \sifitem{UMAT Bbar}{Logical [False]}
+  Take the volume change of linear quadrilaterals, wedges and bricks from the whole element to avoid volumetric locking.
   \sifend
 
 \sifitem{Equation}{eq id}
@@ -391,6 +466,14 @@ The following keywords relate to giving the material parameters for the finite e
   If the material model is defined in terms of a user-defined material model (UMAT),
   an extra call of the UMAT subroutine can be done to obtain the state variables
   in the initial state (stress-free initial condition is supposed).
+  \sifitem{Nonlinear System Linesearch}{Logical [False]}
+  Use line search in the Newton iteration. Only with a UMAT.
+  \sifitem{Nonlinear System Linesearch Iterations}{Integer [10]}
+  The largest number of step reductions for each Newton iteration. After that the last step is taken as it is.
+  \sifitem{Nonlinear System Linesearch Factor}{Real [0.5]}
+  Reduction of the step after an inverted element or a residual that is not finite.
+  \sifitem{Nonlinear System Linesearch Limit}{Real [0.5]}
+  How far beyond the minimum of the energy a step may go, as a fraction of the initial slope.
   \sifend
 
 

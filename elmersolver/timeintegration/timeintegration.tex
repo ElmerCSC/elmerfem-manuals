@@ -17,14 +17,14 @@ derivatives may be discretized by using the following methods:
 \item the \Idx{Crank-Nicolson method}
 \item the \Idx{Backward Differences Formulae} (\Idx{BDF}) of several orders
 \end{itemize}
-In the case of the first order BDF scheme adaptive time-stepping strategy may also
-be used. 
+The size of the timestep may be controlled automatically by estimates of the time discretization error, see
+section~\ref{s:adaptivetimestepping}.
 
 The second order time derivatives are approximated by either using the Bossak 
 method or reformulating the second order equations as equivalent systems
 of first order equations. 
 
-In addition, a predictor-corrector scheme is available to automatically control the 
+In addition, there is a separate predictor-corrector scheme that also controls the 
 time steps according to the local truncation error. The analysis and implementation details can 
 be seen in \cite{cheng17}.
 
@@ -68,18 +68,6 @@ methods increase along with the increasing order. The starting values for the
 BDF schemes of order $n>1$ are computed using the BDF schemes of order $1,...,n-1$
 as starting procedures. It should be noted that the BDF discretizations of order $n>3$ 
 do not allow the use of variable time-step size. 
-Adaptive time-stepping strategy may also be used in the case of the first order BDF scheme.
-
-The adaptive time-stepping is accomplished by first solving the system
-using a trial time step and then using two time steps the lengths of which equal to the 
-half of that of the trial time step and comparing the results. 
-If the difference between the results is found to be sufficiently small, the use of
-the trial time step is accepted. Otherwise a new trial time step is defined by dividing
-the previous trial time step into two steps of equal length and then the procedure 
-is repeated. One may define one's own criterion for determining whether the use of 
-the current time step is accepted.
-The default criterion is that the norms of the solutions to each system of field equations 
-do not differ more than the given threshold value.
 
 The time discretization of the second order equation
 \begin{equation}\label{EqToTimeDiscretizate2}
@@ -207,50 +195,205 @@ M'_{ii} = M_{ii}\frac{\sum_i\sum_j M_{ij}}{\sum_i M_{ii}}.
 \end{equation}
 \sifend
 
-\noindent
-The keywords related to the adaptive time-stepping may only be given in the Simulation section
-of the solver input file. When the adaptive time-stepping strategy is used, a set of trial 
-time steps is defined using the keywords introduced above. 
-The adaptive procedure is executed for each of these trial steps. Note that
-the adaptive time-stepping is possible only in the case of the first order BDF scheme.
+\begin{versiona}
+
+\section{Adaptive timestepping}
+\label{s:adaptivetimestepping}
+
+\Idx{Adaptive timestepping} controls the local time discretization error by dividing each timestep given by the user
+(\texttt{Timestep Sizes}) into substeps of varying size. The timestep of the user is the output interval:
+the results are written at its end. The solvers that are executed \texttt{After Timestep} are run after each accepted substep.
+
+\subsection{Minimal setup}
+
+\ttbegin
+Simulation
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 2
+  Timestep Sizes = 0.1
+  Timestep Intervals = 10
+
+  Adaptive Timestepping = True
+  Adaptive Time Error = 1.0e-3
+  Adaptive Time Error Absolute = 1.0e-6
+End
+\ttend
+Here \texttt{Adaptive Time Error} is the relative tolerance, which is required. The absolute tolerance is recommended when
+a field starts from zero. The other keywords have defaults suitable for most cases.
+
+\subsection{How it works}
+
+A substep, or a \emph{try}, is solved, its error is estimated, and the try is either accepted or rejected. A rejected try is undone and repeated with a
+smaller step. The size of the next try is computed from the error $e$, which is scaled so that the try is accepted if $e \le 1$,
+\begin{equation}
+  \Delta t_\mathrm{new} = \Delta t \, \min\left( c_+, \max\left( c_-, \, s\, e^{-1/(p+1)} \right)\right).
+\end{equation}
+Here $p$ is the order of the time integration method, $s=0.9$ is a safety factor, and $c_+=2$ and $c_-=0.5$
+limit the change of the step.
+
+Undoing a try restores the complete state of the simulation at the start of the step: the variables and their time histories, the
+node coordinates of moving meshes, the state variables of the user-defined material models (UMAT) of the finite elasticity solver, and the history of the electric circuits.
+
+\subsection{Error estimates}
+
+The error is a weighted norm over the $N$ degrees of freedom of each solver,
+\begin{equation}
+  e = C \left( \frac{1}{N} \sum_{i=1}^N \left( \frac{u_i - v_i}{\varepsilon_a + \varepsilon_r |u_i|} \right)^2 \right)^{1/2},
+\end{equation}
+where $u$ and $v$ are two solutions that are compared, and $\varepsilon_r$ and $\varepsilon_a$ are the relative and absolute tolerances. The largest error
+over the solvers decides. The solutions to compare are selected by \texttt{Adaptive Error Type}:
+\begin{itemize}
+\item \texttt{predictor}, the default. The solution is compared to its extrapolation from the previous accepted steps (Milne's device). With constant steps $C=1/3$ for the
+implicit Euler method and $C=2/11$ for BDF(2). Each try is solved only once. This works for the BDF methods.
+Step doubling is used for the first steps, until the history is long enough, and for the other methods.
+\item \texttt{weighted}. Step doubling: one full step is compared to two half steps, and $C=1/(2^p-1)$. Each try is solved three times.
+\item \texttt{norm}. The original estimate: step doubling, with the error being the largest relative change of the \emph{norms} of the solutions. Kept
+for compatibility. It tracks the true error poorly.
+\end{itemize}
+
+The solvers that have a time derivative term are included in the estimate. Quasi-static solvers, such as those deforming the mesh or doing
+postprocessing, are not. The pressure of incompressible flow is also excluded by default. It has no time derivative,
+and therefore its error does not decrease with the step. With the explicit second order Runge-Kutta method
+its embedded error estimate is used in addition, as it catches the onset of instability.
+
+In parallel each shared degree of freedom is counted once, and all the partitions take the same steps.
+
+\subsection{Absolute tolerance}
+
+If \texttt{Adaptive Time Error Absolute} is not given, it is the relative tolerance times the largest magnitude of each component of
+the field. This works for fields of a definite size, such as temperature.
+
+For a field that starts from zero, such as velocity starting from rest, the absolute tolerance should be given. A field growing from zero changes by a large
+\emph{relative} amount on every step at the start, and the steps would shrink towards the minimum size.
+
+\subsection{End of a timestep}
+
+The last substep is shortened to end exactly at the end of the user timestep. To avoid a very short step there,
+the \texttt{predictor} and \texttt{weighted} types look ahead:
+\begin{itemize}
+\item If the rest of the timestep is at most 10\,\% longer than the step, it is taken as one step.
+\item If the rest is less than two steps, it is taken as two equal steps.
+\item A step that was shortened only to reach the end does not limit the next one. The next timestep continues from the size before the shortening.
+\end{itemize}
+
+\subsection{Nonlinear iteration that does not converge}
+
+A try is rejected also when the nonlinear iteration of a solver diverges. This is detected by
+\texttt{Nonlinear System Divergence Limit}. Also a diverging iterative linear solver rejects the try, if
+\texttt{Linear System Abort Not Converged} is \texttt{False}.
+
+An iteration that only reaches \texttt{Nonlinear System Max Iterations} without converging is accepted with a
+warning, unless \texttt{Adaptive Reject Not Converged} is set to \texttt{True}. This is useful when the step is limited by the nonlinear iteration rather than by the time
+discretization error, e.g.\ in quasi-static plasticity. Use it only with solvers that have a
+\texttt{Nonlinear System Convergence Tolerance}, as otherwise a solver never reports convergence.
+
+Do not set \texttt{Nonlinear System Max Iterations} low to make the failures cheaper. At the onset of yield, for example, even tiny steps may take
+as many iterations as long ones, and the step would be held small for nothing.
+
+\subsection{Electric circuits}
+
+Adaptive timestepping may be used also when the magnetic field is coupled to electric circuits
+by the module \texttt{CircuitsAndDynamics}. The circuit variables and their history are then restored when a try is rejected.
+
+The circuit variables are not included in the error estimate. The step is controlled by the error of the vector potential, which follows the currents.
+The vector potential typically starts from zero, so the absolute tolerance is usually needed. Check
+the effect of the tolerance on the currents and voltages. For example, in a case of a stranded coil with a voltage source the error of the
+current after four timesteps was 1.4\,\% with the relative tolerance $10^{-3}$ and 0.08\,\% with $10^{-5}$.
+
+\subsection{Quasi-static cases}
+
+An equation of second order in time without inertia, e.g.\ quasi-static plasticity driven through time, should have in the Solver section
+\ttbegin
+  Time Derivative Order = 1
+  Quasi Stationary = True
+\ttend
+Then the \texttt{predictor} estimate may be used, at one solution for each try. It measures how well the solution follows its extrapolation along the
+load path. Otherwise step doubling is used, at three solutions for each try.
+
+\subsection{Following the progress}
+
+The size and the error of each try are written to the output,
+\ttbegin
+Adaptive(cum,ddt,err): 1.85E-03  2.90E-04  5.27E-01 (predictor) iter 1
+\ttend
+where \texttt{cum} is the time from the start of the user timestep, \texttt{ddt} the size of the substep, and \texttt{err} its error. The try is
+accepted if the error is at most one. Then follows the number of nonlinear iterations.
+
+\subsection*{Keywords related to adaptive timestepping}
+\end{versiona}
+
+These keywords are given in the Simulation section:
 
 \sifbegin
-\sifitem{Adaptive Timestepping}{Logical [false]}
-The value of this keyword must be set to be {\tt True} if 
-the adaptive time integration is to be used.
+\sifitem{Adaptive Timestepping}{Logical [False]}
+Turns on adaptive timestepping.
 
 \sifitem{Adaptive Time Error}{Real}
-This keyword is used to define the threshold value for the criterion for
-determining whether the use of the current time step is accepted.
+The relative error tolerance. Required.
 
-\sifitem{Adaptive Error Measure}{Real}
-Using this keyword one may define one's own measure for evaluating the difference
-between the computed results. This measure and the threshold value, which is
-given using the {\tt Adaptive Time Error} keyword, may be used to define  
-a user-defined criterion for determining whether the use of the current time step is 
-accepted. The value of the {\tt Adaptive Error Measure}
-keyword is evaluated twice for each trial time step. 
-For the first time the value
-of the keyword is evaluated after the system is solved using the trial time step. 
-The second time is after the system is solved using two time steps the lengths of 
-which equal to the half of that of the trial time step.
-The absolute value of the relative difference between these two values
-is compared to the threshold value given by the {\tt Adaptive Time Error} keyword
-to determine whether the use of the current time step is 
-accepted. If several systems of field equations are solved, all the solutions must
-satisfy the similar criterion.
-If this keyword is not used, the default criterion is based on comparing 
-the norms of the solution fields. 
+\sifitem{Adaptive Time Error Absolute}{Real}
+The absolute error tolerance, in the units of the fields. By default the relative tolerance times the largest magnitude of each component.
+
+\sifitem{Adaptive Error Type}{String [predictor]}
+The error estimate, one of: \texttt{predictor}, \texttt{weighted}, \texttt{norm}.
+
+\sifitem{Adaptive Max Timestep}{Real}
+The largest substep. It is never larger than the user timestep, which is also the default.
 
 \sifitem{Adaptive Min Timestep}{Real}
-Using this keyword one can limit the subsequent division of the trial time steps 
-by giving the minimum time-step length which is allowed.
+The smallest substep, by default $10^{-8}$ times the largest. A try of this size is accepted whatever its error, with a warning.
 
-\sifitem{Adaptive Keep Smallest}{Integer [1]}
-By default the adaptive scheme tries to double the length of the time step 
-after the acceptable time step is found. If a value $n>1$ is given for this keyword,
-the adaptive scheme tries to increase the step length after taking n steps which are at 
-most as long as the step length accepted.
+\sifitem{Adaptive Initial Timestep}{Real}
+Size of the first substep. If not given, it is found by the probe step.
+
+\sifitem{Adaptive Initial Probe}{Logical [True]}
+Estimate the size of the first substep by a small trial step that is discarded. With \texttt{False} the first substep is
+of the largest size.
+
+\sifitem{Adaptive Safety Factor}{Real [0.9]}
+The safety factor $s$ of the step size.
+
+\sifitem{Adaptive Increase Coefficient}{Real [2.0]}
+The largest growth factor $c_+$ of the step.
+
+\sifitem{Adaptive Decrease Coefficient}{Real [0.5]}
+The smallest reduction factor $c_-$ of the step. The step is reduced by this also when a solver diverges.
+
+\sifitem{Adaptive Keep Smallest}{Integer [0]}
+After a rejection, keep the reduced size for this many steps before letting it grow.
+
+\sifitem{Adaptive Timestep Stretch}{Real [0.1]}
+How much a step may be stretched to reach the end of the user timestep.
+
+\sifitem{Adaptive Rough Timestep}{Logical [False]}
+Do not shorten the last substep to end exactly at the user timestep. The results are labelled with their true time,
+and the next timestep is shortened by the overshoot.
+
+\sifitem{Adaptive Smart Timestep}{Logical}
+The old ways at the end of the user timestep: \texttt{True} splits the rest into two equal steps, and \texttt{False} takes it as is. Giving
+this keyword at all turns off the look-ahead described above.
+
+\sifitem{Adaptive Reject Not Converged}{Logical [False]}
+Reject a try also when the nonlinear iteration of a solver ends at its limit without converging.
+
+\sifitem{Adaptive Error Measure}{Real}
+A measure of the user for the \texttt{norm} type. It is evaluated after the full step and after the two
+half steps, and the absolute value of the difference is compared to \texttt{Adaptive Time Error}.
+In the other types this is set by the Runge-Kutta method, and should not be given.
+\sifend
+
+These keywords are given in the Solver section:
+
+\sifbegin
+\sifitem{Adaptive Time Error}{Real}
+The relative tolerance for this solver, by default that of the Simulation section. Likewise \texttt{Adaptive Time Error Absolute}.
+
+\sifitem{Adaptive Error Exclude}{Logical}
+\texttt{True} leaves the solver out of the error estimate. \texttt{False} forces it in, for solvers that integrate in time on their own.
+
+\sifitem{Adaptive Error Components}{Integer array}
+The components of a vector variable that are included, by default all but the pressure.
 \sifend
 
 \begin{versiona}
