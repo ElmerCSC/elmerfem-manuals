@@ -87,7 +87,8 @@ below.
 This type of algorithm is only applicable, when the phase change occurs
 within finite temperature interval. If the modelled material is such that
 the phase change occurs within very sharp temperature interval, this
-method might not be appropriate.
+method might not be appropriate. Then the interface may be tracked with a moving mesh,
+see chapter~\ref{ch:lagrangianphasechange}.
 
 For the solidification phase change model Elmer uses,  we need enthalpy.
 The enthalpy is defined to be
@@ -98,20 +99,28 @@ where $f(T)$ is the fraction of liquid material as a function of
 temperature, and $L$ is the latent heat.
 The enthalpy-temperature curve is used
 to compute an effective heat capacity, whereupon the equations become identical
-to the heat equation. There are two ways of computing the effective heat capacity in Elmer:
+to the heat equation. There are three ways of computing the effective heat capacity in Elmer,
+selected by the keyword \texttt{Phase Change Model}. In \texttt{Enthalpy Derivative}
 \begin{equation}
 c_{p,\mathrm{eff}} = \frac{\partial H}{\partial T},
 \end{equation}
-and
+in \texttt{Enthalpy Gradient}
 \begin{equation}
-c_{p,\mathrm{eff}} = \left ( \frac{\nabla H\cdot\nabla H}{\nabla T\cdot\nabla T}\right )^{1/2}.
+c_{p,\mathrm{eff}} = \left ( \frac{\nabla H\cdot\nabla H}{\nabla T\cdot\nabla T}\right )^{1/2},
 \end{equation}
-The former method is used only if the local temperature gradient is very small, while
-the latter is the preferred method. In transient simulations a third method is used, given
-by
+and in \texttt{Temporal}, which is only for transient simulations,
 \begin{equation}
 c_{p,\mathrm{eff}} = \frac{\partial H/\partial t}{\partial T/\partial t}.
 \end{equation}
+
+The gradient is the best first choice. It notices the interface inside an element even if none
+of the nodes is within the phase change interval. If the temperature of the element is constant, the derivative
+is used instead. The derivative alone misses latent heat when a node goes over the interval between two
+iterations, so it is suitable only for wide intervals and small timesteps. The temporal model takes this heat into account,
+but may have difficulties to converge.
+
+The temperature should not change much more than the width of the phase change interval over one element at the
+interface. A narrow interval hence needs small elements and timesteps, and converges worse.
 
 Note that for the current implementation of the heat equation heat capacity and enthalpy are additive. 
 So if heat capacity is present in the command file it should not be incorporated to enthalpy as an integral.
@@ -638,11 +647,19 @@ The equation section is used to define a set of equations for a body or set of b
 The type of convection to be used
 in the heat equation, one of: {\tt None}, {\tt Computed}, {\tt Constant}.
 \sifitem{Phase Change Model}{String}
-One of: {\tt None},~ {\tt Spatial 1},
-~{\tt Spatial 2}~ and~ {\tt Temporal}.
+One of: {\tt None},~ {\tt Enthalpy Derivative},
+~{\tt Enthalpy Gradient}~ and~ {\tt Temporal}. The first two models were earlier called
+{\tt Spatial 1} and {\tt Spatial 2}, and these names still work.
+The keyword may be given also in the material section, but the one in the equation has the priority.
 Note that when solidification is modelled, the
 enthalpy-temperature- and viscosity-temperature-curves must be defined in 
 the material section.
+\sifitem{Check Latent Heat Release}{Logical}
+Check that no node jumps in one step from one side of the phase change interval to the other. If that
+happens, the temperature returns to the start of the step, and the timestep is halved
+internally in the heat equation. In steady state the relaxation factor is halved instead. This needs the keyword
+{\tt Phase Change Intervals}, and the phase change model must be given in the equation. The rejected iterations are
+included in {\tt Nonlinear System Max Iterations}, so it should be large enough.
 \sifend
 
 
@@ -702,7 +719,18 @@ and this keyword has no effect.
 \sifitem{Enthalpy}{Real} 
 Note that, when using the solidification modelling,
 an enthalpy-temperature curve must be given. The enthalpy is derived with
-respect to temperature to get the value of the effective heat capacity.
+respect to temperature to get the value of the effective heat capacity. This is the enthalpy per volume.
+\sifitem{Specific Enthalpy}{Real}
+The enthalpy per mass. If given, this is used instead of the above, and multiplied by the density.
+\sifitem{Effective Heat Capacity}{Real}
+The heat capacity per volume that may be used instead of the derivative of the enthalpy by
+{\tt Enthalpy Derivative}, and by {\tt Temporal} where the temperature does not change.
+\sifitem{Enthalpy Temperature Differential}{Real [0.001]}
+The temperature difference for computing the derivative when the enthalpy is given by a function and not by a table.
+\sifitem{Enthalpy Fraction}{Real}
+Multiplies the effective heat capacity of the phase change. Not used by {\tt Enthalpy Gradient}.
+\sifitem{Phase Change Intervals(2,n)}{Real}
+The lower and upper temperatures of the phase change intervals, needed by {\tt Check Latent Heat Release}.
 \sifitem{Viscosity}{Real} Viscosity is needed if viscous heating 
 is taken into account. When using the solidification modelling,
 a viscosity-temperature curve must be given. The viscosity must be set
@@ -816,6 +844,12 @@ is looked for.
 \sifitem{Smart Heater Temperature}{Real}
 The desired temperature for the smart heater system is set by this keyword. 
 Alternatively the real variable \texttt{Melting Point} may be used. 
+%
+\sifitem{Phase Change}{Logical}
+Marks the interface between solid and liquid. If also its velocity is given, the heat flux $\rho L \vec{v}\cdot\vec{n}$
+is added. Solving the position of the interface is described in chapter~\ref{ch:lagrangianphasechange}.
+\sifitem{Phase Velocity i}{Real}
+The known velocity of the interface.
 \sifend
 \sifend
 
