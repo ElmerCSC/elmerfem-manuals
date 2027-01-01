@@ -259,6 +259,9 @@ its embedded error estimate is used in addition, as it catches the onset of inst
 
 In parallel each shared degree of freedom is counted once, and all the partitions take the same steps.
 
+The \texttt{predictor} estimate is separate from the predictor-corrector scheme of section~\ref{s:predictorcorrector}. Both estimate the
+error from the difference of a predicted and a corrected solution, but they share neither code nor keywords.
+
 \subsection{Absolute tolerance}
 
 If \texttt{Adaptive Time Error Absolute} is not given, it is the relative tolerance times the largest magnitude of each component of
@@ -440,6 +443,9 @@ solution of eigenvalue problems. One may also implement one's own time-stepping
 scheme at the global level using these matrices.
    
 \section{Predictor Corrector Scheme}
+\label{s:predictorcorrector}
+
+This scheme is separate from the \texttt{predictor} error estimate of adaptive timestepping, see section~\ref{s:adaptivetimestepping}.
 
 The keyword {\tt Timestep Intervals} is used to set the number of 
 steps and the keyword  {\tt Timestep Sizes} is used to set the initial step size only. The step size will be changed automatically 
