@@ -196,32 +196,8 @@ where $\cal{T}$ is the temperature from the previous iteration. Alternatively Ne
 may be used. The latter is usually converging faster but may have a smaller radius of convergence.
 
 
-In many problems involving thermal radiation the geometry is such that the objects sees itself at least
-partially. This involves the use of view factors 
-
-If the surface $k$ is receiving radiation from other surfaces in the system,
-then the heat flux for the Gebhart factors model is 
-\begin{equation}
--k_k \frac{\partial T_k}{\partial n_k} = \sigma \varepsilon_k (T_k^4 -
-{1\over {A_k \varepsilon_k}} \sum_{i=1}^N G_{ik} \varepsilon_i  T_i^4 A_i ),
-\end{equation}
-where the subscripts $i$ and $k$ refer to surfaces $i$ and $k$, and the parameters $A_i$ and
-$A_k$ to the specific surface areas. The factors $G_{ik}$ are \Idx{Gebhart factors}, and
-$N$ represents the total number of radiating surfaces present in the system.
-The radiosity model computes the radiosity vectors $J$ which relate to the flux as
-\begin{equation}
--k_k \frac{\partial T_k}{\partial n_k} = {\varepsilon_k A_k\over {(1-\varepsilon_k)}}(\sigma T_k^4 - J_k)
-\end{equation}
-
-
-A "radiator" is a pointlike source radiating energy, giving raise to flux
-\begin{equation}
--k\frac{\partial T}{\partial n} = \sum_i{ P_i\alpha_i }
-\end{equation}
-where $P_i$ is the power of the point source and $\alpha_i$ is vector of geometrical factors giving the portion
-of energy incident on a given boundary element. The factors take into account the orientation of the
-boundary element with respect to the sources and shadowing. Note that this type of source is not
-available in cylindrically symmetric cases. A radiator may also be an infidecimally thin cylindrical radiator.
+In many problems the radiating surfaces see each other, which requires the use of \Idx{view factors}. There may also be
+point or line sources of radiation, ``radiators''. These are described in chapter~\ref{ch:radiation}.
 
 One may also give an additional heat flux term as
 \begin{equation}
@@ -251,20 +227,6 @@ The simulation section gives the case control data:
 {\tt Cartesian 1D}, {\tt Cartesian 2D},~ ~{\tt Cartesian 3D},~ ~{\tt Polar 2D},~ 
 ~{\tt Polar 3D},~ ~{\tt Cy\-lin\-dric},~ ~{\tt Cylindric Symmetric}~
 ~and~ ~{\tt Axi Symmetric}.
-% These keywords have become obsolete and invoke the old style of view factor computation
-%
-%\sifitem {Gebhart Factors}{File}
-%If the model includes diffuse gray radiation, the file containing the Gebhart factors
-%must be given. This file is written by the program {\tt GebhartFactors} as a preprocessing step.
-%\sifitem{View Factors}{File} 
-%If the model includes diffuse gray radiation, the file containing the view factors
-%must be given to the program computing the Gebhart factors. 
-%This file is written by the program {\tt ViewFactors} as a
-%preprocessing step. The tasks of computing view factors and the Gebhart 
-%factors have been divided, because
-%the view factors depend only on geometry (and thus the mesh), while the Gebhart factors also depend on
-%the boundary emissivities. 
-%
 \sifitem{Timestepping Method}{String} 
 Possible values of this parameter are {\tt Newmark} (an additional
 parameter {\tt Newmark Beta} must be given), {\tt BDF} ({\tt BDF Order} must be given). Also as a
@@ -366,269 +328,7 @@ With this flag active the minimum and maximum
 limiters are accounted. 
 \sifend
 
-Radiating sources ("radiators") are activated using the following keywords
-(see also the "Boundary Conditions" section). Also some of the view factor
-shadowing subdivision/accuracy keywords are used when resolving the  shadowing
-between the radiation sources and participating boundary surfaces.
-
-\sifbegin
-\sifitem{Radiator Coordinates(n,3)}{Real}
-Activate $n$ radiating point sources by giving their coordinates in space.
-
-\sifitem{Radiator Coordinates(n,6)}{Real}
-Activate $n$ radiating infidesimal cylinders by giving their end points in space. Note that whether we have a
-point or cylinder radiating depends currently only on the size of the table! 
-
-\sifitem{Radiator Power}{Real}
-Give power of each of the radiating sources introduced with "Radiator Coordinates" -keyword.
-This may be a vector also. However, if the powers have a functional dependence, on e.g.\ time,
-rather use separate keyword \texttt{Radiator Power i} for each point source. 
-
-
-\sifitem{Radiator Temperature}{Real}
-This keyword has only an effect when the spectral radiosity model is used! Otherwise the temperature
-of the radiator does not have any effect.
-Also this may be a vector. However, if the powers have a functional dependence, on e.g.\ time,
-rather use separate keyword \texttt{Radiator Temperature i} for each point source. 
-
-\sifitem{Compute Radiator Factors}{Logical}
-Force computation of the radiator factors even if the factors have been previously computed
-and stored to still existing file. One might want to set this flag when changing the computational
-mesh, for example.
-Note that you should be able to recompute
-radiator factors also manually before start of the simulation simply by invoking the binary \texttt{Radiators}.
-\texttt{False} is the default, unless the factors don't exist.
-
-\sifitem{Update Radiator Factors}{Logical}
-The recomputation of the radiator factors is activated by 
-setting the value of this flag to \texttt{True}. Note that you should be able to recompute
-radiator factors also manually before start of the simulation simply by invoking the binary \texttt{Radiators}.
-\texttt{False} is the default.
-
-\sifitem{Radiosity Newton Relaxation Factor}{Real}
-The radiosity model may have a hard time converging. In principle the Newton linearization of radiosity should lead
-to improved convergence but in many cases a compromise between Piacard and Newton linearization gives best convergence.
-Value one corresponds to pure Newton linearization and value zero to pure Picard. Typically values 0.7--0.8 seem to be optimalö
-for this parameter whereas the \texttt{Nonlinear System Relaxation Factor} is then in range 0.3--0.4.
-Note that this keyword has no effect unless Newton linearization has been activated. 
-
-\sifend
-
-In some cases the geometry of the radiation boundaries 
-change. This may require the recomputation of the \Idx{view factors}.
-For that purpose also dynamic computation of the factors
-is enabled and it is controlled by the keywords below.
-The view factors are also automatically computed if
-no view factors can be loaded from files.
-\sifbegin
-\sifitem{Update View Factors}{Logical}
-The recomputation of the view factors is activated by 
-setting the value of this flag to \texttt{True}. Note that you should be able to recompute
-view factors also manually before start of the simulation simply by invoking the binary \texttt{ViewFactors}.
-\texttt{False} is the default.
-%
-\sifitem{Minimum View Factor}{Real}
-This keyword determines the cut-off value under which the view factors are
-omitted. Neglecting small values will not only save memory but also will
-make the matrix used for solving the Gebhart factors less dense. 
-This consequently will enable more efficient sparse matrix strategies
-in solving the Gebhart factors.
-The value for this parameter might be of the order 10e-8. 
-%
-\sifitem{View Factors Geometry Tolerance}{Real}
-The view factors take a lot of time to compute. Therefore during the iteration a test is performed 
-to check whether the geometry has changed. If the relative maximum change in the coordinate 
-values is less than the value given by this parameter the view factors are not recomputed and
-the old values are used. 
-%
-\sifitem{View Factors Fixed After Iterations}{Integer} 
-Sometimes the iteration changes the geometry of the radiation
-boundaries as an unwanted side-effect. Then the geometry on the radiation 
-boundary may be set fixed after some iterations. In practice this is done by adding
-suitable Dirichlet conditions in the boundary conditions.
-%
-\sifitem{View Factors Fixed Tolerance}{Real}
-This keywords defines the coupled system tolerance for the heat equation after which the 
-recomputation of view factors is omitted. Typically this should be defined by a geometry 
-tolerance but if the temperature solver follows the changes in geometry this may be a good 
-control as well.
-%
-\sifitem{Viewfactor Divide}{Integer}
-For axisymmetric view factor computation gives the number of divisions for each element.
-The default is 1. 
-%
-\sifitem{Viewfactor Symmetry x}{Logical}
-We may enforce view factors to be symmetric. The code for computing view factors creates the full
-mesh internally but all other computations may then be done assuming symmetric geometry.
-Also keywords \texttt{Viewfactor Symmetry y} and \texttt{Viewfactor Symmetry z} exist correspondingly.
-% 
-\sifitem{Viewfactor Use Symmetry}{Logical}
-In view factor computation with symmetry we can roughly half the computational cost by treating only
-half of the rows of the full mesh. This also saves memory since only half of the rows of the full geometry
-view factor rows are needed. After the reduction the view factors are mapped only to the symmetric half.
-It is recommended that this keyword is used always when there is mirror symmetry of given by the previous keyword. 
-% 
-\sifitem{Viewfactor Combine Elements}{Logical}
-There may be a significant amount of saved time we can combine elements in the shading computation
-to a smaller number of elements. This can be done both in 2D and 3D even though the implementations differ heavily.
-In 2D boundary elements that are aligned and share a common node are united. In 3D the process is similar but
-much more complicated.
-It first groups adjacent elements with nearly identical normals using a recursive traversal.
-For each patch, boundary edges are extracted and assembled into ordered polygonal loops.
-Depending on its shape, it is then replaced by a reduced representation: a single quadrilateral or a set of triangles.
-This reduces element count while preserving geometric accuracy for efficient view factor computations.
-
-\sifitem{Viewfactor Number Of Rays}{Integer}
-In 2D and 3D cases the shadowing is resolved by casting rays between elements. This is the number of
-rays sent between elements when computing view factors. It is also used for "radiators" when resolving
-shadowing between boundary elements and the radiating sources.
-The default is 1. 
-
-\sifitem{Viewfactor Area Tolerance}{Real}
-In 2D and 3D cases the shadowing is resolved by casting rays between elements. This setting gives a
-size of the boundary patch, which is not to be divided into smaller pieces even if shadowing is
-undetermined for the patch (the number of hits is larger than zero or fewer than number of rays). If the 
-area tolerance is used stop the recursive division, the viewfactor is multiplied by $hits / max rays$.
-This keyword is also used for "radiators" when resolving
-shadowing between boundary elements and the radiating sources.
-The default is 1. 
-
-\sifitem{Viewfactor Factor Tolerance}{Real}
-In 2D and 3D cases the shadowing is resolved by casting rays between elements. This setting gives
-the maximum of the computed factor which is accepted for a boundary patch even if shadowing is
-undetermined for the patch (the number of hits is larger than zero or fewer than number of rays).
-shadowing between boundary elements and the radiating sources.
-The default is 1. 
-
-\sifitem{Viewfactor Binary Output}{Logical}
-By default the view factors are saved in ascii format. While this may be nice for debugging purposes it
-is recommended to use binary format for real production runs. This reduced the size of the view factor files
-with a roughly with a factor four. Also the speed of writing the viewfactor file is reduced to a fraction of the
-original -- depending significantly on the platform. 
-
-\sifitem{Viewfactor Single Precision}{Logical}
-The view factors are computed in double precision since also the PDE's in Elmer are solved in the same precision.
-However, the actual values of the view factors are usually accurate enough also with single precision.
-This keyword enables that view factors are written are read assuming single precision for the values.
-This reduces roughly one third from the size of the file. 
-
-\sifitem{Viewfactor Volume Shadow Mesh}{String}
-This is an alternative way to define the coarse mesh to be used to detect shadowing in view factor computation.
-The mesh must have the same geometry as the primary mesh but if it has significantly less elements the speed of
-view factor computation will be improved. Usually this strategy is unnecessary if we can combine the boundary elements
-geometrically. However, this method provides another alternative if combining of the elements does not work. 
-
-
-\sifitem{Viewfactor Mapping Solver}{Logical}
-This keyword signals that this is an auxiliary solver is used to deform the mesh when calling \texttt{ElmerSolver}. 
-Typically this would be \texttt{RigidMeshMapper} or \texttt{MeshSolver}. If the mesh is deformed only once it makes sense to
-allow also the view factor computation to perform the exact same mesh deformation. This way the view factors can be computed
-as a preprocessing step. Otherwise the view factor computation is performed with a system call from \texttt{ElmerSolver} that
-also manipulates the mesh coordinates. A separate preprocessing step is usefull in resolving memory bottle-necks and
-allowing more flexibility in using parallelization via multithreading or MPI. 
-
-
-\sifend
-%
-
-For radiation problems we may use either \texttt{Gebhart factors} or radiosity model. Gebhart factors results to
-better convergence of the nonlinear system but comes with a higher computational cost than the radiosity model.
-By default Gebhart factors are computed only once. They may however be updated if the emissivity is a function
-of temperature. Also there are some other keywords to control their computation. 
-\sifbegin
-\sifitem{Update Gebhart Factors}{Logical}
-If the emissivities depend on the solution the Gebhart factors may need to 
-be recomputed. This is activated by setting giving this flag value \texttt{True}.
-\texttt{False} is the default. Gebhart factors are computed fully internally in ElmerSolver. 
-%
-\sifitem{Minimum Gebhart Factor}{Real}
-The Gebhart factors make part of matrix dense. By neglecting the smallest Gebhart factors
-the matrix structure for the heat equation 
-may become significantly sparser and thus the solution time may drop.
-The value for this parameter might also be of the order 10e-8. 
-%
-\sifitem{Implicit Gebhart Factor Fraction}{Real}
-In computing heat transfer problems with radiation in an implicit manner the matrix structure 
-becomes partially filled. This affects the performance of the linear equation solvers
-and also increases the memory requirements. On the other hand explicit treatment 
-of radiation slows down the convergence significantly. This keyword allows
-that the largest Gebhart factors are treated in an implicit manner whereas
-the smallest are treated explicitly. The value should lie in between 
-zero (fully explicit) and one (fully implicit).
-%
-\sifitem{Matrix Topology Fixed}{Logical}
-If the Gebhart factors change the matrix structure of the heat equation
-may also have to be changed unless this flag is set to \texttt{False}.
-Then all factors that do not combine with the matrix structure are omitted.
-%
-\sifitem{Gebhart Factors Fixed After Iterations}{Integer} 
-Sometimes the emissivity depends on temperature but recomputing it every time 
-may be costly. By this keyword the recomputation may be limited to 
-the given number of visits to the heat equation solver.
-%
-\sifitem{View Factors Fixed Tolerance}{Real}
-This keywords defines the coupled system tolerance for the heat equation after which the 
-recomputation of view factors is omitted. Typically this should be defined by a geometry 
-tolerance but if the temperature solver follows the changes in geometry this may be a good 
-control as well.
-%
-\sifitem{Gebhart Factors Fixed Tolerance}{Real} 
-This keywords defines the coupled system tolerance for the heat equation after which the 
-recomputation of Gebhart factors is omitted. The temperature dependence of emissivity is typically not
-so strong that small temperature changes would result to a need to recompute the Gebhart factors as well.
-%
-\sifend
-
-The other model for considering radiation is to use radiosity vectors. These do not mess with the
-matrix structure and thereby enable the use of all linear solver strategies, usually with good success.
-There is also a spectral version available. Hence the radiosity models should often be the method of choice.
-\sifbegin
-\sifitem{Radiosity Model}{Logical} Use radiosity model instead the default one based on Gebhart factors.
-\sifitem{Spectral Model}{Logical} Spectral model is a variation of the radiosity model where heat radiation to
-different temperature intervals are treated separately. If this flag is set to \texttt{True}, the radiosity model is
-activated automatically.
-\sifitem{Spectral Dt}{Real} This is a parameter related to the spectral radiation model. It describes the width
-of temperature intervals. There is a cost of adding more intervals so probably an value of, say 20~\texttt{K},
-could be suitable. It is desirable that within the interval the emissivity is not changing too much. 
-\sifend
-
-Both the Gebhart factors and the radiosity model require solution of linear systems. For Gebhart factors the number
-of linear systems is the same as number of radiating surface elements. These remain constant for the whole
-simulation unless the relevant part of the geometry changes and an update of the factors is needed. For
-constant-emissivity radiosity, the number of
-linear systems is one for each nonlinear iteration (two when using Newton linearization), while for the spectral model
-the number of linear systems per nonlinear iteration is the same as the number of active temperature intervals,
-i.e.\ typically some tens.
-
-Because these linear systems are solved
-often more times than the linear system related to the heat equation it is often important to optimize the speed of these
-computations. This is especially true when using the Gebhart factors model, where an matrix inverse is computed by
-solving the same linear system $n$ times --- direct solver, such as MUMPS or UMFPACK, is often faster than the iterative
-solvers, as the LU-decomposition can be saved and reused. For the radiosity (and spectral) model iterative solvers
-should remain faster.  Most linear system keywords can basically be used here. Here are just few ones
-explained.
-\sifbegin
-%
-\sifitem{radiation: Linear System Keyword}{}
-Sometimes the default routines for computing Gebhart factors are not suitable. For that purposes
-the user may specify any linear system strategy using namespace \texttt{radiation:} and the standard
-linear system keywords. The solver instance is created on the fly and the keywords are passed to it
-without the suffix.
-%
-\sifitem{radiation: Linear System Solver}{String}
-If the radiation factors are solved from a sparse matrix equation 
-also the type of solver may be selected. Often the iterative strategies (as opposed to direct solvers) provided
-better speed with lower memory consumption. This keyword may be used to choose between iterative or direct solvers. 
-%
-\sifitem{radiation: Linear System Symmetric}{True}
-Makes the computation of Gebhart factors symmetric. This can only be done if all emissivities
-are less than one. When the system is symmetric, there are more economical linear solvers available.
-%
-\sifitem{radiation: Linear System Positive Definite}{True}
-If the linear system is made symmetric, it is also positive definite. Also this may be used by some
-linear solvers for better efficiency.
-%
-\sifend
+The keywords of the radiation models, e.g.\ for the view factors, are in chapter~\ref{ch:radiation}.
 
 \sifitem{Equation}{eq id}
 The equation section is used to define a set of equations for a body or set of bodies.
@@ -729,21 +429,8 @@ versus in constant volume) may be given with this keyword.
 The default value of this setting is $5/3$, which
 is the appropriate value for monoatomic ideal gas.
 \sifitem{Emissivity}{Real}
-Emissivity of the radiating surface, required for radiation model is present.
-If the emissivity is not found in the radiating boundary only then will it be looked at the 
-material properties of the parent elements.
-Often locating the emissivity here makes the case definition more simple.
-\sifitem{Transmissivity}{Real}
-For the diffuse gray radiation model also transmissivity of the surface may be provided. It gives the part of the 
-energy that is lost as it passes through the wall. By default transmissivity is zero. 
-\sifitem{Absorptivity}{Real}
-For radiosity models we may use different model for emissivity and absorptivity.
-Otherwise absorptivity is assumed to be the same as emissivity. 
-\sifitem{Radiator Absorptivity}{Real}
-Radiators may have a different spectra not compatible with the theory of black body radiation.
-Then the temperature of the radiator does not result to the same absorptivity as temperature
-of a black body object. This keywords enables the user to give different absorptivity for the radiator spectra when using
-the spectral model. 
+Emissivity of the radiating surface. May be given also in the boundary condition. See chapter~\ref{ch:radiation} for the
+other properties related to radiation.
 \sifend
 
 \sifitem{Boundary Condition}{bc id}
@@ -768,45 +455,13 @@ Defines the variable for ambient temperature $T_{ext}$ in the previous equation.
 \sifitem{Radiation}{String}
 The type of radiation model for this boundary,
 one of: {\tt None}, {\tt Idealized}, {\tt Diffuse Gray}. 
-%Note that, when using the diffuse gray radiation model, the file containing
-%the Gebhart factors must be given in the simulation section.
-\sifitem{Radiation Boundary}{Integer}
-If there are many closures with radiation boundary conditions that do not
-see each other the view factors may be computed separately. This keyword
-is used to group the boundaries to independent sets. The default is one.
-\sifitem{Radiation Boundary Open}{Logical}
-The closures may be partially open. Then no normalization of the view factors
-is enforced. The missing part of the radiation angle is assumed to be 
-ideal radiation. Therefore if this option is enforced also 
-the parameter \texttt{External Temperature} must be given. 
-\sifitem{Radiation External Temperature}{Real} 
-In case the external temperature related to the heat transfer coefficient is different
-than that related to the radiation they cannot be given with the same keyword. For this 
-purpose an alternative keyword is provided for radiation problems. This is used 
-instead if it is present.
-%
+The latter needs view factors, and has several other keywords, see chapter~\ref{ch:radiation}.
+\sifitem{Radiation External Temperature}{Real}
+The external temperature for radiation, if it is different from that related to the heat transfer coefficient.
 \sifitem{Emissivity}{Real}
-Emissivity of the radiating surface, required for radiation model is present.
-If the emissivity is not found here it will be searched at the parent elements. 
-\sifitem{Transmissivity}{Real}
-If the transmissivity is not found here it will be searched at the parent elements. 
-%
-
-\sifitem{Radiator BC}{Logical}
-This boundary is getting radiated by "radiators". The surface normal is determined
-similarly to diffuse gray radiation model (see "Radiation Target Body" -keyword).
-Default 1 "False".
-
-\sifitem{Radiation Target Body}{Integer} 
-This flag may be used to set the
-direction of the outward pointing normal. This is used when computing view factors.
-If the value of emissivity is given in the \texttt{Material} section, 
-then the normal is assumed to point outwards from the material having the property.
-If the value of emissivity is given in the \texttt{Boundary Condition} section, then
-the direction of normal is ambiguous. This keyword may then be used to give the direction
-of the normal by specifying the material to which the normal points to. Value -1 means that the normal
-is pointing outwards to non-existing material (this is also the default). Hence, this keyword should be given
-on internal ambiguous boundaries or on external boundaries where we are radiating into the domain. 
+Emissivity of the radiating surface. May be given also in the material section.
+\sifitem{Radiator BC}{Logical [False]}
+The boundary receives radiation from ``radiators'', see chapter~\ref{ch:radiation}.
 %
 \sifitem{Smart Heater Boundary}{Logical}
 If the smart heater is activated the point for monitoring the temperature is 
@@ -820,6 +475,5 @@ Alternatively the real variable \texttt{Melting Point} may be used.
 \sifend
 
 
-%\include{viewfactors}
 
 

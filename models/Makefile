@@ -33,7 +33,7 @@ biblio:
 	bibtex circuitsanddynamics/circuitsanddynamics
 	bibtex magnetodynamics/magnetodynamics
 	bibtex battery/battery
-	bibtex HeatSolve/viewfactors
+	bibtex HeatSolve/HeatRadiation
 
 chmod:
 	chmod -R ug+rw,o= .
