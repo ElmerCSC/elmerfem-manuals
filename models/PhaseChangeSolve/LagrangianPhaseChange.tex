@@ -1,0 +1,642 @@
+\Chapter{Lagrangian Phase Change Solver}\label{ch:lagrangianphasechange}
+
+\modinfo{Module name}{\Idx{LagrangianPhaseChange}}
+\modinfo{Module subroutines}{LagrangianPhaseChange}
+\modinfo{Module authors}{Peter R{\aa}back and Juha Ruokolainen}
+\modinfo{Document authors}{Peter R{\aa}back and Juha Ruokolainen}
+
+\begin{versiona}
+
+\section{Introduction}
+
+There are many phenomena that involve an interface between liquid and solid phase.
+Such problems occur, for example, in crystal growth and casting processes.
+In this module the interface is an internal boundary of the mesh, and the
+solver finds its position. The rest of the mesh is then deformed accordingly, i.e.\ this is a
+Lagrangian approach. Both steady state and transient cases may be solved.
+
+The alternative is the enthalpy method on a fixed mesh. It needs no additional solver as it
+is implemented within the heat equation, see the chapter on the heat equation. The two approaches
+compare as follows:
+
+\begin{center}
+\begin{tabular}{p{0.2\textwidth}p{0.33\textwidth}p{0.36\textwidth}}
+\hline
+ & Fixed mesh (enthalpy) & Moving mesh (this solver) \\
+\hline
+Solvers & \texttt{HeatSolve} alone & \texttt{HeatSolve}, \texttt{LagrangianPhaseChange} and
+\texttt{MeshSolve} \\
+Interface & somewhere inside the elements, spread over a temperature interval &
+a sharp internal boundary of the mesh \\
+Shape & free, may appear, split and vanish & one surface that moves mostly in one
+coordinate direction \\
+Good for & melting and freezing of arbitrary shape, alloys with a melting interval &
+crystal growth, and other cases where the interface itself is the result \\
+\hline
+\end{tabular}
+\end{center}
+
+This solver replaces three earlier ones, see section~\ref{s:oldphasechange}.
+
+
+\section{Theory}
+
+\subsection*{Interface conditions}
+
+The phase change between solid and liquid occurs at the
+\Idx{melting point} $T_m$, and hence this is the temperature of both phases at the interface.
+The phase change results in a change in the internal energy known as the \Idx{latent heat} $L$.
+It makes the diffusive heat flux discontinuous over the interface,
+which results in the so called \Idx{Stefan condition}
+\begin{equation}
+\label{e:stefan}
+\rho L \Vec{v}  \cdot \Vec{n} =
+(\kappa_{s}\nabla T_{s}-\kappa_{l}\nabla T_{l})\cdot \Vec{n},
+\end{equation}
+where $\Vec{n}$ is the normal of the interface,
+$\Vec{v}$ is the velocity of the interface relative to the material,
+$\rho$ is the density of the solid,
+$T_{s}$ and $T_{l}$ are the temperatures of the solid and liquid phases,
+and $\kappa_{s}$ and $\kappa_{l}$ are the thermal conductivities, respectively.
+
+There are thus two conditions, $T=T_m$ and equation~(\ref{e:stefan}).
+One of them is used as a boundary condition of the heat equation, and the other one to find the
+position of the interface. The keyword \texttt{Interface Update} tells which:
+
+\begin{center}
+\begin{tabular}{p{0.27\textwidth}p{0.3\textwidth}p{0.32\textwidth}}
+\hline
+ & \texttt{Isotherm} & \texttt{Flux} \\
+\hline
+Condition of the heat equation & the latent heat flux & $T=T_m$ \\
+The interface moves & to where $T=T_m$ & with the velocity given by the jump of the heat flux \\
+Steady state & yes (default) & no \\
+Transient & yes & yes (default) \\
+\hline
+\end{tabular}
+\end{center}
+
+The interface is assumed to move in one coordinate direction, below $y$. The
+displacement in this direction is denoted by $s$.
+
+
+\subsection*{Isotherm update in steady state}
+
+In steady state the interface stays in place while the material goes through it with the pull velocity
+$\Vec{V}$. First the heat equation is solved using a flux condition for the interface,
+\begin{equation}
+\label{e:meltingheat}
+  q =  \rho L \Vec{V} \cdot \Vec{n} .
+\end{equation}
+Then the interface is moved to the isotherm $T=T_m$. The isotherm may be found in two ways.
+
+In 2D and axisymmetric cases a list of line segments on the isotherm is created by going through the elements.
+Each segment is defined by two points, $(x_{j,1},y_{j,1})$ and $(x_{j,2},y_{j,2})$.
+The change proposed to a node $(x_i,y_i)$ of the interface is then
+\begin{equation}
+  s_i = (y_{j,1} - y_i) +  ( x_i - x_{j,1}) \frac{y_{j,2}-y_{j,1}}{x_{j,2}-x_{j,1}},
+\end{equation}
+where $j$ is a segment for which $x_i \in [x_{j,1},x_{j,2}]$.
+
+In 3D, and optionally also in 2D, the distance is estimated from the temperature gradient,
+\begin{equation}
+  s_i = \frac{T_m-T_i}{\partial T/\partial y},
+\end{equation}
+where the gradient is the one on the side where the node moves. If the node would go further than the
+next element, the isotherm is searched along the coordinate direction instead.
+
+
+\subsection*{Speeding up the convergence}
+
+The simple geometrical update may converge slowly since it does not account
+for the change in the temperature field caused by the movement of the interface.
+This may be partially overcome by under- or over-relaxation.
+The relaxation factor may also be tuned during the iteration using a lumped quantity,
+such as the mean displacement over the interface,
+\begin{equation}
+  U = \frac{1}{A}\int_A s \, dA .
+\end{equation}
+Assuming that the consecutive values $U^{(m-1)}$, $U^{(m)}$ form a geometric series we could estimate the
+factor that would give the correct position in just one iteration,
+\begin{equation}
+  c^{(m)} = c^{(m-1)} \frac{U^{(m-1)}}{U^{(m-1)}-U^{(m)}}.
+\end{equation}
+In numerical tests this formula was found occasionally to overshoot and
+therefore a less aggressive version is used,
+\begin{equation}
+  c^{(m)} = c^{(m-1)} \, \frac{1}{2} \, \frac{U^{(m-1)}+U^{(m)}}{U^{(m-1)}-U^{(m)}}.
+\end{equation}
+The change of the factor is limited at each iteration, and if the estimate is negative the
+factor returns to one. All displacements are then multiplied by $c$.
+
+It is also possible to accelerate the convergence locally by the secant method, called Newton in the
+keywords. The change of the temperature in the previous update gives the sensitivity
+to the movement of the interface, and hence a new estimate
+\begin{equation}
+  s^{(m)} =   \frac{T_m - T^{(m)}}{T^{(m)} - T^{(m-1)}} s^{(m-1)} .
+\end{equation}
+This may be a better option if the displacements at different parts of the interface
+do not correlate. However, the estimate is singular if the temperature of a node does not change between the
+iterations. Therefore the method should be activated only when already close to the solution.
+
+
+\subsection*{Isotherm update in transient cases}
+
+In a transient case the latent heat released by the moving interface must be included, but its
+velocity is known only after the interface has moved. Taking the velocity from
+the previous iteration would be unstable with small timesteps. Therefore the released heat is made to
+depend on the unknown temperature.
+
+Let $s_0$ be the position of the interface at the start of the timestep, $s$ its current position and
+$g=\partial T/\partial y$ the slope of the temperature at the interface. The position at the end of the timestep is
+estimated to be $s + (T_m-T)/g$. The latent heat released during the timestep is then
+equivalent to the condition
+\begin{equation}
+  -\kappa \Der{T}{n} = C (T - T_{ext}), \quad
+  C = \frac{\rho L |n_y|}{\Delta t \, |g|}, \quad
+  T_{ext} = T_m + g \, ( s - s_0 ).
+\end{equation}
+The solver sets this condition for the heat equation itself. After the temperature has been solved, the interface is moved
+by $(T_m-T)/g$, so that the released heat always corresponds to the movement. When converged $T=T_m$,
+and the result does not depend on $g$. Several coupled iterations are needed in each timestep.
+The method is of first order in time, also when the heat equation is solved with a method of higher order.
+
+
+\subsection*{Flux update}
+
+In the flux update the heat equation is solved with the condition $T=T_m$ at the interface. The velocity of the interface
+in the $y$-direction is then obtained from equation~(\ref{e:stefan}),
+\begin{equation}
+\label{e:fluxvelo}
+  \rho L \left( n_y v_y - D_v \nabla^2 v_y \right)
+  = (\kappa_{s}\nabla T_{s}-\kappa_{l}\nabla T_{l})\cdot \Vec{n}.
+\end{equation}
+The artificial diffusion $D_v$ may be used to suppress numerical oscillations. The right-hand side may be computed from
+the temperature gradients of the elements at both sides. A more accurate alternative is to use the nodal loads, i.e.\ the residual
+of the heat equation at the interface.
+
+The displacement is obtained by integrating over the timestep,
+\begin{equation}
+\label{e:fluxdisp}
+  \Der{s}{t} - \frac{D_s}{\Delta t} \nabla^2 s = \alpha \, ( v_y + V_y ),
+\end{equation}
+where $V_y$ is the pull velocity and $\alpha$ is an optional factor to reach the steady
+state faster. Both $D_v$ and $D_s$ have the dimension of length squared, and the smoothing length is about
+their square root. It should be clearly smaller than the details of the interface.
+
+In continuous processes the pull velocity may be chosen such that the triple point, i.e.\ the
+outer end of the interface, stays in place. Then $V_y=-v_y$ at the triple point.
+
+
+\section{Applicable cases and limitations}
+
+\begin{itemize}
+\item Applicable in 2D, axisymmetric and 3D cases, in serial and in parallel.
+\item The interface must be nearly aligned with one of the coordinate axes. To be more precise, for each
+position along the interface there may be only one point on it.
+\item There is no remeshing. If the interface moves far, the elements get distorted.
+\item The solver gives only the position of the interface. A separate solver is needed to deform the mesh.
+\item The melting point is assumed to be constant over the interface.
+\item With very strong heating from the sides the steady state iteration may not converge with any of the
+methods.
+\item The fixed triple point and the control of the pull rate are only for 2D and axisymmetric cases.
+\end{itemize}
+
+
+\section{Setting up a case}
+
+Three solvers are needed: the heat equation, this solver, and a solver for the mesh deformation. The
+interface is a body of its own. The following is a transient case with the isotherm update, where the interface
+moves in the $y$-direction:
+
+\ttbegin
+Simulation
+  Coordinate System = Cartesian 2D
+  Simulation Type = Transient
+  Timestepping Method = "bdf"
+  BDF Order = 1
+  Timestep Sizes = 0.01
+  Timestep Intervals = 5
+  Steady State Max Iterations = 10
+End
+
+Body 1
+  Name = "solid"
+  Equation = 1
+  Material = 1
+  Initial Condition = 1
+End
+
+Body 2
+  Name = "melt"
+  Equation = 1
+  Material = 2
+  Initial Condition = 1
+End
+
+Body 3
+  Name = "interface"
+  Equation = 2
+  Material = 1
+End
+
+Equation 1
+  Active Solvers(2) = 1 2
+  Convection = Constant
+End
+
+Equation 2
+  Active Solvers(1) = 3
+End
+
+Material 1
+  Solid = Logical True
+  Density = 1.0
+  Heat Capacity = 1.0
+  Heat Conductivity = 1.0
+  Melting Point = Real 0.0
+  Latent Heat = Real 1.0
+  Youngs Modulus = 1.0
+  Poisson Ratio = 0.0
+  Convection Velocity 2 = Real 0.0
+End
+
+Material 2
+  Liquid = Logical True
+  Density = 1.0
+  Heat Capacity = 1.0
+  Heat Conductivity = 0.5
+  Youngs Modulus = 1.0
+  Poisson Ratio = 0.0
+  Convection Velocity 2 = Real 0.0
+End
+
+Solver 1
+  Equation = Mesh Update
+  Procedure = "MeshSolve" "MeshSolver"
+  Variable = -dofs 2 Mesh Update
+  Linear System Solver = Direct
+  Steady State Convergence Tolerance = 1.0e-6
+End
+
+Solver 2
+  Equation = Heat Equation
+  Procedure = "HeatSolve" "HeatSolver"
+  Variable = Temperature
+  Nonlinear System Max Iterations = 1
+  Linear System Solver = Direct
+  Steady State Convergence Tolerance = 1.0e-6
+End
+
+Solver 3
+  Equation = Phase Surface
+  Procedure = "LagrangianPhaseChange" "LagrangianPhaseChange"
+  Variable = PhaseSurface
+  Interface Update = String "Isotherm"
+  Steady State Convergence Tolerance = 1.0e-6
+End
+
+Boundary Condition 1
+  Name = "interface"
+  Target Boundaries = 1
+  Body Id = 3
+  Normal Target Body = Integer 1
+  Mesh Update 1 = 0
+  Mesh Update 2 = Equals PhaseSurface
+End
+\ttend
+
+Some details deserve attention:
+\begin{itemize}
+\item The body of the interface has the material of the solid. The latent heat and the pull velocity are
+read from it.
+\item \texttt{Convection} is needed in transient cases even when nothing flows. The heat equation accounts for
+the velocity of the mesh only if it is \texttt{Constant} or \texttt{Computed}. Otherwise the temperature is
+carried along with the mesh and the result is wrong. The solver warns about this.
+\item The mesh velocity is computed by \texttt{MeshSolve} by default, and it should not be turned off.
+\item \texttt{Normal Target Body} of the interface should be the solid, as it sets the sign of
+the latent heat flux.
+\item On the other boundaries \texttt{Mesh Update} should be set to zero at least in the normal direction.
+\item In the transient isotherm update there must be no temperature condition at the interface. Nor may
+\texttt{Heat Transfer Coefficient} or \texttt{External Temperature} be given there, since the solver uses them for the latent heat.
+\end{itemize}
+
+\subsection*{Transient case with the flux update}
+
+Compared to the above only the update and the temperature of the interface change. Now the solver has a matrix, so
+a linear solver is needed.
+
+\ttbegin
+Solver 3
+  Equation = Phase Surface
+  Procedure = "LagrangianPhaseChange" "LagrangianPhaseChange"
+  Variable = PhaseSurface
+  Interface Update = String "Flux"
+  Linear System Solver = Direct
+  Steady State Convergence Tolerance = 1.0e-6
+End
+
+Boundary Condition 1
+  Name = "interface"
+  Target Boundaries = 1
+  Body Id = 3
+  Normal Target Body = Integer 1
+  Temperature = 0.0
+  Mesh Update 1 = 0
+  Mesh Update 2 = Equals PhaseSurface
+End
+\ttend
+
+To use the nodal loads give \texttt{Calculate Loads = Logical True} in the heat equation, and here
+
+\ttbegin
+  Use Nodal Loads = Logical True
+  Nodal Loads Negative = Logical True
+\ttend
+
+The coupled iteration within the timestep may oscillate or even diverge without relaxation. This is more likely with the nodal loads,
+but possible also with the gradients if the timestep is large. Then use, for example,
+
+\ttbegin
+  Velocity Relaxation Factor = Real 0.5
+\ttend
+
+With large timesteps an even smaller factor may be needed. Always check that the coupled iteration converges.
+
+\subsection*{Steady state}
+
+In steady state the latent heat comes from the pulling. The function \texttt{MeltingHeat} gives
+the flux~(\ref{e:meltingheat}). It takes the velocity from \texttt{Convection Velocity i} of the material of the interface:
+
+\ttbegin
+Boundary Condition 1
+  Name = "interface"
+  Target Boundaries = 1
+  Body Id = 3
+  Normal Target Body = Integer 1
+  Heat Flux = Variable Coordinate 1
+    Real Procedure "LagrangianPhaseChange" "MeltingHeat"
+  Mesh Update 1 = 0
+  Mesh Update 2 = Equals PhaseSurface
+End
+\ttend
+
+If the values \texttt{res:~Pull Velocity i} exist in the simulation section, they are used instead.
+Pulling may be combined with the transient isotherm update. Then \texttt{MeltingHeat} accounts for the pulling, and
+the solver for the movement of the interface.
+
+
+\subsection*{Choosing the method}
+
+In steady state \texttt{Isotherm} is the only possibility. In transient cases it is accurate and converges typically in
+3--5 coupled iterations also with large timesteps. \texttt{Flux} has the smoothing and the pull rate control needed in transient crystal growth.
+With the temperature gradients it works also with just one iteration in a timestep.
+
+As an example, the following table shows the error in the movement of the interface for
+freezing with an exact solution (test case \texttt{PhaseChangeStefan}) when the mesh and the timestep are refined together.
+The error is relative to the exact movement at time $t=0.2$, and the coupled iteration is converged in each timestep.
+
+\begin{center}
+\begin{tabular}{llrrr}
+\hline
+Elements in solid + melt & Timestep & \texttt{Isotherm} & \texttt{Flux}, gradients & \texttt{Flux}, nodal loads \\
+\hline
+10 + 20 & 0.02    & $-2.1$ \%  & 0.9 \% & $-2.1$ \%  \\
+20 + 40 & 0.005   & $-0.55$ \% & 1.0 \% & $-0.55$ \% \\
+40 + 80 & 0.00125 & $-0.14$ \% & 0.6 \% & $-0.14$ \% \\
+\hline
+\end{tabular}
+\end{center}
+
+The isotherm update and the nodal loads give the same result since both follow the heat balance of the
+finite element equation. With the gradients the largest timestep needed \texttt{Velocity Relaxation Factor} 0.8 or smaller.
+With the nodal loads the factor was 0.3 for the largest timestep and 0.5 for the others.
+
+
+\subsection*{Running in parallel}
+
+The interface may be divided between the partitions in any way, also so that the solid and the
+liquid are in different partitions. By default ElmerGrid keeps the elements at both sides of
+an internal boundary in the same partition. If this is turned off by \texttt{-partnobcoptim}, halo elements are needed:
+
+\ttbegin
+ElmerGrid 2 2 mesh -partition 2 1 1 -partnobcoptim -halo
+\ttend
+
+
+\subsection*{When something goes wrong}
+
+\begin{center}
+\begin{tabular}{p{0.37\textwidth}p{0.55\textwidth}}
+\hline
+Symptom & Likely reason \\
+\hline
+The interface is too fast in a transient case & The latent heat is missing. Check that it is in the material of the interface,
+and that \texttt{Moving Interface Latent Heat} is not off. \\
+The position is clearly off, and there is a warning on the velocity of the mesh & \texttt{Convection} is missing in the equation of the solid
+and the liquid. \\
+``Isotherm is empty'' & The melting point is not between the temperatures. Check the boundary conditions, use relaxation or
+\texttt{Passive Steps}. \\
+The isotherm update stops as the temperature is fixed & Remove the temperature condition of the interface, or use \texttt{Flux}. \\
+Steady state goes to the wrong direction & \texttt{Normal Target Body} is not the solid. \\
+The mesh tangles & The first movements are too large, use relaxation. \\
+\hline
+\end{tabular}
+\end{center}
+
+
+\section{Keywords}
+\end{versiona}
+
+Many of the keywords of the solver are not known by the parser of the command file. Therefore the type should always be given.
+
+\sifbegin
+\sifitem{Solver}{solver id}
+Keywords for both ways to update the interface:
+\sifbegin
+\sifitemnt{Equation}{String "Phase Surface"}
+\sifitem{Procedure}{File "LagrangianPhaseChange"\ "LagrangianPhaseChange"}
+The subroutine that finds the position of the interface.
+%
+\sifitem{Variable}{String PhaseSurface}
+The displacement of the interface in the normal coordinate.
+This may be of any name as far as it is used consistently also elsewhere.
+%
+\sifitem{Interface Update}{String}
+Either \texttt{Isotherm} or \texttt{Flux}. The default is \texttt{Isotherm} in steady state and \texttt{Flux} in transient cases.
+%
+\sifitem{Surface Variable}{String [Surface]}
+The name of the displacement if the solver does not have a variable of its own.
+%
+\sifitem{Phase Change Variable}{String [Temperature]}
+The name of the temperature field. The analysis may be performed also for some other scalar variable.
+%
+\sifitem{Normal Direction}{Integer}
+The coordinate in which the interface moves. By default the direction in which the interface is the thinnest.
+%
+\sifitem{Passive Steps}{Integer [0]}
+The interface is kept fixed for this many first visits of the solver.
+%
+\sifitem{Triple Point Fixed}{Logical [False]}
+Keep the outer end of the interface in place, in 2D only. In the isotherm update the temperature of the triple point is then used
+as the melting point. Typically this should be combined with a temperature control that at convergence brings the
+triple point to the melting point. In the flux update the pull velocity is adjusted instead.
+\sifend
+
+Keywords for the isotherm update:
+\sifbegin
+\sifitem{Nonlinear System Relaxation Factor}{Real [1.0]}
+Relaxation factor for the movement of the interface. If also the lumped acceleration is used, the final factor is the product of the two.
+%
+\sifitem{Isotherm From Gradient}{Logical [False]}
+Use the temperature gradient to find the isotherm also in 2D. In 3D it is always used.
+%
+\sifitem{Moving Interface Latent Heat}{Logical [True]}
+Include the latent heat of the moving interface in transient cases.
+%
+\sifitem{Nonlinear System Newton After Iterations}{Integer}
+In steady state, use the secant method after this many visits of the solver.
+%
+\sifitem{Nonlinear System Newton After Tolerance}{Real}
+In steady state, use the secant method after the relative change of the displacement has been smaller than this.
+%
+\sifitem{Lumped Acceleration After Iterations}{Integer}
+In steady state, use the lumped acceleration factor after this many visits of the solver.
+%
+\sifitem{Lumped Acceleration Mode}{Integer [0]}
+The quantity from which the factor is estimated: the displacement (0), the temperature difference from the melting point (1), or the absolute
+values of these (2 and 3).
+%
+\sifitem{Lumped Acceleration Limiter}{Real [100.0]}
+The factor may increase or decrease at most by this ratio at a time. The estimate may be poor particularly in
+the vicinity of the solution, where the approximation errors have a greater effect.
+%
+\sifitem{Internal Mesh Movement}{Logical [False]}
+Move also the mesh in this solver, by a simple 1D mapping, without a separate solver. Only for
+simple 2D geometries where the interface moves in the $y$-direction. Not available in parallel.
+%
+\sifitem{Save Isotherm}{Logical [False]}
+Save the line segments of the isotherm to file \texttt{isotherm.dat}.
+\sifend
+
+Keywords for the flux update:
+\sifbegin
+\sifitem{Use Nodal Loads}{Logical [False]}
+Compute the melting heat from the nodal loads of the heat equation rather than from the temperature gradients. This needs
+\texttt{Calculate Loads} in the heat equation.
+%
+\sifitem{Nodal Loads Negative}{Logical [False]}
+Change the sign of the nodal loads. This is needed with the loads of \texttt{HeatSolve}.
+%
+\sifitem{Loads Relaxation Factor}{Real}
+The weight of the current loads. The rest is taken from the loads of the previous timestep.
+%
+\sifitem{Use First Loads}{Logical [False]}
+Take the rest from the first iteration of the current timestep instead.
+%
+\sifitem{Velocity Relaxation Factor}{Real [1.0]}
+Relaxation factor for the velocity of the interface.
+%
+\sifitem{Velocity Smoothing Factor}{Real [0.0]}
+The diffusion factor $D_v$ of the velocity in equation~(\ref{e:fluxvelo}).
+%
+\sifitem{Surface Smoothing Factor}{Real [0.0]}
+The diffusion factor $D_s$ of the displacement in equation~(\ref{e:fluxdisp}).
+%
+\sifitem{Normal Variable}{String [Normals]}
+The normal may be computed directly from each element, or by a separate solver such as \texttt{NormalSolver}. In the latter case
+this is the name of the normal field. It is used if it exists.
+%
+\sifitem{Transient SpeedUp}{Real [1.0]}
+The factor $\alpha$ that multiplies the movement of the interface. May be used to reach the steady state faster.
+%
+\sifitem{Pull Rate Control}{Logical [False]}
+Choose the pull velocity such that the triple point remains at a fixed position, in 2D only. This creates also the
+global variables \texttt{pull velocity} and \texttt{pull position}.
+%
+\sifitem{Nonlinear System Max Iterations}{Integer [1]}
+The maximum number of iterations when solving the velocity. There is nothing to iterate if the normals come from a separate solver.
+\sifend
+
+\sifitemnt{Equation}{eq id}
+\sifbegin
+\sifitem{Convection}{String}
+Should be \texttt{Constant} or \texttt{Computed} for the solid and the liquid in transient cases, so that the heat equation
+accounts for the velocity of the mesh.
+\sifend
+
+\sifitemnt{Material}{mat id}
+\sifbegin
+\sifitem{Solid}{Logical}
+\sifitem{Liquid}{Logical}
+These tell which of the materials is solid and which is liquid. In the flux update exactly one side of the interface must be solid.
+%
+\sifitem{Melting Point}{Real}
+The temperature of the phase change. The first value found in the materials is used for the whole interface.
+%
+\sifitem{Latent Heat}{Real}
+The latent heat per unit mass, in the material of the interface.
+%
+\sifitem{Density}{Real}
+The density of the solid is needed to obtain the latent heat per unit volume.
+%
+\sifitem{Heat Conductivity}{Real}
+Needed for both phases by the flux update when computed from the temperature gradients.
+%
+\sifitem{Convection Velocity i}{Real}
+The pull velocity, in the material of the interface.
+\sifend
+
+\sifitemnt{Boundary Condition}{bc id}
+\sifbegin
+\sifitem{Body Id}{Integer}
+The solver operates on a boundary. Therefore the boundary must be defined to be a body where the
+equation is solved. Usually this would be the next free integer in the list of bodies.
+%
+\sifitem{Normal Target Body}{Integer}
+The solid body, for the sign of the latent heat flux.
+%
+\sifitem{Heat Flux}{Real}
+In steady state the latent heat flux given by the function \texttt{MeltingHeat}.
+%
+\sifitem{Phase Change}{Logical}
+An alternative way to tell where the interface is in the isotherm update.
+%
+\sifitem{Phase Change Side}{Logical}
+The boundaries that define the edges of the interface. The smoothing of the flux update is not applied there. Needed only in 3D, since in 2D the
+ends of the interface are known.
+%
+\sifitem{Pull Boundary}{Logical}
+With \texttt{Pull Rate Control}, the boundary that is used to find the pulled length. Not available in parallel.
+\sifend
+\sifend
+
+\begin{versiona}
+
+\section{Earlier solvers}\label{s:oldphasechange}
+
+\begin{itemize}
+\item \texttt{SteadyPhaseChange} still works, and is the same as the isotherm update. In transient cases it includes by default only
+the latent heat of the pulling, as before.
+\item \texttt{TransientPhaseChange} still works, and is the same as the flux update.
+\item \texttt{PhaseChangeSolve} stops with an error message. Its keywords \texttt{Lumped Newton} are now \texttt{Lumped Acceleration}.
+\end{itemize}
+
+
+\section{Examples}
+
+The following test cases in the directory \texttt{fem/tests} of the source code show most of the features:
+
+\begin{center}
+\begin{tabular}{p{0.42\textwidth}p{0.5\textwidth}}
+\hline
+\texttt{PhaseChange2}, \texttt{PhaseChangeNewton} & Steady state, contour and secant method \\
+\texttt{PhaseChange3D}, \texttt{PhaseChangeIsothermParallel} & Steady state in 3D, and in parallel \\
+\texttt{PhaseChangeStefan} & Transient isotherm update with an exact solution \\
+\texttt{PhaseChange3}, \texttt{PhaseChangeFlux} & Flux update with the temperature gradients \\
+\texttt{PhaseChange4}, \texttt{PhaseChangeFluxParallel} & Flux update with the nodal loads, and in parallel \\
+\hline
+\end{tabular}
+\end{center}
+
+\end{versiona}
