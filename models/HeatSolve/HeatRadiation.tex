@@ -166,11 +166,11 @@ F_{ij} = \frac{1}{4\pi} \int_{A_j} \frac{\cos \phi_j}{r^2} H_{ij}\, dA_j,
 where $r$ is the distance from the source, $\phi_j$ the angle between the normal of the surface and the line to the source,
 and $H_{ij}$ is one if there is nothing between them, and zero otherwise. For a thin line source of length $L_i$
 \begin{equation}
-F_{ij} = \frac{1}{4\pi L_i} \int_{L_i} \int_{A_j} \frac{\sin \theta_i \cos \phi_j}{r^2} H_{ij}\, dA_j dL_i,
+F_{ij} = \frac{1}{\pi^2 L_i} \int_{L_i} \int_{A_j} \frac{\sin \theta_i \cos \phi_j}{r^2} H_{ij}\, dA_j dL_i,
 \end{equation}
 where $\theta_i$ is the angle between the line and the vector joining the integration points.
-In a closed enclosure the factors of each radiator are normalized so that their sum is one. In an open enclosure they are used as such.
-For a line source the sum over all directions is then $\pi/4$ and not one, i.e.\ the power should be given multiplied by $4/\pi$.
+In both cases the sum over all directions is one. In a closed enclosure the computed factors of each radiator are normalized accordingly, while in an open
+enclosure they are used as such. Note that older versions gave only the part $\pi/4$ of the power for the line sources in open enclosures.
 
 \subsection{Computation of the view factors}
 
